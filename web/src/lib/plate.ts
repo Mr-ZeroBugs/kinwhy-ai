@@ -1,0 +1,322 @@
+// Plate-area nutrition logic (TypeScript port matching backend/nutrition.py & public/lib/plate.js 100%).
+
+export type ProfileId = "standard" | "active" | "endurance";
+export type MealType = "main_meal" | "snack" | "drink";
+
+export interface PlateRatio {
+  veg: number;
+  carb: number;
+  protein: number;
+}
+
+export interface PlateProfile {
+  id: ProfileId;
+  code: string;
+  label_th: string;
+  short_th: string;
+  source_th: string;
+  target: PlateRatio;
+}
+
+export interface PlateReading {
+  foodCoverage: number;
+  liquidCoverage: number;
+  fruitPct: number;
+  ratio: PlateRatio;
+  score: number | null;
+  profile: ProfileId;
+  target: PlateRatio;
+}
+
+export interface DailyMealInput {
+  ratio?: Partial<PlateRatio>;
+  plate?: { ratio?: Partial<PlateRatio>; plate_211?: { ratio?: Partial<PlateRatio> } };
+  weight?: number | null;
+  mealType?: string | null;
+  meal_type?: string | null;
+}
+
+export interface DailyBalanceResult {
+  ratio: PlateRatio;
+  score: number;
+  profile: ProfileId;
+  target: PlateRatio;
+  mealCount: number;
+  totalWeight: number;
+  delta: PlateRatio;
+  nextMeal: string;
+}
+
+export const CLASS_TO_GROUP: Record<string, Partial<Record<"veg" | "carb" | "protein" | "fruit", number>>> = {
+  rice: { carb: 1 },
+  other_starch: { carb: 1 },
+  sweets: { carb: 1 },
+  animal_protein: { protein: 1 },
+  egg: { protein: 1 },
+  plant_protein: { protein: 1 },
+  vegetable: { veg: 1 },
+  fruit: { fruit: 1 },
+  mixed_dish: { carb: 0.65, protein: 0.25, veg: 0.1 },
+};
+
+const NON_PLATE = new Set(["liquid"]);
+
+export const CLASS_NAMES_TH: Record<string, string> = {
+  rice: "ข้าว",
+  other_starch: "เส้น ขนมปัง มันฝรั่ง",
+  animal_protein: "เนื้อสัตว์ ปลา อาหารทะเล",
+  egg: "ไข่",
+  plant_protein: "เต้าหู้ ถั่ว",
+  vegetable: "ผัก",
+  fruit: "ผลไม้",
+  mixed_dish: "อาหารคลุก",
+  sweets: "ขนมหวาน",
+  liquid: "น้ำซุป เครื่องดื่ม",
+};
+
+export const DEFAULT_PROFILE: ProfileId = "standard";
+export const PROFILE_ORDER: ProfileId[] = ["standard", "active", "endurance"];
+
+export const PLATE_PROFILES: Record<ProfileId, PlateProfile> = {
+  standard: {
+    id: "standard",
+    code: "2:1:1",
+    label_th: "ทั่วไป / เบาหวาน / ผู้สูงอายุ",
+    short_th: "ทั่วไป · เบาหวาน · สูงวัย",
+    source_th: "กรมอนามัย / สสส., ADA Diabetes Plate 2025, Harvard Plate",
+    target: { veg: 50, carb: 25, protein: 25 },
+  },
+  active: {
+    id: "active",
+    code: "1.5:1.5:1",
+    label_th: "ออกกำลังกายประจำ",
+    short_th: "ออกกำลังกายประจำ",
+    source_th: "USOPC & UCCS Athlete's Plate® (Moderate)",
+    target: { veg: 37.5, carb: 37.5, protein: 25 },
+  },
+  endurance: {
+    id: "endurance",
+    code: "1:2:1",
+    label_th: "ซ้อมหนัก / นักกีฬา",
+    short_th: "ซ้อมหนัก · นักกีฬา",
+    source_th: "USOPC & UCCS Athlete's Plate® (Hard)",
+    target: { veg: 25, carb: 50, protein: 25 },
+  },
+};
+
+export const TARGET = PLATE_PROFILES.standard.target;
+export const MEAL_WEIGHTS: Record<MealType, number> = {
+  main_meal: 1.0,
+  snack: 0.35,
+  drink: 0.35,
+};
+export const MIN_FOOD_COVERAGE = 0.02;
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+export function getProfile(id: string | ProfileId = DEFAULT_PROFILE): PlateProfile {
+  const key = String(id || DEFAULT_PROFILE).trim().toLowerCase() as ProfileId;
+  return PLATE_PROFILES[key] ?? PLATE_PROFILES[DEFAULT_PROFILE];
+}
+
+export function mealWeight(type?: string | null): number {
+  if (!type) return 1.0;
+  const key = String(type).trim().toLowerCase() as MealType;
+  return MEAL_WEIGHTS[key] ?? 1.0;
+}
+
+export function scoreRatio(ratio: Partial<PlateRatio>, profile: string | ProfileId = DEFAULT_PROFILE): number {
+  const target = getProfile(profile).target;
+  const d = (["veg", "carb", "protein"] as const).reduce(
+    (acc, k) => acc + Math.abs((Number(ratio?.[k]) || 0) - target[k]),
+    0,
+  );
+  return Math.round(Math.max(0, 100 * (1 - d / 150)));
+}
+
+export function plateArea(classAreas: Record<string, number>, profile: string | ProfileId = DEFAULT_PROFILE): PlateReading {
+  const prof = getProfile(profile);
+  const g = { protein: 0, carb: 0, veg: 0, fruit: 0 };
+  let food = 0;
+  let liquid = 0;
+  for (const [name, f0] of Object.entries(classAreas)) {
+    const f = Math.max(0, Number(f0) || 0);
+    if (name === "background" || f === 0) continue;
+    if (NON_PLATE.has(name)) {
+      liquid += f;
+      continue;
+    }
+    const split = CLASS_TO_GROUP[name];
+    if (!split) continue;
+    food += f;
+    for (const [k, w] of Object.entries(split)) {
+      g[k as keyof typeof g] += f * (w ?? 0);
+    }
+  }
+  const main = g.veg + g.carb + g.protein;
+  let ratio: PlateRatio = { veg: 0, carb: 0, protein: 0 };
+  let score: number | null = null;
+  if (main > 0) {
+    ratio = {
+      veg: r1((g.veg / main) * 100),
+      carb: r1((g.carb / main) * 100),
+      protein: r1((g.protein / main) * 100),
+    };
+    score = scoreRatio(ratio, prof.id);
+  }
+  const total = g.protein + g.carb + g.veg + g.fruit;
+  return {
+    foodCoverage: food + liquid,
+    liquidCoverage: liquid,
+    fruitPct: total > 0 ? r1((g.fruit / total) * 100) : 0,
+    ratio,
+    score,
+    profile: prof.id,
+    target: prof.target,
+  };
+}
+
+export function isFood(plate: PlateReading, foodProb: number): boolean {
+  return foodProb >= 0.5 && plate.foodCoverage >= MIN_FOOD_COVERAGE;
+}
+
+export function advice(plate: PlateReading, profile?: string | ProfileId): string[] {
+  if (plate.score === null) return [];
+  const prof = getProfile(profile ?? plate.profile ?? DEFAULT_PROFILE);
+  const t = prof.target;
+  const r = {
+    veg: Math.floor(plate.ratio.veg + 0.5),
+    carb: Math.floor(plate.ratio.carb + 0.5),
+    protein: Math.floor(plate.ratio.protein + 0.5),
+  };
+  const tips: string[] = [];
+  if (prof.id === "standard") {
+    if (r.veg < 35) tips.push(`ผักมีแค่ ${r.veg}% ของจาน (เป้าหมายครึ่งจาน) ลองเพิ่มผักอีก 1-2 ทัพพี`);
+    if (r.carb > 35) tips.push(`ข้าว-แป้งกินพื้นที่ ${r.carb}% ของจาน (เป้าหมาย 1 ใน 4) ลองลดข้าวลง หรือเปลี่ยนเป็นข้าวกล้อง`);
+    if (r.protein < 15) tips.push("โปรตีนน้อยไป ลองเพิ่มไข่ ปลา อกไก่ หรือเต้าหู้");
+    else if (r.protein > 35) tips.push(`เนื้อสัตว์ ${r.protein}% ของจาน มากกว่าเป้า 1 ใน 4 ลองเพิ่มผักแทน`);
+  } else {
+    if (r.veg < t.veg - 15) tips.push(`ผักมีแค่ ${r.veg}% ของจาน (เป้า ${prof.code} คือ ${t.veg}%) ลองเพิ่มผักอีก 1-2 ทัพพี`);
+    if (r.carb > t.carb + 10) tips.push(`ข้าว-แป้งกินพื้นที่ ${r.carb}% ของจาน (เป้า ${prof.code} คือ ${t.carb}%) ลองลดข้าวลงเล็กน้อย`);
+    else if (r.carb < t.carb - 15) tips.push(`ข้าว-แป้งมี ${r.carb}% ของจาน น้อยกว่าเป้า ${prof.code} (${t.carb}%) เติมข้าวหรือแป้งเพิ่มได้`);
+    if (r.protein < t.protein - 10) tips.push("โปรตีนน้อยไป ลองเพิ่มไข่ ปลา อกไก่ หรือเต้าหู้");
+    else if (r.protein > t.protein + 10) tips.push(`เนื้อสัตว์ ${r.protein}% ของจาน มากกว่าเป้า ${t.protein}% ลองเพิ่มผักแทน`);
+  }
+  if (!tips.length) {
+    tips.push(prof.id === "standard" ? "สัดส่วนจานนี้ใกล้เคียง 2:1:1 ดีแล้ว" : `สัดส่วนจานนี้ใกล้เคียงโปรไฟล์ ${prof.code} ดีแล้ว`);
+  }
+  return tips;
+}
+
+export function scoreWord(s: number): string {
+  if (s >= 85) return "สมดุลดีมาก";
+  if (s >= 70) return "ค่อนข้างสมดุล";
+  if (s >= 50) return "เกือบแล้ว ปรับอีกนิด";
+  return "ยังไม่สมดุล";
+}
+
+export function nextMealTip(ratio: Partial<PlateRatio>, profile: string | ProfileId = DEFAULT_PROFILE): string {
+  const prof = getProfile(profile);
+  const t = prof.target;
+  const delta = {
+    veg: (Number(ratio?.veg) || 0) - t.veg,
+    carb: (Number(ratio?.carb) || 0) - t.carb,
+    protein: (Number(ratio?.protein) || 0) - t.protein,
+  };
+  if (delta.veg <= -8 && delta.carb >= 8) {
+    return "วันนี้แป้งเกินเป้าและผักยังขาด มื้อถัดไปลองลดข้าวลงครึ่งหนึ่งแล้วเพิ่มผัก 1-2 ทัพพี";
+  }
+  if (delta.veg <= -8) {
+    return "วันนี้ผักยังขาดจากเป้า ลองเพิ่มผักอีก 1-2 ทัพพีในมื้อถัดไป (เช่น ผัดผัก ต้มจืด หรือสลัด)";
+  }
+  if (delta.protein <= -8) {
+    return "วันนี้โปรตีนยังน้อยกว่าเป้า มื้อถัดไปลองเติมไข่ ปลา อกไก่ หรือเต้าหู้เพิ่ม";
+  }
+  if (delta.carb <= -8) {
+    return "วันนี้ข้าว-แป้งยังน้อยกว่าเป้า มื้อถัดไปเติมข้าวหรือแป้งเพิ่มเพื่อให้พลังงานพอดี";
+  }
+  if (delta.carb >= 8) {
+    return "วันนี้ข้าว-แป้งเกินเป้าเล็กน้อย มื้อถัดไปลองลดข้าวและเน้นกับข้าวที่มีผักกับโปรตีน";
+  }
+  if (delta.protein >= 8) {
+    return "วันนี้โปรตีนค่อนข้างสูง มื้อถัดไปลองเน้นผักให้มากขึ้นเพื่อให้สมดุลตลอดวัน";
+  }
+  return `ภาพรวมวันนี้สมดุลใกล้เคียงเป้า ${prof.code} ดีมาก รักษาสัดส่วนนี้ต่อในมื้อถัดไปได้เลย`;
+}
+
+export function dailyBalance(meals: DailyMealInput[], profile: string | ProfileId = DEFAULT_PROFILE): DailyBalanceResult | null {
+  const prof = getProfile(profile);
+  const t = prof.target;
+  let sumV = 0;
+  let sumC = 0;
+  let sumP = 0;
+  let wSum = 0;
+  let n = 0;
+  for (const m of meals || []) {
+    const r = m?.ratio || m?.plate?.ratio || m?.plate?.plate_211?.ratio;
+    if (!r || typeof r !== "object") continue;
+    const veg = Math.max(0, Number(r.veg) || 0);
+    const carb = Math.max(0, Number(r.carb) || 0);
+    const prot = Math.max(0, Number(r.protein) || 0);
+    if (veg + carb + prot <= 0) continue;
+    const rawW = m.weight;
+    const w = rawW !== undefined && rawW !== null ? Number(rawW) : mealWeight(m.mealType ?? m.meal_type);
+    if (!(w > 0)) continue;
+    sumV += veg * w;
+    sumC += carb * w;
+    sumP += prot * w;
+    wSum += w;
+    n += 1;
+  }
+  if (n === 0 || wSum <= 0) return null;
+  const ratio: PlateRatio = {
+    veg: r1(sumV / wSum),
+    carb: r1(sumC / wSum),
+    protein: r1(sumP / wSum),
+  };
+  const score = scoreRatio(ratio, prof.id);
+  const delta: PlateRatio = {
+    veg: r1(ratio.veg - t.veg),
+    carb: r1(ratio.carb - t.carb),
+    protein: r1(ratio.protein - t.protein),
+  };
+  return {
+    ratio,
+    score,
+    profile: prof.id,
+    target: t,
+    mealCount: n,
+    totalWeight: r2(wSum),
+    delta,
+    nextMeal: nextMealTip(ratio, prof.id),
+  };
+}
+
+export function formatCaregiverSummary(opts: {
+  dateText?: string;
+  balance: DailyBalanceResult | null;
+  mainCount?: number;
+  snackCount?: number;
+  profile?: string | ProfileId;
+} = { balance: null }): string {
+  const { dateText, balance, mainCount = 0, snackCount = 0, profile = DEFAULT_PROFILE } = opts;
+  if (!balance) return "";
+  const prof = getProfile(profile || balance.profile);
+  const t = prof.target;
+  const r = balance.ratio;
+  const lines = [
+    `สรุปสัดส่วนอาหาร KinWhy AI (${dateText || "วันนี้"})`,
+    `โปรไฟล์: ${prof.code} (${prof.label_th})`,
+    snackCount > 0
+      ? `บันทึกแล้ว: มื้อหลัก ${mainCount} มื้อ · ของว่าง ${snackCount} มื้อ (ถ่วงน้ำหนัก ${balance.totalWeight})`
+      : `บันทึกแล้ว: ${balance.mealCount} มื้อ`,
+    `คะแนนสมดุลทั้งวัน: ${Math.round(balance.score)}/100 (${scoreWord(balance.score)})`,
+    `• ผัก ${Math.round(r.veg)}% (เป้า ${t.veg}%)`,
+    `• ข้าว-แป้ง ${Math.round(r.carb)}% (เป้า ${t.carb}%)`,
+    `• โปรตีน ${Math.round(r.protein)}% (เป้า ${t.protein}%)`,
+    `แนะนำมื้อถัดไป: ${balance.nextMeal}`,
+    "หมายเหตุ: ประเมินจากพื้นที่ภาพบนจาน ไม่ใช่การชั่งน้ำหนักกรัม",
+  ];
+  return lines.join("\n");
+}

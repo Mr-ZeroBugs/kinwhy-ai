@@ -4,3 +4,5 @@
 !public/**
 !vercel.json
 public/models/segformer_v3.json
+public/models/segformer_v4.json
+public/models/segformer_v4_int8.onnx

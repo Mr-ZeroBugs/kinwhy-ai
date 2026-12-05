@@ -1,6 +1,6 @@
 {
-  "file": "segformer_v4_int8.onnx",
-  "version": "v4",
+  "file": "segformer_v7_fp16.onnx",
+  "version": "v7",
   "classes": [
     "background",
     "rice",

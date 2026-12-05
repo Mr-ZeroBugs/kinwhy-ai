@@ -47,7 +47,7 @@ TINY = os.path.join(CACHE, "tiny_imagenet_val.parquet")
 # RUN_TAG names the run's checkpoint/exports; RUN_DATA picks the training parquet.
 TAG = os.environ.get("RUN_TAG", "v3")
 TRAIN_DATA = os.environ.get("RUN_DATA", COMPILED_V3)
-CKPT = os.path.join(MODELS, f"segformer_b2_{TAG}.pt")
+CKPT = os.path.join(MODELS, f"segformer_{os.environ.get('SEG_BACKBONE', 'b2')}_{TAG}.pt")
 NUM_CLASSES = len(CLASSES_V3)
 INPUT = 512
 
@@ -144,7 +144,8 @@ def build_model():
         def __init__(self) -> None:
             super().__init__()
             self.segformer = AutoSeg.from_pretrained(
-                "nvidia/segformer-b2-finetuned-ade-512-512",
+                # SEG_BACKBONE=b4 trains a larger model; checkpoints of different sizes are not interchangeable.
+                f"nvidia/segformer-{os.environ.get('SEG_BACKBONE', 'b2')}-finetuned-ade-512-512",
                 num_labels=NUM_CLASSES,
                 ignore_mismatched_sizes=True,
             )
@@ -347,7 +348,7 @@ def train(epochs: int = 8, batch_size: int = 4, grad_accum: int = 3) -> None:
             best = score
             torch.save(model.state_dict(), CKPT)
             print(f"  saved best -> {CKPT}", flush=True)
-        with open(os.path.join(MODELS, f"segformer_b2_{TAG}_history.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(MODELS, f"segformer_{os.environ.get('SEG_BACKBONE', 'b2')}_{TAG}_history.json"), "w", encoding="utf-8") as f:
             json.dump(history, f, ensure_ascii=False, indent=2)
     export()
 

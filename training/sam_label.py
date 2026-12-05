@@ -22,7 +22,7 @@ from typing import Dict, List
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from PIL import Image, ImageDraw, ImageFile, ImageFont
+from PIL import Image, ImageDraw, ImageFile, ImageFont, ImageOps
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # a few THFOOD JPEGs are cut short
 
@@ -32,7 +32,25 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "datasets_cache")
 WORK = os.path.join(CACHE, "thai_sam")
 SHEETS = os.path.join(WORK, "sheets")
-LABELS = os.path.join(ROOT, "training", "thai_labels.json")
+LABELS = os.environ.get("LABELS_FILE", os.path.join(ROOT, "training", "thai_labels.json"))
+# Batch 2 is labelled by a second reviewer (Gemini in Antigravity, see training/LABELING.md).
+LABELS_2 = os.path.join(ROOT, "training", "thai_labels_gemini.json")
+LIST_FILES = ("list.json", "list2.json", "list3.json", "list4.json")  # list3 = FoodCal (training/foodcal_import.py)
+CALIB_MAP = os.path.join(WORK, "calib_map.json")
+
+
+def sheet_title(it: dict) -> str:
+    # Batch-2 sheets never show the split, so calibration copies look like any other photo.
+    return f"{it['id']}  {it['dish']}" if it["id"].startswith(("g2_", "fc_", "g4_")) else f"{it['id']}  {it['dish']}  ({it['split']})"
+
+
+def all_items() -> Dict[str, dict]:
+    out: Dict[str, dict] = {}
+    for f in LIST_FILES:
+        path = os.path.join(WORK, f)
+        if os.path.exists(path):
+            out.update({it["id"]: it for it in json.load(open(path, encoding="utf-8"))})
+    return out
 CLASSES = ["background", "rice", "other_starch", "animal_protein", "egg", "plant_protein",
            "vegetable", "fruit", "mixed_dish", "sweets", "liquid"]
 CODES = {"b": 0, "R": 1, "S": 2, "P": 3, "E": 4, "T": 5, "V": 6, "F": 7, "M": 8, "W": 9, "L": 10, "X": 255}
@@ -55,6 +73,35 @@ def load_image(shard: int, row: int) -> Image.Image:
             return im.resize((round(im.width * s), round(im.height * s)), Image.BILINEAR) if s < 1 else im
         rg_start += n
     raise IndexError(row)
+
+
+def load_item(it: dict) -> Image.Image:
+    if "path" in it:  # imported photo already in WORK (FoodCal)
+        return Image.open(os.path.join(WORK, it["path"])).convert("RGB")
+    return load_image(it["shard"], it["row"])
+
+
+def poly_props(reg: np.ndarray, poly: np.ndarray, v3lab: np.ndarray, v3conf: np.ndarray) -> Dict[int, int]:
+    """Class per SAM region from FoodCal polygons (poly: code, 253 = food of unknown group, 254 = unannotated).
+    Regions mostly inside one polygon class take it; regions outside all polygons are background only when
+    the model is sure, otherwise uncertain; anything mixed is uncertain."""
+    prop: Dict[int, int] = {}
+    for rid in range(1, int(reg.max()) + 1):
+        sel = reg == rid
+        if not sel.any():
+            continue
+        ann = poly[sel]
+        known = ann < 253
+        if known.mean() >= 0.6:
+            vals = np.bincount(ann[known], minlength=11)
+            c = int(vals.argmax())
+            prop[rid] = c if vals[c] >= 0.85 * known.sum() else 255
+        elif known.mean() <= 0.1 and (ann == 253).mean() < 0.3:
+            bg = (v3lab[sel] == 0) & (v3conf[sel] >= 0.8)
+            prop[rid] = 0 if bg.mean() >= 0.8 else 255
+        else:
+            prop[rid] = 255
+    return prop
 
 
 def region_map(masks: List[np.ndarray]) -> np.ndarray:
@@ -166,7 +213,7 @@ def check(ids: List[str]) -> None:
 
 def resheet() -> None:
     """Re-render labelling sheets from saved npz files (after a rendering change)."""
-    items = {it["id"]: it for it in json.load(open(os.path.join(WORK, "list.json"), encoding="utf-8"))}
+    items = all_items()
     for iid, it in items.items():
         npz = os.path.join(WORK, f"{iid}.npz")
         if not os.path.exists(npz):
@@ -174,7 +221,7 @@ def resheet() -> None:
         z = np.load(npz)
         prop = {int(k): int(v) for k, v in z["prop"]}
         im = Image.open(os.path.join(WORK, f"{iid}.jpg")).convert("RGB")
-        render_sheet(im, z["reg"], prop, f"{iid}  {it['dish']}  ({it['split']})").save(
+        render_sheet(im, z["reg"], prop, sheet_title(it)).save(
             os.path.join(SHEETS, f"{iid}.jpg"), quality=85)
 
 
@@ -218,14 +265,16 @@ def prepare(list_path: str) -> None:
     sam = pipeline("mask-generation", model="facebook/sam2.1-hiera-large", device=0)
     dev = torch.device("cuda")
     model = T.build_model()
-    model.load_state_dict(torch.load(os.path.join(ROOT, "models", "segformer_b2_v3.pt"), map_location="cpu", weights_only=True))
+    proposer = os.environ.get("PROPOSER", "v4")  # the model that suggests a class for each SAM region
+    model.load_state_dict(torch.load(os.path.join(ROOT, "models", f"segformer_b2_{proposer}.pt"), map_location="cpu", weights_only=True))
     model.to(dev).eval()
     import random
     for n, it in enumerate(items):
         npz = os.path.join(WORK, f"{it['id']}.npz")
         if os.path.exists(npz):
             continue
-        im = load_image(it["shard"], it["row"])
+        # Apply the EXIF rotation and drop the tag, so SAM and the class model see the same pixels.
+        im = ImageOps.exif_transpose(load_item(it)).convert("RGB")
         out = sam(im, points_per_batch=64, pred_iou_thresh=0.7, stability_score_thresh=0.85)
         masks = [np.asarray(m.cpu() if hasattr(m, "cpu") else m).astype(bool) for m in out["masks"]]
         reg = region_map(masks) if masks else np.zeros((im.height, im.width), np.int32)
@@ -238,15 +287,20 @@ def prepare(list_path: str) -> None:
         p = torch.nn.functional.interpolate(p, size=(im.height, im.width), mode="bilinear", align_corners=False)[0].cpu().numpy()
         v3lab, v3conf = p.argmax(0).astype(np.uint8), p.max(0)
         reg = fill_rest(reg, v3lab)
-        prop: Dict[int, int] = {}
-        for rid in range(1, int(reg.max()) + 1):
-            sel = reg == rid
-            if sel.any():
-                prop[rid] = int(np.bincount(v3lab[sel], minlength=len(CLASSES)).argmax())
+        poly_path = os.path.join(WORK, f"{it['id']}_poly.png")
+        if os.path.exists(poly_path):
+            prop = poly_props(reg, np.asarray(Image.open(poly_path)), v3lab, v3conf)
+        else:
+            prop = {}
+            for rid in range(1, int(reg.max()) + 1):
+                sel = reg == rid
+                if sel.any():
+                    prop[rid] = int(np.bincount(v3lab[sel], minlength=len(CLASSES)).argmax())
         np.savez_compressed(npz, reg=reg, v3lab=v3lab, v3conf=v3conf.astype(np.float16),
                             prop=np.array([[k, v] for k, v in prop.items()], dtype=np.int32).reshape(-1, 2))
-        im.save(os.path.join(WORK, f"{it['id']}.jpg"), quality=92)
-        render_sheet(im, reg, prop, f"{it['id']}  {it['dish']}  ({it['split']})").save(
+        if "path" not in it:
+            im.save(os.path.join(WORK, f"{it['id']}.jpg"), quality=92)
+        render_sheet(im, reg, prop, sheet_title(it)).save(
             os.path.join(SHEETS, f"{it['id']}.jpg"), quality=85)
         if n % 20 == 0:
             print(f"{n + 1}/{len(items)} {it['id']} regions={len(prop)}", flush=True)
@@ -283,7 +337,7 @@ def repropose(ckpt: str) -> None:
                 for rid in range(1, int(reg.max()) + 1) if (reg == rid).any()}
         np.savez_compressed(npz, reg=reg, v3lab=lab, v3conf=conf.astype(np.float16),
                             prop=np.array([[k, v] for k, v in prop.items()], dtype=np.int32).reshape(-1, 2))
-        render_sheet(im, reg, prop, f"{it['id']}  {it['dish']}  ({it['split']})").save(
+        render_sheet(im, reg, prop, sheet_title(it)).save(
             os.path.join(SHEETS, f"{it['id']}.jpg"), quality=85)
     print("re-proposed", len(items))
 
@@ -292,7 +346,8 @@ def final_mask(item_id: str, review: Dict[str, str]) -> np.ndarray:
     z = np.load(os.path.join(WORK, f"{item_id}.npz"))
     reg, v3lab, v3conf = z["reg"], z["v3lab"], z["v3conf"].astype(np.float32)
     prop = {int(k): int(v) for k, v in z["prop"]}
-    lab = np.where(v3conf >= 0.6, v3lab, 255).astype(np.uint8)  # unassigned pixels
+    auto = item_id.startswith("fc_")  # FoodCal: unassigned pixels stay uncertain, never the model's guess
+    lab = np.full(reg.shape, 255, np.uint8) if auto else np.where(v3conf >= 0.6, v3lab, 255).astype(np.uint8)
     if "rest" in review:
         lab[reg == 0] = CODES[review["rest"]]
     remap = {CODES[a]: CODES[b] for a, b in review.get("map", {}).items()}  # e.g. {"b": "P"}
@@ -320,24 +375,69 @@ def final_mask(item_id: str, review: Dict[str, str]) -> np.ndarray:
 
 
 def build() -> None:
+    """Final masks -> datasets_cache/thai_sam_{test,train}.parquet.
+    Batch 1 comes from thai_labels.json; batch 2 from thai_labels_gemini.json (calibration copies excluded)."""
     import train_segformer_v3 as T
 
-    items = {it["id"]: it for it in json.load(open(os.path.join(WORK, "list.json"), encoding="utf-8"))}
-    labels = json.load(open(LABELS, encoding="utf-8"))
-    rows = {"test": [], "train": []}
-    for iid, rev in labels.items():
-        if rev.get("skip"):
+    items = all_items()
+    labels = dict(json.load(open(LABELS, encoding="utf-8")))
+    calib = set(json.load(open(CALIB_MAP, encoding="utf-8"))) if os.path.exists(CALIB_MAP) else set()
+    # A second Gemini window writes thai_labels_gemini_b.json; both are merged (mine win).
+    for extra in (LABELS_2, LABELS_2.replace(".json", "_b.json")):
+        if not os.path.exists(extra):
             continue
-        it = items[iid]
+        for iid, rev in json.load(open(extra, encoding="utf-8")).items():
+            if iid in items and iid not in calib and iid not in labels:
+                labels[iid] = rev
+    rows = {"test": [], "train": [], "foodcal_test": []}
+    # FoodCal training photos are used with their polygon-derived labels unless reviewed.
+    for iid, it in items.items():
+        if iid.startswith("fc_") and it["split"] == "train" and iid not in labels                 and os.path.exists(os.path.join(WORK, f"{iid}.npz")):
+            labels[iid] = {}
+    for iid, rev in labels.items():
+        it = items.get(iid)
+        if rev.get("skip") or it is None or it["split"] not in rows:
+            continue
         im = Image.open(os.path.join(WORK, f"{iid}.jpg")).convert("RGB")
         lab = final_mask(iid, rev)
         jb, pb = T._encode(im, lab)
-        rows[it["split"]].append({"image_bytes": jb, "mask_bytes": pb, "is_food": 1.0, "source": "thai_sam",
+        # FoodCal test photos are a separate everyday-dish test set, so the Thai test stays comparable.
+        split = "foodcal_test" if iid.startswith("fc_") and it["split"] == "test" else it["split"]
+        rows[split].append({"image_bytes": jb, "mask_bytes": pb, "is_food": 1.0,
+                            "source": "foodcal" if iid.startswith("fc_") else "thai_sam",
                                   "id": iid, "dish": it["dish"]})
     for split, r in rows.items():
         if r:
-            pq.write_table(pa.Table.from_pylist(r), os.path.join(CACHE, f"thai_sam_{split}.parquet"))
+            name = split if split == "foodcal_test" else f"thai_sam_{split}"
+            pq.write_table(pa.Table.from_pylist(r), os.path.join(CACHE, f"{name}.parquet"))
         print(split, len(r))
+
+
+def agreement() -> None:
+    """How closely the batch-2 reviewer matches batch-1 labels on the hidden calibration copies.
+    Pixel agreement over pixels that both reviewers labelled (neither said uncertain), per image and overall."""
+    calib: Dict[str, str] = json.load(open(CALIB_MAP, encoding="utf-8"))  # batch-2 id -> batch-1 id
+    mine = json.load(open(os.path.join(ROOT, "training", "thai_labels.json"), encoding="utf-8"))
+    theirs = json.load(open(LABELS_2, encoding="utf-8")) if os.path.exists(LABELS_2) else {}
+    tot_same = tot_both = 0
+    rows = []
+    for new_id, old_id in sorted(calib.items()):
+        if new_id not in theirs:
+            continue
+        a = final_mask(old_id, mine[old_id])
+        b = final_mask(new_id, theirs[new_id])
+        both = (a != 255) & (b != 255)
+        same = int(((a == b) & both).sum())
+        n = int(both.sum())
+        tot_same += same
+        tot_both += n
+        rows.append((new_id, same / max(n, 1), float((b == 255).mean())))
+    for new_id, agree, unsure in rows:
+        print(f"{new_id}  agree {agree * 100:5.1f}%  reviewer-2 uncertain {unsure * 100:4.1f}%")
+    if rows:
+        print(f"OVERALL {len(rows)} images: pixel agreement {tot_same / max(tot_both, 1) * 100:.1f}%")
+    else:
+        print("no calibration images labelled yet")
 
 
 if __name__ == "__main__":
@@ -351,3 +451,5 @@ if __name__ == "__main__":
         repropose(sys.argv[2])
     elif sys.argv[1] == "resheet":
         resheet()
+    elif sys.argv[1] == "agreement":
+        agreement()

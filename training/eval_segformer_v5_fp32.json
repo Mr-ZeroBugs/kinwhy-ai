@@ -1,0 +1,81 @@
+{
+  "model": "segformer_v5_fp32.onnx",
+  "version": "v5",
+  "thai_test": {
+    "n": 149,
+    "plate_group_mIoU": 74.26,
+    "plate_group_IoU": {
+      "background": 92.15,
+      "protein": 77.36,
+      "carb": 42.98,
+      "veg": 74.35,
+      "fruit": 84.43
+    },
+    "ratio_211_MAE_pp": 9.38,
+    "ratio_211_MAE_median_pp": 3.3,
+    "worst_dishes_211_MAE": {
+      "Joke": 25.9,
+      "Dumpling": 24.8,
+      "HoyLaiPrikPao": 22.2,
+      "KuaKling": 22.0,
+      "SonInLawEggs": 21.7,
+      "BitterMelonSoup": 21.2,
+      "TomKhaGai": 21.2,
+      "KhaoMokGai": 19.9
+    },
+    "class_mIoU": 42.88,
+    "class_IoU": {
+      "background": 86.37,
+      "rice": 48.82,
+      "other_starch": 31.66,
+      "animal_protein": 76.86,
+      "egg": 46.58,
+      "plant_protein": 3.2,
+      "vegetable": 72.74,
+      "fruit": 83.08,
+      "mixed_dish": 18.38,
+      "sweets": 0.0,
+      "liquid": 4.04
+    }
+  },
+  "foodseg103_val": {
+    "n": 2135,
+    "plate_group_mIoU": 77.01,
+    "plate_group_IoU": {
+      "background": 90.57,
+      "protein": 74.73,
+      "carb": 70.59,
+      "veg": 76.91,
+      "fruit": 72.25
+    },
+    "ratio_211_MAE_pp": 8.14,
+    "ratio_211_MAE_median_pp": 2.6,
+    "class_mIoU": 61.47,
+    "class_IoU": {
+      "background": 89.62,
+      "rice": 70.04,
+      "other_starch": 62.75,
+      "animal_protein": 73.1,
+      "egg": 42.23,
+      "plant_protein": 34.53,
+      "vegetable": 76.42,
+      "fruit": 70.54,
+      "mixed_dish": 37.96,
+      "sweets": 53.07,
+      "liquid": 65.9
+    }
+  },
+  "uecfoodpix_val": {
+    "n": 1000,
+    "food_IoU": 82.33
+  },
+  "nonfood_tiny_imagenet": {
+    "n": 300,
+    "reject_pct": 100.0
+  },
+  "thfood50_samples": {
+    "n": 50,
+    "recognised_as_food_pct": 100.0
+  },
+  "cpu_ms_median": 600.3
+}

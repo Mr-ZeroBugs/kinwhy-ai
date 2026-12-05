@@ -8,21 +8,26 @@ Endpoints
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hmac
+import io
+import json
 import logging
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
-from typing import Dict, Optional
+from typing import Dict, Optional, Set, Tuple
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from backend import vlm
+from backend import decision, vlm
 from backend.nutrition import DAILY_TARGETS, build_result
 from backend.ratelimit import client_key, limiter
 
@@ -47,11 +52,11 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="KinWhy AI", version="3.1.0", lifespan=lifespan)
+app = FastAPI(title="KinWhy AI", version="3.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",")],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-Access-Code"],
 )
 
@@ -62,7 +67,51 @@ async def isolation_headers(request, call_next):
     response = await call_next(request)
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["Cross-Origin-Embedder-Policy"] = "credentialless"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
     return response
+
+
+# Single-worker in-memory wearable stream + 60s latest-result cache (zero disk storage).
+LATEST_TTL_SEC = 60.0
+SSE_HEARTBEAT_SEC = 15.0
+_device_subscribers: Set[asyncio.Queue] = set()
+_latest_device_event: Optional[Tuple[float, dict]] = None
+
+
+def _get_fresh_latest_event() -> Optional[dict]:
+    if _latest_device_event is None:
+        return None
+    ts, evt = _latest_device_event
+    if time.time() - ts > LATEST_TTL_SEC:
+        return None
+    return evt
+
+
+def _broadcast_device_event(event: dict) -> None:
+    global _latest_device_event
+    _latest_device_event = (time.time(), event)
+    for q in list(_device_subscribers):
+        if q.full():
+            try:
+                q.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+        try:
+            q.put_nowait(event)
+        except asyncio.QueueFull:
+            pass
+
+
+def _encode_display_b64(im) -> str:
+    from PIL import Image
+
+    out = im.copy()
+    if max(out.size) > 960:
+        out.thumbnail((960, 960), Image.BILINEAR)
+    buf = io.BytesIO()
+    out.save(buf, format="JPEG", quality=82)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 class SegSummary(BaseModel):
@@ -98,9 +147,55 @@ def health():
         "version": app.version,
         "vlm_configured": vlm.is_configured(),
         "vlm_model": vlm.MODEL,
+        "decision_configured": decision.is_configured(),
         "access_code_required": bool(os.environ.get("APP_ACCESS_CODE")),
         "energy_levels": sorted(DAILY_TARGETS),
     }
+
+
+@app.get("/api/device/latest")
+def device_latest(
+    code: Optional[str] = Query(default=None),
+    x_access_code: Optional[str] = Header(default=None),
+):
+    _check_access(x_access_code or code)
+    return {"event": _get_fresh_latest_event()}
+
+
+@app.get("/api/device/stream")
+async def device_stream(
+    request: Request,
+    code: Optional[str] = Query(default=None),
+    x_access_code: Optional[str] = Header(default=None),
+):
+    """Server-Sent Events bridge pushing live ESP32-S3-CAM captures to connected browsers."""
+    _check_access(x_access_code or code)
+    q: asyncio.Queue = asyncio.Queue(maxsize=16)
+    _device_subscribers.add(q)
+
+    async def event_gen():
+        try:
+            latest = _get_fresh_latest_event()
+            if latest is not None:
+                yield f"event: meal\ndata: {json.dumps(latest, ensure_ascii=False)}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    evt = await asyncio.wait_for(q.get(), timeout=SSE_HEARTBEAT_SEC)
+                    yield f"event: meal\ndata: {json.dumps(evt, ensure_ascii=False)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            _device_subscribers.discard(q)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/analyze")
@@ -141,11 +236,12 @@ async def analyze_image(
     request: Request,
     image: UploadFile = File(...),
     energy_level: int = Form(2000),
+    compact: bool = Query(False),
+    source: str = Query("upload"),
     x_access_code: Optional[str] = Header(default=None),
 ):
-    """Photo in, result out: for the mobile app and the wearable camera, which cannot run the model.
-    Segmentation runs here (server-side ONNX); the response adds `overlay_png_b64`, a transparent
-    colour map at the model's output resolution for the client to lay over the photo."""
+    """Photo in, result out: for the web hybrid mode, mobile app, and wearable camera.
+    Runs SegFormer-B2 in parallel with the optional vision decision layer (OOD food guard + main/snack)."""
     _check_access(x_access_code)
     if not limiter.allow(client_key(request.headers, request.client.host if request.client else None)):
         raise HTTPException(status_code=429, detail="ส่งรูปถี่เกินไป รอสักครู่แล้วลองใหม่")
@@ -165,15 +261,66 @@ async def analyze_image(
     except Exception as exc:  # truncated or corrupt file
         raise HTTPException(status_code=400, detail="อ่านไฟล์ภาพไม่ได้") from exc
     seg_model = inference.get_segmenter()
-    seg = await run_in_threadpool(seg_model.run, im)
+    decision_timeout = float(os.environ.get("DECISION_TIMEOUT", "1.2"))
+    seg, dec = await asyncio.gather(
+        run_in_threadpool(seg_model.run, im),
+        decision.classify_meal(data, timeout=decision_timeout),
+    )
     result = build_result(seg, None, energy_level=energy_level)
     result["warnings"] = [w for w in result.get("warnings", []) if "ประเมินปริมาณ" not in w]
+
+    meal_type = "main_meal"
+    meal_weight = 1.0
+    if dec is not None:
+        result["decision"] = dec
+        meal_type = str(dec["meal_type"])
+        meal_weight = float(dec["weight"])
+        if dec.get("is_food") is False:
+            result["is_food"] = False
+            result["decision_rejected"] = True
+    result["meal_type"] = meal_type
+    result["meal_weight"] = meal_weight
+
     if result.get("is_food"):
         result["overlay_png_b64"] = seg_model.overlay_png_b64(seg["labels"])
     result["image_size"] = list(im.size)
+    result["ms"] = round((time.perf_counter() - t0) * 1000)
+
+    if source == "device" or compact:
+        evt = {
+            "event_id": uuid.uuid4().hex[:12],
+            "created_at_ms": int(time.time() * 1000),
+            "source": source,
+            "image_b64": _encode_display_b64(im),
+            "image_size": result["image_size"],
+            "is_food": result.get("is_food", False),
+            "meal_type": meal_type,
+            "meal_weight": meal_weight,
+            "plate": result["plate"],
+            "advice": result.get("advice", []),
+            "class_areas": result.get("class_areas", {}),
+            "overlay_png_b64": result.get("overlay_png_b64"),
+            "model_version": result.get("model_version"),
+            "ms": result["ms"],
+            "decision": result.get("decision"),
+        }
+        _broadcast_device_event(evt)
+
     # Photos are never stored; the log keeps only sizes and timings.
-    log.info("analyze-image %dx%d %dKB food=%s %.0fms", im.width, im.height, len(data) // 1024,
-             result.get("is_food"), (time.perf_counter() - t0) * 1000)
+    log.info("analyze-image %dx%d %dKB food=%s meal=%s %.0fms", im.width, im.height, len(data) // 1024,
+             result.get("is_food"), meal_type, result["ms"])
+
+    if compact:
+        p211 = result["plate"]["plate_211"]
+        return {
+            "is_food": result.get("is_food", False),
+            "score": p211.get("score"),
+            "ratio": p211.get("ratio"),
+            "meal_type": meal_type,
+            "meal_weight": meal_weight,
+            "ms": result["ms"],
+            "model_version": result.get("model_version"),
+        }
     return result
 
 

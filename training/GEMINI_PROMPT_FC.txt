@@ -1,0 +1,11 @@
+Read training/LABELING.md in this project (all of it, especially "Batch 3: FoodCal photos") and follow it exactly.
+Write only to the file named below.
+
+Label every id listed in training/fc_ids.txt, in the order listed. For each id, look at
+datasets_cache/thai_sam/sheets/<id>.jpg and add your entry to training/thai_labels_gemini.json (keep entries already in it;
+create the file if missing). Save after every 10 images. Do not read training/thai_labels.json, calib_map.json,
+list.json, list2.json, list3.json or list4.json, and do not change any code.
+For the check command use: LABELS_FILE=training/thai_labels_gemini.json python training/sam_label.py check <id>
+Check every image you are unsure about, and at least every fifth TEST image. g4_ ids are THFOOD photos like batch 2:
+remember minced pork in kaprao is P, never R. Keep going until all ids are done.
+At the end, tell me how many you labelled, how many you skipped, and which dishes were hardest.

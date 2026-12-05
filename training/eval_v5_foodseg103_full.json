@@ -1,0 +1,29 @@
+{
+  "n_val": 2135,
+  "class_mIoU": 59.87,
+  "class_IoU": {
+    "background": 90.54,
+    "rice": 71.26,
+    "other_starch": 66.45,
+    "animal_protein": 74.57,
+    "egg": 46.17,
+    "plant_protein": 26.95,
+    "vegetable": 74.3,
+    "fruit": 63.93,
+    "mixed_dish": 42.75,
+    "sweets": 45.33,
+    "liquid": 56.3
+  },
+  "group_mIoU": 70.08,
+  "group_IoU": {
+    "background": 90.54,
+    "protein": 72.55,
+    "carb": 69.38,
+    "veg": 74.3,
+    "fruit": 63.93,
+    "other": 49.79
+  },
+  "pixel_acc": 87.81,
+  "food_recall": 100.0,
+  "nonfood_reject_tiny_imagenet": 100.0
+}

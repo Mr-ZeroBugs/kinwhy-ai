@@ -1,8 +1,11 @@
-// KinWhy AI web demo: hash-routed single page. The model runs in this browser (lib/segment.js);
+// KinWhy AI web demo: hash-routed single page. Hybrid Cloud (fp32 + decision) with On-Device WASM fallback;
 // meals and photos are kept in IndexedDB on this device (lib/store.js).
-import { scoreWord, TARGET } from './lib/plate.js';
-import { analyze, loadModel, modelStatus, onModelStatus, shrinkPhoto } from './lib/segment.js';
-import { allMeals, clearMeals, deleteMeal, getMeal, onChange, putMeal } from './lib/store.js';
+import {
+  PLATE_PROFILES, PROFILE_ORDER, advice, dailyBalance,
+  formatCaregiverSummary, getProfile, mealWeight, scoreRatio, scoreWord,
+} from './lib/plate.js';
+import { analyze, b64ToBlob, cloudConfig, formatServerResult, loadModel, modelStatus, onModelStatus, setCloudConfig, shrinkPhoto } from './lib/segment.js';
+import { allMeals, clearMeals, deleteMeal, getMeal, onChange, pref, putMeal, setPref } from './lib/store.js';
 
 const $view = document.getElementById('view');
 const $file = document.getElementById('file-input');
@@ -24,7 +27,7 @@ const SAMPLES = [
   ['shrimp_rice_veggies', 'กุ้ง ข้าว ผักรวม'], ['nutrition5k_plate', 'ไก่ ผักย่าง'],
 ];
 // Hero sample shown before the first meal: a real v4 result, precomputed (public/demo).
-const DEMO = { photo: 'samples/khaopad_goong_real.jpg', mask: 'demo/khaopad_goong_real-mask.png', name: 'ข้าวผัดกุ้ง', score: 79, ratio: { veg: 53.7, carb: 37.1, protein: 9.2 } };
+const DEMO = { photo: 'samples/khaopad_goong_real.jpg', mask: 'demo/khaopad_goong_real-mask.png', name: 'ข้าวผัดกุ้ง', score: 67, ratio: { veg: 35.1, carb: 49.4, protein: 15.5 } };
 const SLOTS = [['เช้า', 0, 11, 'sunrise'], ['กลางวัน', 11, 16, 'sun'], ['เย็น', 16, 24, 'moon']];
 let sampleScores = {};
 fetch('demo/samples.json').then((r) => r.json()).then((j) => { sampleScores = j; if (document.querySelector('.sample-row')) render(); }).catch(() => {});
@@ -54,14 +57,48 @@ function toast(msg) {
   toast.t = setTimeout(() => { $toast.hidden = true; }, 3200);
 }
 
+const activeProfileId = () => pref('plateProfile', 'standard');
+const activeProfile = () => getProfile(activeProfileId());
+
+function mealMeta(m) {
+  const type = m?.mealType || m?.result?.mealType || 'main_meal';
+  const weight = m?.mealWeight ?? m?.result?.mealWeight ?? mealWeight(type);
+  return { type, weight };
+}
+
+function mealScore(m, profileId = activeProfileId()) {
+  const r = m?.result;
+  if (!r?.isFood || r.plate?.score === null || r.plate?.score === undefined) return null;
+  return scoreRatio(r.plate.ratio, profileId);
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return; } catch (_) { /* fallback below */ }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;left:-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+}
+
 const scored = (meals) => meals.filter((m) => m.status === 'done' && m.result?.isFood && m.result.plate.score !== null);
-function average(meals) {
+function average(meals, profileId = activeProfileId()) {
   const s = scored(meals);
   if (!s.length) return null;
-  const sum = { veg: 0, carb: 0, protein: 0 };
-  let score = 0;
-  for (const m of s) { for (const k of PLATE_KEYS) sum[k] += m.result.plate.ratio[k]; score += m.result.plate.score; }
-  return { ratio: { veg: sum.veg / s.length, carb: sum.carb / s.length, protein: sum.protein / s.length }, score: score / s.length, n: s.length };
+  const items = s.map((m) => {
+    const meta = mealMeta(m);
+    return { ratio: m.result.plate.ratio, weight: meta.weight, mealType: meta.type };
+  });
+  const bal = dailyBalance(items, profileId);
+  if (!bal) return null;
+  const mainCount = items.filter((it) => it.weight >= 0.8).length;
+  const snackCount = items.length - mainCount;
+  return { ...bal, n: bal.mealCount, mainCount, snackCount };
 }
 
 // ---------- pieces ----------
@@ -93,8 +130,8 @@ function greeting() {
   const h = new Date().getHours();
   return h < 11 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนกลางวัน' : 'สวัสดีตอนเย็น';
 }
-function plateSvg(ratio, size = 124) {
-  // Real shares clockwise from 12 o'clock; rim ticks mark where 2:1:1 would put each boundary.
+function plateSvg(ratio, size = 124, target = activeProfile().target) {
+  // Real shares clockwise from 12 o'clock; rim ticks mark where the active profile puts each boundary.
   const c = size / 2, rim = c - 2, food = rim - size * 0.07;
   const polar = (r, f) => { const a = f * 2 * Math.PI - Math.PI / 2; return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
   const total = (ratio.veg + ratio.carb + ratio.protein) || 1;
@@ -110,7 +147,7 @@ function plateSvg(ratio, size = 124) {
     }
     wedges += `<path d="${d}" fill="${GROUPS[k].color}" stroke="var(--surface)" stroke-width="1.5"/>`;
   }
-  const ticks = [0, 0.5, 0.75].map((f) => {
+  const ticks = [0, target.veg / 100, (target.veg + target.carb) / 100].map((f) => {
     const [x0, y0] = polar(food - 3, f), [x1, y1] = polar(rim + 1, f);
     return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--ink)" stroke-width="${size < 64 ? 1 : 2}" stroke-linecap="round"/>`;
   }).join('');
@@ -124,9 +161,9 @@ function emptyPlate(size) {
   return `<svg width="${size}" height="${size}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${c - 2}" fill="none" stroke="var(--line-strong)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>`;
 }
 
-function shares(ratio) {
+function shares(ratio, target = activeProfile().target) {
   return `<div class="shares">${PLATE_KEYS.map((k) => {
-    const v = Math.max(0, Math.min(100, ratio[k])), t = TARGET[k], gap = Math.round(v - t);
+    const v = Math.max(0, Math.min(100, ratio[k])), t = target[k], gap = Math.round(v - t);
     const note = Math.abs(gap) < 3 ? `ตรงเป้า ${t}%` : `เป้า ${t}% · ${gap > 0 ? 'เกินมา' : 'ขาดอีก'} ${Math.abs(gap)}%`;
     return `<div><div class="share-top"><span class="dot" style="background:${GROUPS[k].color}"></span><b>${GROUPS[k].label}</b>
       <b class="num">${Math.round(v)}%</b><span class="target num">${note}</span></div>
@@ -137,14 +174,16 @@ function shares(ratio) {
 function mealRow(m) {
   const r = m.result;
   let h, s;
-  const score = r?.isFood ? r.plate.score : null;
+  const score = mealScore(m);
+  const { type } = mealMeta(m);
+  const tag = type !== 'main_meal' ? `<span class="snack-tag">${type === 'drink' ? 'เครื่องดื่ม' : 'ของว่าง'}</span>` : '';
   if (m.status === 'analyzing') { h = timeLabel(m.createdAt); s = 'กำลังแยกหมู่อาหาร…'; }
   else if (m.status === 'error') { h = timeLabel(m.createdAt); s = '<span style="color:var(--danger)">วิเคราะห์ไม่สำเร็จ แตะเพื่อลองใหม่</span>'; }
   else if (r && !r.isFood) { h = timeLabel(m.createdAt); s = 'ไม่พบจานอาหารในภาพ'; }
   else if (score === null) { h = timeLabel(m.createdAt); s = 'มีแต่ผลไม้หรือเครื่องดื่ม'; }
   else {
     const p = r.plate.ratio;
-    h = scoreWord(score);
+    h = `${scoreWord(score)}${tag}`;
     s = `${timeLabel(m.createdAt)} · <span class="num">ผัก ${Math.round(p.veg)} · แป้ง ${Math.round(p.carb)} · โปรตีน ${Math.round(p.protein)}</span>`;
   }
   return `<a class="meal-row" href="#/meal/${esc(m.id)}">
@@ -196,67 +235,158 @@ function slotTile(name, meal, ic) {
   if (!meal) {
     return `<label class="slot empty" for="file-input"><span class="slot-ic">${icon(ic)}</span><span class="slot-name">${name}</span><span class="slot-sub">${icon('camera', 'xs')}ถ่ายมื้อนี้</span></label>`;
   }
-  const r = meal.result, score = r?.isFood ? r.plate.score : null;
+  const r = meal.result, score = mealScore(meal);
   const sub = meal.status === 'analyzing' ? 'กำลังวิเคราะห์' : meal.status === 'error' ? 'ไม่สำเร็จ' : score === null ? (r && !r.isFood ? 'ไม่พบอาหาร' : 'ไม่มีคะแนน') : scoreWord(score);
   return `<a class="slot" href="#/meal/${esc(meal.id)}"><img src="${blobUrl(meal.photo)}" alt="">
     ${score !== null && score !== undefined ? `<span class="slot-score num ${tone(score)}">${score}</span>` : ''}
     <span class="slot-label"><span class="slot-name">${name}</span><span class="slot-sub">${sub}</span></span></a>`;
 }
 
-function targetCard() {
+function profilePickerHtml(prof = activeProfile()) {
+  return `<div class="profile-wrap">
+    <div class="profile-bar" role="group" aria-label="เลือกโปรไฟล์สัดส่วนจาน">
+      ${PROFILE_ORDER.map((id) => {
+        const p = PLATE_PROFILES[id];
+        const on = id === prof.id;
+        return `<button class="profile-btn${on ? ' active' : ''}" data-action="set-profile" data-profile="${id}" aria-pressed="${on}">
+          <b>${p.code}</b><span>${p.short_th}</span></button>`;
+      }).join('')}
+    </div>
+    <div class="profile-src">อ้างอิง: ${esc(prof.source_th)}</div>
+  </div>`;
+}
+
+function targetCard(prof = activeProfile()) {
+  const t = prof.target;
   return `<div class="group explain">
-    ${plateSvg({ veg: 50, carb: 25, protein: 25 }, 104)}
-    <div><h3>จาน 2:1:1 คืออะไร</h3>
-      <p>แบ่งจานเป็น 4 ส่วน ตามคำแนะนำของกรมอนามัย</p>
+    ${plateSvg(t, 104, t)}
+    <div><h3>จาน ${prof.code} · ${esc(prof.label_th)}</h3>
+      <p>สัดส่วนแนะนำสำหรับโปรไฟล์นี้</p>
       <ul class="legend-list">
-        <li><i style="background:var(--veg)"></i><b>ผัก</b> ครึ่งจาน</li>
-        <li><i style="background:var(--carb)"></i><b>ข้าว-แป้ง</b> หนึ่งในสี่</li>
-        <li><i style="background:var(--prot)"></i><b>โปรตีน</b> หนึ่งในสี่</li>
+        <li><i style="background:var(--veg)"></i><b>ผัก</b> <span class="num">${t.veg}%</span></li>
+        <li><i style="background:var(--carb)"></i><b>ข้าว-แป้ง</b> <span class="num">${t.carb}%</span></li>
+        <li><i style="background:var(--prot)"></i><b>โปรตีน</b> <span class="num">${t.protein}%</span></li>
       </ul>
-      <p class="small muted">ผลไม้กินแยกหลังอาหาร จึงไม่นับในจาน · ขีดดำรอบจานในแอปคือตำแหน่งที่ 2:1:1 ควรแบ่ง</p></div>
+      <p class="small muted">อ้างอิง: ${esc(prof.source_th)} · ผลไม้กินแยกหลังอาหาร จึงไม่นับในสัดส่วนจาน</p></div>
   </div>`;
 }
 
 function sampleRow() {
+  const pid = activeProfileId();
   return `<div class="sample-row" role="list">${SAMPLES.map(([k, name]) => {
-    const sc = sampleScores[k]?.score;
+    const sample = sampleScores[k];
+    const sc = sample?.ratio ? scoreRatio(sample.ratio, pid) : sample?.score;
     return `<button class="sample" data-sample="${k}" role="listitem" aria-label="ลองกับ${name}">
       <img src="samples/${k}.jpg" alt="" loading="lazy"><span class="sample-name">${name}</span>
       ${sc !== undefined && sc !== null ? `<span class="sample-score num ${tone(sc)}">${Math.round(sc)}</span>` : ''}</button>`;
   }).join('')}</div>`;
 }
 
+let deviceSource = null;
+let deviceState = 'off'; // 'off' | 'connecting' | 'live'
+const seenDeviceEvents = new Set();
+
+function liveChipHtml() {
+  if (deviceState === 'off') return '';
+  const txt = deviceState === 'live' ? 'กล้องห้อยคอ: เชื่อมต่อแล้ว (รอรับภาพ)' : 'กำลังเชื่อมกล้องห้อยคอ…';
+  return `<div class="live-chip ${deviceState === 'live' ? 'on' : ''}"><i></i><span>${txt}</span></div>`;
+}
+
+function disconnectDeviceStream() {
+  if (deviceSource) { deviceSource.close(); deviceSource = null; }
+  deviceState = 'off';
+  setPref('liveWearable', false);
+  render();
+}
+
+function connectDeviceStream() {
+  const cfg = cloudConfig();
+  if (!cfg.url) { toast('กรุณาตั้งค่า Cloud API URL ก่อน'); return; }
+  if (deviceSource) { deviceSource.close(); deviceSource = null; }
+  setPref('liveWearable', true);
+  deviceState = 'connecting';
+  render();
+  const qs = cfg.accessCode ? `?code=${encodeURIComponent(cfg.accessCode)}` : '';
+  deviceSource = new EventSource(`${cfg.url}/api/device/stream${qs}`);
+  deviceSource.onopen = () => { if (deviceState !== 'off') { deviceState = 'live'; render(); } };
+  deviceSource.onerror = () => { if (deviceState !== 'off') { deviceState = 'connecting'; render(); } };
+  deviceSource.addEventListener('meal', async (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data.event_id && seenDeviceEvents.has(data.event_id)) return;
+      if (data.event_id) {
+        const existing = await allMeals();
+        if (existing.some((m) => m.deviceEventId === data.event_id)) {
+          seenDeviceEvents.add(data.event_id);
+          return;
+        }
+        seenDeviceEvents.add(data.event_id);
+      }
+      const photo = data.image_b64 ? b64ToBlob(data.image_b64, 'image/jpeg') : null;
+      if (!photo) return;
+      const result = formatServerResult(data);
+      const meal = {
+        id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+        createdAt: data.created_at_ms || Date.now(),
+        photo,
+        width: data.image_size?.[0] || 640,
+        height: data.image_size?.[1] || 480,
+        status: 'done',
+        result,
+        source: 'wearable',
+        deviceEventId: data.event_id,
+      };
+      await putMeal(meal);
+      location.hash = `#/meal/${meal.id}`;
+      toast('รับภาพจากกล้องห้อยคอแล้ว');
+    } catch (_) { /* ignore malformed SSE payload */ }
+  });
+}
+
 async function viewToday() {
   const meals = await allMeals();
   const today = startOfDay(Date.now());
   const todays = meals.filter((m) => m.createdAt >= today);
-  const avg = average(todays);
+  const prof = activeProfile();
+  const avg = average(todays, prof.id);
   const latest = todays.find((m) => m.status === 'done' && m.result?.isFood) || todays[0];
   const heroHtml = latest
     ? hero({
       photo: blobUrl(latest.photo),
       mask: latest.result?.overlay ? blobUrl(latest.result.overlay) : null,
-      caption: avg ? `จานเฉลี่ยวันนี้ · ${avg.n} มื้อ` : 'มื้อล่าสุด',
+      caption: avg ? `งบดุลวันนี้ · ${avg.n} มื้อ (${prof.code})` : 'มื้อล่าสุด',
       score: avg ? avg.score : null, ratio: avg ? avg.ratio : { veg: 0, carb: 0, protein: 0 },
       href: `#/meal/${esc(latest.id)}`,
     })
-    : hero({ photo: DEMO.photo, mask: DEMO.mask, caption: `ตัวอย่าง · ${DEMO.name}`, score: DEMO.score, ratio: DEMO.ratio, tall: true });
+    : hero({ photo: DEMO.photo, mask: DEMO.mask, caption: `ตัวอย่าง · ${DEMO.name}`, score: scoreRatio(DEMO.ratio, prof.id), ratio: DEMO.ratio, tall: true });
 
   const bySlot = SLOTS.map(([name, from, to, ic]) => [name, ic, todays.filter((m) => { const h = new Date(m.createdAt).getHours(); return h >= from && h < to; })]);
   const extra = bySlot.flatMap(([, , list]) => list.slice(1));
+  const cfg = cloudConfig();
+  const usingCloud = cfg.mode === 'auto' && Boolean(cfg.url);
+  const balanceHtml = avg ? `<div class="section-label">งบดุลสะสมวันนี้ · ${avg.snackCount > 0 ? `มื้อหลัก ${avg.mainCount} · ของว่าง ${avg.snackCount}` : `${avg.n} มื้อ`}</div>
+    <div class="group pad block">
+      ${shares(avg.ratio, prof.target)}
+      <div class="next-meal"><b>แนะนำมื้อถัดไป</b><p>${esc(avg.nextMeal)}</p></div>
+      <div class="caregiver-row">
+        <button class="btn quiet" data-action="copy-summary">คัดลอกสรุปส่งผู้ดูแล / แพทย์ (LINE)</button>
+      </div>
+    </div>` : '';
 
   return `<div class="today">
     ${heroHtml}
     <div class="today-body">
+      ${liveChipHtml()}
       <div id="model-slot">${modelStatusHtml()}</div>
       <header class="today-head"><div class="hello">${greeting()}</div><h1>${todays.length ? 'มื้อของวันนี้' : 'วันนี้กินอะไรดี'}</h1>
-        <p>${todays.length ? `${todays.length} มื้อ · ${fullDate(Date.now())}` : 'ถ่ายจากมุมบนให้เห็นทั้งจาน แล้วดูว่าใกล้จาน 2:1:1 แค่ไหน'}</p></header>
+        <p>${todays.length ? `${todays.length} มื้อ · ${fullDate(Date.now())}` : `ถ่ายจากมุมบนให้เห็นทั้งจาน แล้วดูว่าใกล้จาน ${prof.code} แค่ไหน`}</p></header>
+      ${profilePickerHtml(prof)}
       <div class="slots">${bySlot.map(([name, ic, list]) => slotTile(name, list[0], ic)).join('')}</div>
       ${extra.length ? `<div class="section-label">มื้ออื่นวันนี้</div><div class="group">${extra.map(mealRow).join('')}</div>` : ''}
-      ${avg ? `<div class="section-label">สัดส่วนเฉลี่ยวันนี้</div><div class="group pad">${shares(avg.ratio)}</div>` : ''}
-      <div class="section-label">ลองกับรูปตัวอย่าง · โมเดลทำงานในเครื่องนี้</div>
+      ${balanceHtml}
+      <div class="section-label">ลองกับรูปตัวอย่าง · ${usingCloud ? 'โหมด Cloud (สำรองในเครื่องเมื่อออฟไลน์)' : 'โมเดลทำงานในเครื่องนี้'}</div>
       ${sampleRow()}
-      ${todays.length ? '' : targetCard()}
+      ${todays.length ? '' : targetCard(prof)}
     </div>
   </div>`;
 }
@@ -269,18 +399,32 @@ async function viewMeal(id) {
   const h = Math.round(Math.min(w * (m.height / m.width), window.innerHeight * 0.62));
   const food = r && r.isFood ? r : null;
   const plate = food?.plate;
+  const prof = activeProfile();
+  const mScore = (plate && plate.score !== null && plate.score !== undefined) ? scoreRatio(plate.ratio, prof.id) : null;
+  const tips = (plate && mScore !== null) ? advice({ ...plate, score: mScore }, prof.id) : (food?.advice || []);
+  const meta = mealMeta(m);
+  const isSnack = meta.type !== 'main_meal';
+  const cfg = cloudConfig();
+  const usingCloud = cfg.mode === 'auto' && Boolean(cfg.url) && navigator.onLine;
+  const sizeToggle = `<div class="size-toggle" role="group" aria-label="ขนาดมื้อสำหรับงบดุลรายวัน">
+    <span class="size-label">ขนาดมื้อ (น้ำหนักในงบดุลวันนี้)</span>
+    <div class="size-btns">
+      <button class="size-btn${!isSnack ? ' active' : ''}" data-action="set-meal-type" data-meal-type="main_meal" aria-pressed="${!isSnack}">มื้อหลัก · 1.0×</button>
+      <button class="size-btn${isSnack ? ' active' : ''}" data-action="set-meal-type" data-meal-type="snack" aria-pressed="${isSnack}">ของว่าง / จานเล็ก · 0.35×</button>
+    </div>
+  </div>`;
   let body = '';
   if (m.status === 'analyzing') {
-    body = `<div class="state"><div class="spinner" aria-hidden="true"></div><h2>กำลังแยกพื้นที่หมู่อาหาร</h2><p>โมเดลทำงานในเครื่องนี้ รูปไม่ถูกส่งออกไปไหน</p></div>`;
+    body = `<div class="state"><div class="spinner" aria-hidden="true"></div><h2>กำลังแยกพื้นที่หมู่อาหาร</h2><p>${usingCloud ? 'กำลังวิเคราะห์บน Cloud (fp32) · ไม่เก็บรูปลงเซิร์ฟเวอร์' : 'โมเดลทำงานในเครื่องนี้ รูปไม่ถูกส่งออกไปไหน'}</p></div>`;
   } else if (m.status === 'error') {
     body = `<div class="state"><h2 style="color:var(--danger)">วิเคราะห์ไม่สำเร็จ</h2><p>${esc(m.error || '')}</p><button class="btn" data-action="reanalyze" style="margin-top:8px">ลองอีกครั้ง</button></div>`;
   } else if (r && !r.isFood) {
     body = `<div class="state"><h2>ไม่พบจานอาหาร</h2><p>ลองถ่ายจากด้านบนให้เห็นจานเต็มเฟรม และมีแสงพอ</p></div>`;
-  } else if (plate && plate.score === null) {
-    body = `<div class="state"><h2>ไม่มีผัก ข้าว หรือโปรตีนให้เทียบ</h2><p>จานนี้มีแต่ผลไม้หรือเครื่องดื่ม จึงไม่ได้ให้คะแนน 2:1:1</p></div>`;
+  } else if (plate && mScore === null) {
+    body = `<div class="state"><h2>ไม่มีผัก ข้าว หรือโปรตีนให้เทียบ</h2><p>จานนี้มีแต่ผลไม้หรือเครื่องดื่ม จึงไม่ได้ให้คะแนน ${prof.code}</p></div>`;
   } else if (plate) {
-    body = `<div class="panel-head">${plateSvg(plate.ratio, 84)}<div class="ph-text"><div class="verdict">${scoreWord(plate.score)}</div>
-      <div class="small muted">คะแนน 2:1:1 จาก 100</div></div>${ring(plate.score, 76, 'score')}</div>${shares(plate.ratio)}`;
+    body = `<div class="panel-head">${plateSvg(plate.ratio, 84, prof.target)}<div class="ph-text"><div class="verdict">${scoreWord(mScore)}</div>
+      <div class="small muted">คะแนน ${prof.code} จาก 100</div></div>${ring(mScore, 76, 'score')}</div>${shares(plate.ratio, prof.target)}${sizeToggle}`;
   }
   return `<div class="hero" style="height:${h}px;--h:${h - 2}px">
       <img src="${blobUrl(m.photo)}" alt="รูปมื้ออาหาร">
@@ -295,11 +439,11 @@ async function viewMeal(id) {
     </div>
     <div class="panel-wrap"><div class="panel glass dense"><div class="when">${dayLabel(m.createdAt)} · ${timeLabel(m.createdAt)}</div>${body}</div></div>
     ${food ? `<div class="below">
-      ${food.advice.length ? `<div class="group pad block"><h3>ปรับจานนี้ให้ดีขึ้น</h3><ul class="tips">${food.advice.map((a) => { const [k, ic] = tipKind(a); return `<li><span class="tip-ic ${k}">${icon(ic)}</span><span>${esc(a)}</span></li>`; }).join('')}</ul></div>` : ''}
+      ${tips.length ? `<div class="group pad block"><h3>ปรับจานนี้ให้ดีขึ้น</h3><ul class="tips">${tips.map((a) => { const [k, ic] = tipKind(a); return `<li><span class="tip-ic ${k}">${icon(ic)}</span><span>${esc(a)}</span></li>`; }).join('')}</ul></div>` : ''}
       ${plate.liquidCoverage > 0.05 ? `<div class="warn">มีน้ำซุปหรือเครื่องดื่มในภาพ ส่วนนี้ไม่นับในสัดส่วนจาน</div>` : ''}
       <div class="group pad block"><h3>สิ่งที่โมเดลเห็นในภาพ</h3>
         ${food.detected.map((d) => `<div class="kv"><span>${esc(d.name)}</span><span>${d.pct}% ของภาพ</span></div>`).join('')}
-        <div class="legend"><span><i style="background:var(--veg)"></i>ผัก</span><span><i style="background:var(--carb)"></i>ข้าว-แป้ง</span><span><i style="background:var(--prot)"></i>โปรตีน</span><span><i style="background:var(--fruit)"></i>ผลไม้ (ไม่นับใน 2:1:1)</span><span><i style="background:#B07028"></i>อาหารคลุก</span><span><i style="background:#3C8CCB"></i>น้ำซุป</span></div>
+        <div class="legend"><span><i style="background:var(--veg)"></i>ผัก</span><span><i style="background:var(--carb)"></i>ข้าว-แป้ง</span><span><i style="background:var(--prot)"></i>โปรตีน</span><span><i style="background:var(--fruit)"></i>ผลไม้ (ไม่นับในจาน)</span><span><i style="background:#B07028"></i>อาหารคลุก</span><span><i style="background:#3C8CCB"></i>น้ำซุป</span></div>
         <p class="small muted" style="margin:14px 0 0">สัดส่วนคิดจากพื้นที่ที่มองเห็นในภาพ ไม่ใช่น้ำหนัก อาหารที่ซ้อนกันหรือน้ำมันที่ใช้ปรุงจะมองไม่เห็น · โมเดล ${esc(food.model || '-')} · ${food.ms} ms</p>
       </div></div>` : '<div class="below"></div>'}`;
 }
@@ -329,21 +473,35 @@ async function viewHistory() {
 async function viewAbout() {
   const n = (await allMeals()).length;
   const s = modelStatus();
+  const cfg = cloudConfig();
+  const prof = activeProfile();
   return `<div class="page">
     <header class="title"><h1>เกี่ยวกับ</h1><p>KinWhy AI · เดโมบนเว็บ</p></header>
     <div class="group prose">
       <h2>ทำงานอย่างไร</h2>
       <p>โมเดล SegFormer-B2 ที่เทรนเองจะระบายว่าพิกเซลไหนในภาพเป็นข้าว-แป้ง โปรตีน ผัก หรือผลไม้ แล้วนำพื้นที่มาเทียบกับจานสุขภาพ 2:1:1 ของกรมอนามัย</p>
-      <p>โมเดลรันในเบราว์เซอร์นี้ทั้งหมด รูปไม่ถูกส่งออกจากเครื่อง ครั้งแรกจะโหลดโมเดลขนาด 55 MB จากนั้นเก็บไว้ในเครื่อง และใช้งานได้แม้ไม่มีอินเทอร์เน็ต</p>
-      <p class="small muted">ผลเป็นการประมาณจากพื้นที่ที่มองเห็นในภาพ ใช้ประกอบการกินให้สมดุล ไม่ใช่คำแนะนำทางการแพทย์ · ทดสอบบนอาหารไทย 149 จาน คลาดเคลื่อนเฉลี่ยราว 12 จุดเปอร์เซ็นต์</p>
+      <p>รองรับทั้งโหมด <b>Cloud (fp32)</b> เพื่อความแม่นยำสูงสุดและเชื่อมกล้องห้อยคอ และโหมด <b>ในเครื่อง (On-Device)</b> ที่รันโมเดล 55 MB ในเบราว์เซอร์แบบออฟไลน์โดยรูปไม่ถูกส่งออกจากเครื่อง</p>
+      <p class="small muted">ผลเป็นการประมาณจากพื้นที่ที่มองเห็นในภาพ ใช้ประกอบการกินให้สมดุล ไม่ใช่คำแนะนำทางการแพทย์ · ทดสอบบนอาหารไทยประจำวัน (v7) ค่ากลาง error 2.63 จุดเปอร์เซ็นต์</p>
     </div>
-    <div class="section-label">ในเครื่องนี้</div>
-    <div class="group">
-      <div class="row-link"><span>โมเดล</span><span class="end num">${s.state === 'ready' ? `${esc(s.version)} · ${s.threads} เธรด` : s.state === 'loading' ? 'กำลังโหลด' : 'ยังไม่ได้โหลด'}</span></div>
+    <div class="section-label">เชื่อมต่อ Cloud และกล้องห้อยคอ</div>
+    <div class="group cfg-form">
+      <label class="cfg-field"><span>Cloud API URL (เช่น https://xxx.up.railway.app)</span>
+        <input id="cfg-url" type="url" placeholder="https://..." value="${esc(cfg.url)}"></label>
+      <label class="cfg-field"><span>Access Code (ถ้าเซิร์ฟเวอร์ตั้งไว้)</span>
+        <input id="cfg-code" type="password" placeholder="ว่างไว้ถ้าไม่ได้ตั้ง" value="${esc(cfg.accessCode)}"></label>
+      <div class="cfg-actions">
+        <button class="btn" data-action="save-cloud">บันทึกการตั้งค่า</button>
+        <button class="btn quiet" data-action="toggle-live">${deviceState === 'off' ? 'เปิดรับภาพกล้องห้อยคอ (Live)' : 'ปิดรับภาพสด'}</button>
+      </div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <button class="row-link" data-action="toggle-mode"><span>โหมดประมวลผล</span><span class="end">${cfg.mode === 'auto' ? 'Cloud + สำรองในเครื่อง' : 'ในเครื่องเท่านั้น (Offline)'}</span></button>
+      <div class="row-link"><span>โมเดลในเครื่อง</span><span class="end num">${s.state === 'ready' ? `${esc(s.version)} · ${s.threads} เธรด` : s.state === 'loading' ? 'กำลังโหลด' : 'ยังไม่ได้โหลด'}</span></div>
       <button class="row-link" data-action="clear" ${n ? '' : 'disabled style="opacity:.4"'}><span style="color:var(--danger);font-weight:600">ลบประวัติทั้งหมด</span><span class="end num">${n} มื้อ</span></button>
     </div>
-    <div class="section-label">จาน 2:1:1</div>
-    ${targetCard()}
+    <div class="section-label">โปรไฟล์จานสุขภาพ (${prof.code})</div>
+    ${profilePickerHtml(prof)}
+    ${targetCard(prof)}
     <div class="section-label">ข้อมูล</div>
     <div class="group">
       <a class="row-link" href="privacy.html"><span>นโยบายความเป็นส่วนตัว</span><span class="end">›</span></a>
@@ -402,6 +560,63 @@ $view.addEventListener('click', async (e) => {
       if (confirm('ลบประวัติทั้งหมด? รูปและผลวิเคราะห์ในเครื่องนี้จะหายทั้งหมด กู้คืนไม่ได้')) { await clearMeals(); toast('ลบประวัติแล้ว'); }
       break;
     case 'retry-model': loadModel().catch(() => {}); render(); break;
+    case 'save-cloud': {
+      const url = document.getElementById('cfg-url')?.value || '';
+      const accessCode = document.getElementById('cfg-code')?.value || '';
+      setCloudConfig({ url, accessCode });
+      if (deviceState !== 'off') connectDeviceStream();
+      toast('บันทึกการตั้งค่า Cloud แล้ว');
+      render();
+      break;
+    }
+    case 'toggle-mode': {
+      const next = cloudConfig().mode === 'auto' ? 'local' : 'auto';
+      setCloudConfig({ mode: next });
+      if (next === 'local') loadModel().catch(() => {});
+      toast(next === 'local' ? 'สลับเป็นโหมดในเครื่องเท่านั้น' : 'สลับเป็นโหมด Cloud + สำรองในเครื่อง');
+      render();
+      break;
+    }
+    case 'toggle-live':
+      if (deviceState === 'off') connectDeviceStream();
+      else disconnectDeviceStream();
+      break;
+    case 'set-profile': {
+      const nextProf = btn.dataset.profile;
+      if (nextProf && PLATE_PROFILES[nextProf]) {
+        setPref('plateProfile', nextProf);
+        toast(`เปลี่ยนโปรไฟล์เป็น ${PLATE_PROFILES[nextProf].code}`);
+        render();
+      }
+      break;
+    }
+    case 'set-meal-type': {
+      const m = await getMeal(id);
+      const mt = btn.dataset.mealType === 'snack' ? 'snack' : 'main_meal';
+      if (m) {
+        await putMeal({ ...m, mealType: mt, mealWeight: mealWeight(mt) });
+        toast(mt === 'snack' ? 'ตั้งเป็นของว่าง (น้ำหนัก 0.35×)' : 'ตั้งเป็นมื้อหลัก (น้ำหนัก 1.0×)');
+      }
+      break;
+    }
+    case 'copy-summary': {
+      const meals = await allMeals();
+      const today = startOfDay(Date.now());
+      const todays = meals.filter((m) => m.createdAt >= today);
+      const prof = activeProfile();
+      const avg = average(todays, prof.id);
+      if (!avg) { toast('ยังไม่มีมื้ออาหารวันนี้'); break; }
+      const text = formatCaregiverSummary({
+        dateText: fullDate(Date.now()),
+        balance: avg,
+        mainCount: avg.mainCount,
+        snackCount: avg.snackCount,
+        profile: prof.id,
+      });
+      await copyText(text);
+      toast('คัดลอกสรุปส่งผู้ดูแลแล้ว พร้อมวางใน LINE');
+      break;
+    }
   }
 });
 
@@ -467,9 +682,16 @@ function buildRefraction() {
 }
 
 // ---------- boot ----------
+const qp = new URLSearchParams(location.search);
+if (qp.has('api')) setCloudConfig({ url: qp.get('api'), accessCode: qp.get('code') ?? undefined, mode: 'auto' });
+if (qp.get('mode') === 'local') setCloudConfig({ mode: 'local' });
+if (qp.get('live') === '1') setPref('liveWearable', true);
+
 render();
 requestAnimationFrame(buildRefraction);
 window.addEventListener('resize', () => { clearTimeout(buildRefraction.t); buildRefraction.t = setTimeout(buildRefraction, 200); });
-// Start the 55 MB model download in the background so the first photo is quick.
-loadModel().catch(() => {});
+const bootCfg = cloudConfig();
+// Skip downloading the 55 MB WASM model on first load when Cloud mode is configured (faster QR demos).
+if (bootCfg.mode === 'local' || !bootCfg.url) loadModel().catch(() => {});
+if (pref('liveWearable', false) && bootCfg.url) connectDeviceStream();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

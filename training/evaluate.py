@@ -43,6 +43,17 @@ EVAL_GROUPS = ["background", "protein", "carb", "veg", "fruit"]
 _PRIMARY = {"g1_protein": 1, "g2_carb": 2, "g3_veg": 3, "g4_fruit": 4}
 IGNORE = 255
 
+DAILY_THAI_DISHES = {
+    "PhatKaphrao", "KaoManGai", "KaoMooDang", "KhaoMooTodGratiem", "StewedPorkLeg",
+    "KaiJeowMooSaap", "KaiThoon", "KhaoMokGai", "KkaoKlukKaphi", "Joke",
+    "PadThai", "KuayTeowReua", "KuayJab", "Yentafo", "PorkStickyNoodles",
+    "Suki", "YamWoonSen", "KhanomJeenNamYaKati", "Somtam", "LarbMoo",
+    "NamTokMoo", "GaiYang", "FriedChicken", "KorMooYang", "PadPakBung",
+    "PadPakRuamMit", "FriedKale", "PadYordMala", "GaengJued", "GaengKeawWan",
+    "TomYumGoong", "TomKhaGai", "MassamanGai", "EggsStewed", "BitterMelonSoup",
+    "KuaKling", "SonInLawEggs",
+}
+
 FS_LUT = np.zeros(256, dtype=np.uint8)
 for _k, _v in FOODSEG103_TO_V3.items():
     FS_LUT[_k] = _v
@@ -70,9 +81,10 @@ class Model:
         self.to_eval = np.array([class_to_eval_group(n) if n != "fried_rice" else IGNORE for n in self.classes], dtype=np.int64)
         self.mean = np.array(self.meta["mean"], dtype=np.float32)
         self.std = np.array(self.meta["std"], dtype=np.float32)
+        self.use_tta = os.environ.get("USE_TTA", "0") == "1"
         self.ms: List[float] = []
 
-    def predict(self, im: Image.Image):
+    def _run_raw(self, im: Image.Image) -> tuple[np.ndarray, float, float]:
         S = self.meta["input"]
         w, h = im.size
         s = S / max(w, h)
@@ -82,17 +94,27 @@ class Model:
         pv = np.pad(pv, ((0, 0), (0, S - nh), (0, S - nw)), mode="edge")[None].astype(np.float32)
         t0 = time.perf_counter()
         out = self.sess.run(None, {"pixel_values": pv})
-        self.ms.append((time.perf_counter() - t0) * 1000)
-        seg, food = out[0][0], out[1]
+        dt = (time.perf_counter() - t0) * 1000
         st = self.meta["output_stride"]
         ch, cw = max(1, round(nh / st)), max(1, round(nw / st))
-        lab = seg[:, :ch, :cw].argmax(0).astype(np.uint8)
+        return out[0][0, :, :ch, :cw], float(out[1].ravel()[0]), dt
+
+    def predict(self, im: Image.Image):
+        logits, food_raw, dt = self._run_raw(im)
+        if self.use_tta:
+            # Flip the unpadded PIL image before resizing/edge-padding so padding stays bottom/right.
+            logits_f, food_f, dt_f = self._run_raw(im.transpose(Image.FLIP_LEFT_RIGHT))
+            logits = (logits + logits_f[:, :, ::-1]) * 0.5
+            food_raw = (food_raw + food_f) * 0.5
+            dt += dt_f
+        self.ms.append(dt)
+        lab = logits.argmax(0).astype(np.uint8)
         # Same speck rule as the browser worker: classes under 0.3% of the image -> background.
         n = lab.size
         for c in range(1, len(self.classes)):
             if 0 < np.count_nonzero(lab == c) < 0.003 * n:
                 lab[lab == c] = 0
-        food_prob = float(1 / (1 + np.exp(-float(food.ravel()[0]))))
+        food_prob = float(1 / (1 + np.exp(-food_raw)))
         return lab, food_prob
 
     def class_areas(self, lab: np.ndarray) -> Dict[str, float]:
@@ -168,10 +190,14 @@ def eval_foodseg(m: Model, limit: int | None) -> Dict[str, object]:
     return out
 
 
-def eval_thai(m: Model) -> Dict[str, object]:
-    """Thai test set (training/sam_label.py): SAM-drawn regions, every region checked by a reviewer.
-    Pixels marked uncertain (255) are ignored. Images never used in any training run."""
-    path = os.path.join(CACHE, "thai_sam_test.parquet")
+def eval_masked_parquet(
+    m: Model,
+    path: str,
+    filter_dishes: set[str] | None = None,
+    _cached: list | None = None,
+) -> Dict[str, object]:
+    """Evaluate a parquet test set containing image_bytes, mask_bytes, and dish columns.
+    Pixels marked uncertain (255) are ignored."""
     if not os.path.exists(path):
         return {}
     ncls = len(CLASSES_V3)
@@ -180,10 +206,24 @@ def eval_thai(m: Model) -> Dict[str, object]:
     use_cls = m.classes == CLASSES_V3
     maes: List[float] = []
     per_dish: Dict[str, List[float]] = {}
-    for r in pq.read_table(path).to_pylist():
-        im = Image.open(io.BytesIO(r["image_bytes"])).convert("RGB")
-        gt_full = np.asarray(Image.open(io.BytesIO(r["mask_bytes"])), dtype=np.uint8)
-        lab, _ = m.predict(im)
+    n_rows = 0
+
+    if _cached is not None and len(_cached) > 0:
+        entries = _cached
+    else:
+        entries = []
+        for r in pq.read_table(path).to_pylist():
+            im = Image.open(io.BytesIO(r["image_bytes"])).convert("RGB")
+            gt_full = np.asarray(Image.open(io.BytesIO(r["mask_bytes"])), dtype=np.uint8)
+            lab, _ = m.predict(im)
+            entries.append((r["dish"], gt_full, lab))
+        if _cached is not None:
+            _cached.extend(entries)
+
+    for dish, gt_full, lab in entries:
+        if filter_dishes is not None and dish not in filter_dishes:
+            continue
+        n_rows += 1
         gt = np.asarray(Image.fromarray(gt_full).resize(lab.shape[::-1], Image.NEAREST), dtype=np.uint8)
         valid = gt != IGNORE
         g = np.where(valid, V3_TO_EVAL[np.minimum(gt, 255)], IGNORE).ravel()
@@ -202,16 +242,16 @@ def eval_thai(m: Model) -> Dict[str, object]:
         if a_gt["score"] is not None:
             e = 100.0 / 3 * 2 if a_pr["score"] is None else float(np.mean([abs(a_gt["ratio"][k] - a_pr["ratio"][k]) for k in ("veg", "carb", "protein")]))
             maes.append(e)
-            per_dish.setdefault(r["dish"], []).append(e)
+            per_dish.setdefault(dish, []).append(e)
     d = np.diag(cm[:, :5]).astype(float)
     union = cm.sum(1) + cm[:, :5].sum(0) - d
     iou = np.where(union > 0, d / np.maximum(union, 1), np.nan)
     out: Dict[str, object] = {
-        "n": len(pq.read_table(path, columns=["dish"])),
+        "n": n_rows,
         "plate_group_mIoU": round(float(np.nanmean(iou)) * 100, 2),
         "plate_group_IoU": {EVAL_GROUPS[i]: round(float(iou[i]) * 100, 2) for i in range(5)},
-        "ratio_211_MAE_pp": round(float(np.mean(maes)), 2),
-        "ratio_211_MAE_median_pp": round(float(np.median(maes)), 2),
+        "ratio_211_MAE_pp": round(float(np.mean(maes)), 2) if maes else None,
+        "ratio_211_MAE_median_pp": round(float(np.median(maes)), 2) if maes else None,
         "worst_dishes_211_MAE": dict(sorted(((k, round(float(np.mean(v)), 1)) for k, v in per_dish.items()), key=lambda x: -x[1])[:8]),
     }
     if use_cls:
@@ -219,6 +259,12 @@ def eval_thai(m: Model) -> Dict[str, object]:
         out["class_mIoU"] = round(float(np.nanmean(ci)) * 100, 2)
         out["class_IoU"] = {CLASSES_V3[i]: (None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2)) for i in range(ncls)}
     return out
+
+
+def eval_thai(m: Model) -> Dict[str, object]:
+    """Thai test set (training/sam_label.py): SAM-drawn regions, every region checked by a reviewer.
+    Pixels marked uncertain (255) are ignored. Images never used in any training run."""
+    return eval_masked_parquet(m, os.path.join(CACHE, "thai_sam_test.parquet"))
 
 
 def eval_uec(m: Model, limit: int | None) -> Dict[str, object]:
@@ -270,12 +316,17 @@ def main() -> None:
     onnx_path, meta_path = sys.argv[1], sys.argv[2]
     limit = int(sys.argv[3]) if len(sys.argv) > 3 else None
     m = Model(onnx_path, meta_path)
-    res = {"model": os.path.basename(onnx_path), "version": m.meta.get("version")}
+    res: Dict[str, object] = {"model": os.path.basename(onnx_path), "version": m.meta.get("version"), "use_tta": m.use_tta}
+    thai_cache: list = []
+    thai_path = os.path.join(CACHE, "thai_sam_test.parquet")
+    foodcal_path = os.path.join(CACHE, "foodcal_test.parquet")
+    res["thai_test"] = eval_masked_parquet(m, thai_path, _cached=thai_cache)
+    res["thai_daily_test"] = eval_masked_parquet(m, thai_path, filter_dishes=DAILY_THAI_DISHES, _cached=thai_cache)
+    res["foodcal_test"] = eval_masked_parquet(m, foodcal_path)
     if os.environ.get("THAI_ONLY"):
-        res["thai_test"] = eval_thai(m)
+        res["cpu_ms_median"] = round(float(np.median(m.ms)), 1)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return
-    res["thai_test"] = eval_thai(m)
     print(json.dumps(res["thai_test"], ensure_ascii=False), flush=True)
     res["foodseg103_val"] = eval_foodseg(m, limit)
     print(json.dumps(res["foodseg103_val"], ensure_ascii=False), flush=True)
@@ -283,7 +334,8 @@ def main() -> None:
     res["nonfood_tiny_imagenet"] = eval_nonfood(m)
     res["thfood50_samples"] = eval_thfood(m)
     res["cpu_ms_median"] = round(float(np.median(m.ms)), 1)
-    out = os.path.join(ROOT, "training", f"eval_{os.path.splitext(os.path.basename(onnx_path))[0]}.json")
+    suffix = "_tta" if m.use_tta else ""
+    out = os.path.join(ROOT, "training", f"eval_{os.path.splitext(os.path.basename(onnx_path))[0]}{suffix}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=2)
     print(json.dumps(res, ensure_ascii=False, indent=2))

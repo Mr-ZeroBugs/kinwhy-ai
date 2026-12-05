@@ -3,7 +3,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from backend.nutrition import build_result, plate_area, servings_vs_target  # noqa: E402
+from backend.nutrition import (  # noqa: E402
+    build_result,
+    daily_balance,
+    meal_weight,
+    next_meal_tip,
+    plate_area,
+    score_ratio,
+    servings_vs_target,
+)
 
 
 def test_perfect_211_plate_scores_100():
@@ -96,3 +104,36 @@ def test_disagreement_between_models_is_warned():
     r = build_result({"class_areas": {"rice": 0.3}, "food_prob": 0.9}, vlm)
     assert r["is_food"] is False
     assert r["warnings"]
+
+
+def test_all_three_plate_profiles():
+    assert plate_area({"vegetable": 0.3, "rice": 0.15, "animal_protein": 0.15}, profile="standard")["plate_211"]["score"] == 100
+    assert plate_area({"vegetable": 0.15, "rice": 0.15, "animal_protein": 0.10}, profile="active")["plate_211"]["score"] == 100
+    assert plate_area({"vegetable": 0.10, "rice": 0.20, "animal_protein": 0.10}, profile="endurance")["plate_211"]["score"] == 100
+    # Min target across all 3 profiles is 25%, so 100% of that group hits worst-case deviation 150 -> score 0.
+    for prof in ("standard", "active", "endurance"):
+        assert score_ratio({"veg": 0.0, "carb": 0.0, "protein": 100.0}, prof) == 0
+
+
+def test_daily_balance_weights_and_compensation():
+    assert meal_weight("main_meal") == 1.0
+    assert meal_weight("snack") == 0.35
+    assert daily_balance([{"ratio": {"veg": 0, "carb": 0, "protein": 0}}]) is None
+
+    lunch = {"ratio": {"veg": 20.0, "carb": 60.0, "protein": 20.0}, "meal_type": "main_meal"}
+    bal1 = daily_balance([lunch], profile="standard")
+    assert bal1 is not None and "ลดข้าว" in bal1["next_meal"] and "เพิ่มผัก" in bal1["next_meal"]
+
+    egg_snack = {"ratio": {"veg": 0.0, "carb": 0.0, "protein": 100.0}, "meal_type": "snack"}
+    unweighted = daily_balance([{"ratio": {"veg": 50.0, "carb": 25.0, "protein": 25.0}, "weight": 1.0},
+                             {"ratio": {"veg": 0.0, "carb": 0.0, "protein": 100.0}, "weight": 1.0}])
+    weighted = daily_balance([{"ratio": {"veg": 50.0, "carb": 25.0, "protein": 25.0}, "meal_type": "main_meal"},
+                           egg_snack])
+    assert unweighted is not None and weighted is not None
+    assert weighted["ratio"]["protein"] < unweighted["ratio"]["protein"]
+    assert weighted["total_weight"] == 1.35
+
+    dinner = {"ratio": {"veg": 80.0, "carb": 0.0, "protein": 20.0}, "meal_type": "main_meal"}
+    bal2 = daily_balance([lunch, dinner], profile="standard")
+    assert bal2 is not None and bal2["score"] > bal1["score"]
+    assert "ลดข้าว" in next_meal_tip({"veg": 35.0, "carb": 40.0, "protein": 25.0}, "standard")

@@ -1,0 +1,327 @@
+// Client-side hybrid inference: Cloud (fp32 + parallel decision) with On-Device WASM (v7_fp16) fallback.
+import {
+  CLASS_NAMES_TH,
+  DEFAULT_PROFILE,
+  advice,
+  isFood,
+  plateArea,
+  scoreRatio,
+  type MealType,
+  type PlateReading,
+  type ProfileId,
+} from "./plate";
+import { getPref, setPref } from "./store";
+
+export interface ModelStatus {
+  state: "idle" | "loading" | "ready" | "error";
+  loaded: number;
+  total: number;
+  threads: number;
+  version?: string;
+  message?: string;
+}
+
+export interface CloudConfig {
+  url: string;
+  accessCode: string;
+  mode: "auto" | "local";
+}
+
+export interface AnalyzeOutput {
+  isFood: boolean;
+  plate: PlateReading;
+  advice: string[];
+  classAreas: Record<string, number>;
+  detected: { name: string; pct: number }[];
+  overlay: Blob | null;
+  model: string;
+  ms: number;
+  mealType: MealType;
+  mealWeight: number;
+  via: "cloud" | "local";
+}
+
+export const GROUP_RGB: Record<string, [number, number, number]> = {
+  rice: [224, 154, 0],
+  other_starch: [224, 154, 0],
+  sweets: [224, 154, 0],
+  animal_protein: [229, 72, 77],
+  egg: [229, 72, 77],
+  plant_protein: [229, 72, 77],
+  vegetable: [34, 160, 90],
+  fruit: [142, 78, 198],
+  mixed_dish: [176, 112, 40],
+  liquid: [60, 140, 203],
+};
+
+interface WorkerMeta {
+  version: string;
+  classes: string[];
+}
+
+interface WorkerResultMsg {
+  type: "result";
+  id: number;
+  classAreas: Record<string, number>;
+  foodProb: number;
+  labels: Uint8Array;
+  width: number;
+  height: number;
+  ms: number;
+}
+
+let worker: Worker | null = null;
+let ready: Promise<void> | null = null;
+let meta: WorkerMeta | null = null;
+let nextId = 1;
+const pending = new Map<number, { resolve: (m: WorkerResultMsg) => void; reject: (e: Error) => void }>();
+const status: ModelStatus = { state: "idle", loaded: 0, total: 0, threads: 1 };
+const statusListeners = new Set<(s: ModelStatus) => void>();
+
+export const modelStatus = (): ModelStatus => ({ ...status });
+export const onModelStatus = (listener: (s: ModelStatus) => void): (() => void) => {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+};
+
+function setStatus(patch: Partial<ModelStatus>) {
+  Object.assign(status, patch);
+  const snap = modelStatus();
+  statusListeners.forEach((l) => l(snap));
+}
+
+export function loadModel(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (ready) return ready;
+  setStatus({ state: "loading", message: undefined });
+  worker = new Worker("/segmenter.worker.js");
+  ready = new Promise<void>((resolve, reject) => {
+    if (!worker) {
+      reject(new Error("Web Worker ไม่พร้อมใช้งาน"));
+      return;
+    }
+    worker.onmessage = ({ data: m }) => {
+      if (m.type === "progress") {
+        setStatus({ loaded: m.loaded || 0, total: m.total || 0 });
+      } else if (m.type === "ready") {
+        meta = m.meta as WorkerMeta;
+        setStatus({ state: "ready", threads: m.threads || 1, version: meta.version });
+        resolve();
+      } else if (m.type === "result") {
+        pending.get(m.id)?.resolve(m as WorkerResultMsg);
+        pending.delete(m.id);
+      } else if (m.type === "error") {
+        const err = new Error(String(m.message || "เกิดข้อผิดพลาดในโมเดล"));
+        if (m.id && pending.has(m.id)) {
+          pending.get(m.id)!.reject(err);
+          pending.delete(m.id);
+        } else {
+          setStatus({ state: "error", message: err.message });
+          ready = null;
+          reject(err);
+        }
+      }
+    };
+    worker.onerror = (ev) => {
+      const err = new Error(ev.message || "โหลด Web Worker ไม่สำเร็จ");
+      setStatus({ state: "error", message: err.message });
+      ready = null;
+      reject(err);
+    };
+    worker.postMessage({ type: "init" });
+  });
+  return ready;
+}
+
+async function canvasToBlob(canvas: OffscreenCanvas | HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  if ("convertToBlob" in canvas) {
+    return canvas.convertToBlob({ type, quality });
+  }
+  return new Promise<Blob>((resolve, reject) => {
+    (canvas as HTMLCanvasElement).toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("แปลงภาพไม่สำเร็จ"))),
+      type,
+      quality,
+    );
+  });
+}
+
+function makeCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
+  if (typeof OffscreenCanvas !== "undefined") {
+    return new OffscreenCanvas(w, h);
+  }
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+/** Downscale a photo (longest side 1280, JPEG 0.85) with EXIF orientation applied. */
+export async function shrinkPhoto(file: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const s = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * s));
+  const h = Math.max(1, Math.round(bmp.height * s));
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  ctx?.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  return { blob: await canvasToBlob(c, "image/jpeg", 0.85), width: w, height: h };
+}
+
+export function cloudConfig(): CloudConfig {
+  const defaultUrl = process.env.NEXT_PUBLIC_CLOUD_API_URL || "";
+  const defaultCode = process.env.NEXT_PUBLIC_CLOUD_ACCESS_CODE || "";
+  const url = String(getPref("cloudUrl", defaultUrl) || "").trim().replace(/\/+$/, "");
+  const accessCode = String(getPref("cloudCode", defaultCode) || "").trim();
+  const mode = getPref<string>("inferMode", "auto") === "local" ? "local" : "auto";
+  return { url, accessCode, mode };
+}
+
+export function setCloudConfig(next: Partial<CloudConfig>): void {
+  if (next.url !== undefined) setPref("cloudUrl", String(next.url).trim().replace(/\/+$/, ""));
+  if (next.accessCode !== undefined) setPref("cloudCode", String(next.accessCode).trim());
+  if (next.mode !== undefined) setPref("inferMode", next.mode === "local" ? "local" : "auto");
+}
+
+export function b64ToBlob(b64: string, mime = "image/png"): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function formatServerResult(data: any, profileId: ProfileId = DEFAULT_PROFILE): AnalyzeOutput {
+  const p211 = data?.plate?.plate_211 || {
+    ratio: { veg: 0, carb: 0, protein: 0 },
+    score: null,
+    food_coverage: 0,
+    liquid_coverage: 0,
+    fruit_pct: 0,
+  };
+  const ratio = p211.ratio || { veg: 0, carb: 0, protein: 0 };
+  const food = Boolean(data?.is_food);
+  const hasScore = p211.score !== null && p211.score !== undefined;
+  const plate: PlateReading = {
+    foodCoverage: p211.food_coverage ?? data?.plate?.food_coverage ?? 0,
+    liquidCoverage: p211.liquid_coverage ?? data?.plate?.liquid_coverage ?? 0,
+    fruitPct: p211.fruit_pct ?? 0,
+    ratio,
+    score: hasScore ? scoreRatio(ratio, profileId) : null,
+    profile: profileId,
+    target: p211.target || { veg: 50, carb: 25, protein: 25 },
+  };
+  const classAreas: Record<string, number> = data?.class_areas || {};
+  const detected = Object.entries(classAreas)
+    .filter(([k, v]) => k !== "background" && Number(v) > 0.002)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .map(([k, v]) => ({ name: CLASS_NAMES_TH[k] ?? k, pct: Math.round(Number(v) * 1000) / 10 }));
+
+  const mtRaw = String(data?.meal_type || "main_meal");
+  const mealType: MealType = mtRaw === "snack" || mtRaw === "drink" ? mtRaw : "main_meal";
+
+  return {
+    isFood: food,
+    plate,
+    advice: food ? advice(plate, profileId) : [],
+    classAreas,
+    detected,
+    overlay: data?.overlay_png_b64 ? b64ToBlob(data.overlay_png_b64, "image/png") : null,
+    model: data?.model_version || data?.seg?.model || "cloud-fp32",
+    ms: Number(data?.ms ?? 0),
+    mealType,
+    mealWeight: Number(data?.meal_weight ?? (mealType === "main_meal" ? 1.0 : 0.35)),
+    via: "cloud",
+  };
+}
+
+export async function analyzeViaCloud(
+  blob: Blob,
+  cfg: CloudConfig = cloudConfig(),
+  profileId: ProfileId = DEFAULT_PROFILE,
+): Promise<AnalyzeOutput> {
+  if (!cfg.url) throw new Error("ยังไม่ได้ตั้งค่า Cloud URL");
+  const fd = new FormData();
+  fd.append("image", blob, "meal.jpg");
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 8000);
+  try {
+    const headers: Record<string, string> = cfg.accessCode ? { "X-Access-Code": cfg.accessCode } : {};
+    const res = await fetch(`${cfg.url}/api/analyze-image?source=web`, {
+      method: "POST",
+      body: fd,
+      headers,
+      signal: ac.signal,
+    });
+    if (!res.ok) throw new Error(`Cloud ตอบกลับ ${res.status}`);
+    const json = await res.json();
+    return formatServerResult(json, profileId);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function overlayBlob(labels: Uint8Array, w: number, h: number, classes: string[]): Promise<Blob | null> {
+  const img = new ImageData(w, h);
+  for (let i = 0; i < labels.length; i++) {
+    const col = GROUP_RGB[classes[labels[i]]];
+    if (!col) continue;
+    img.data[i * 4] = col[0];
+    img.data[i * 4 + 1] = col[1];
+    img.data[i * 4 + 2] = col[2];
+    img.data[i * 4 + 3] = 255;
+  }
+  const small = makeCanvas(w, h);
+  const sctx = small.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  sctx?.putImageData(img, 0, 0);
+  const big = makeCanvas(w * 4, h * 4);
+  const bctx = big.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (bctx) {
+    bctx.imageSmoothingQuality = "high";
+    bctx.drawImage(small, 0, 0, w * 4, h * 4);
+  }
+  return canvasToBlob(big, "image/png");
+}
+
+/** Hybrid inference: Cloud (fp32 + Decision Layer) when configured & online, with On-Device WASM fallback. */
+export async function analyze(blob: Blob, profileId: ProfileId = DEFAULT_PROFILE): Promise<AnalyzeOutput> {
+  const cfg = cloudConfig();
+  if (cfg.mode === "auto" && cfg.url && typeof navigator !== "undefined" && navigator.onLine) {
+    try {
+      return await analyzeViaCloud(blob, cfg, profileId);
+    } catch {
+      /* Cloud unavailable or timed out: fall back cleanly to on-device WASM */
+    }
+  }
+
+  await loadModel();
+  if (!worker || !meta) throw new Error("โหลดโมเดลไม่สำเร็จ");
+  const bitmap = await createImageBitmap(blob);
+  const id = nextId++;
+  const out = await new Promise<WorkerResultMsg>((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    worker!.postMessage({ type: "run", id, bitmap }, [bitmap]);
+  });
+
+  const plate = plateArea(out.classAreas, profileId);
+  const food = isFood(plate, out.foodProb);
+  const detected = Object.entries(out.classAreas)
+    .filter(([k, v]) => k !== "background" && v > 0.002)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => ({ name: CLASS_NAMES_TH[k] ?? k, pct: Math.round(v * 1000) / 10 }));
+
+  return {
+    isFood: food,
+    plate,
+    advice: food ? advice(plate, profileId) : [],
+    classAreas: out.classAreas,
+    detected,
+    overlay: food ? await overlayBlob(out.labels, out.width, out.height, meta.classes) : null,
+    model: meta.version || "v7",
+    ms: Math.round(out.ms),
+    mealType: "main_meal",
+    mealWeight: 1.0,
+    via: "local",
+  };
+}

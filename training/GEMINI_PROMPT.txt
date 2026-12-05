@@ -1,0 +1,7 @@
+Read training/LABELING.md in this project and follow it exactly.
+
+Label all 250 images g2_00001 to g2_00250: for each id, look at datasets_cache/thai_sam/sheets/<id>.jpg and
+write your entry into training/thai_labels_gemini.json (create the file if it does not exist). Save after every
+10 images. Do not read training/thai_labels.json, datasets_cache/thai_sam/calib_map.json, list.json or list2.json.
+Use the check command in LABELING.md whenever you are unsure, and keep going until all 250 ids are done.
+At the end, tell me how many you labelled, how many you skipped, and which dishes were hardest.

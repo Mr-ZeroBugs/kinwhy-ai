@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+/* KinWhy AI — Warm Ceramic Design System (Tailwind v4 + shadcn/ui compatible) */
+:root {
+  --background: #F6F1E8;
+  --foreground: #2A2420;
+  --card: #FFFDF9;
+  --card-foreground: #2A2420;
+  --popover: #FFFDF9;
+  --popover-foreground: #2A2420;
+  --primary: #1D7F4E;
+  --primary-foreground: #FFFFFF;
+  --secondary: #FBF6EE;
+  --secondary-foreground: #2A2420;
+  --muted: #EFE7DA;
+  --muted-foreground: #6B6158;
+  --accent: rgba(29, 127, 78, 0.10);
+  --accent-foreground: #1D7F4E;
+  --destructive: #B3261E;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(60, 40, 20, 0.10);
+  --input: rgba(60, 40, 20, 0.17);
+  --ring: #1D7F4E;
+  --radius: 1rem;
+
+  /* Food-group semantic tokens */
+  --veg: #22A05A;
+  --carb: #E09A00;
+  --prot: #E5484D;
+  --fruit: #8E4EC6;
+  --good: #1D8A55;
+  --ok: #D08300;
+  --low: #DD4B3C;
+  --track: rgba(60, 40, 20, 0.09);
+
+  /* Liquid-glass surfaces */
+  --glass-fill: rgba(252, 251, 248, 0.78);
+  --glass-edge: rgba(255, 255, 255, 0.78);
+  --glass-shade: rgba(28, 27, 23, 0.10);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14120F;
+    --foreground: #F5EFE6;
+    --card: #1F1C18;
+    --card-foreground: #F5EFE6;
+    --popover: #1F1C18;
+    --popover-foreground: #F5EFE6;
+    --primary: #4CC488;
+    --primary-foreground: #08130D;
+    --secondary: #27231E;
+    --secondary-foreground: #F5EFE6;
+    --muted: #2C2721;
+    --muted-foreground: #BDB3A6;
+    --accent: rgba(76, 196, 136, 0.14);
+    --accent-foreground: #4CC488;
+    --destructive: #FF8A80;
+    --destructive-foreground: #14120F;
+    --border: rgba(245, 239, 230, 0.10);
+    --input: rgba(245, 239, 230, 0.18);
+    --ring: #4CC488;
+
+    --good: #4CC488;
+    --ok: #F0AE3A;
+    --low: #FF7A6B;
+    --track: rgba(245, 239, 230, 0.12);
+
+    --glass-fill: rgba(30, 31, 28, 0.76);
+    --glass-edge: rgba(255, 255, 255, 0.16);
+    --glass-shade: rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-veg: var(--veg);
+  --color-carb: var(--carb);
+  --color-prot: var(--prot);
+  --color-fruit: var(--fruit);
+  --color-good: var(--good);
+  --color-ok: var(--ok);
+  --color-low: var(--low);
+
+  --font-sans: var(--font-thai-looped), "IBM Plex Sans Thai Looped", system-ui, sans-serif;
+  --font-heading: var(--font-thai), "IBM Plex Sans Thai", system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 6px);
+  --radius-xl: calc(var(--radius) + 12px);
+}
+
+html {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .font-head {
+  font-family: var(--font-heading);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-heading);
+}
+
+.glass-panel {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  backdrop-filter: blur(20px) saturate(185%);
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 1px var(--glass-shade),
+    0 10px 30px rgba(28, 27, 23, 0.14);
+}

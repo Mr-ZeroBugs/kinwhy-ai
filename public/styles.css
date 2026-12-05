@@ -490,3 +490,56 @@ h1, h2, h3, .verdict, .slot-name, .num, .brand b { font-family: var(--font-head)
 .info-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: inherit; }
 .info-btn .ic { width: 21px; height: 21px; }
 @media (max-width: 400px) { .tab { min-width: 72px; } }
+
+/* Cloud & Live Wearable controls */
+.live-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; margin-bottom: 12px;
+  border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface); border: 1px solid var(--line);
+}
+.live-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-ink); }
+.live-chip.on i { background: var(--good); box-shadow: 0 0 0 3px var(--tint-soft); }
+.cfg-form { padding: 14px 16px; display: grid; gap: 10px; }
+.cfg-field { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.cfg-field input {
+  width: 100%; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--line-strong);
+  background: var(--bg); color: var(--ink); font: inherit; font-size: 15px;
+}
+.cfg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+
+/* Phase 2: 3 Plate Profiles, Daily Balance & Caregiver Summary, 1-tap Meal Size */
+.profile-wrap { margin: 0 0 14px; }
+.profile-bar {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px;
+  border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line);
+}
+.profile-btn {
+  display: grid; gap: 2px; padding: 8px 6px; border: 0; border-radius: calc(var(--r-md) - 4px);
+  background: transparent; color: var(--ink-2); text-align: center; cursor: pointer; font: inherit;
+  transition: background-color .18s, color .18s;
+}
+.profile-btn b { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.profile-btn span { font-size: 11px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-btn.active { background: var(--tint-soft); color: var(--good); }
+.profile-btn.active b { color: var(--good); }
+.profile-src { margin: 6px 2px 0; font-size: 12px; color: var(--ink-2); }
+
+.next-meal {
+  margin-top: 14px; padding: 12px 14px; border-radius: var(--r-sm);
+  background: var(--tint-soft); border: 1px solid var(--line);
+}
+.next-meal b { display: block; font-size: 13px; color: var(--good); margin-bottom: 3px; }
+.next-meal p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.caregiver-row { display: flex; justify-content: flex-start; margin-top: 12px; }
+
+.size-toggle { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.size-label { font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.size-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.size-btn {
+  padding: 9px 10px; border-radius: var(--r-sm); border: 1px solid var(--line-strong);
+  background: var(--bg); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.size-btn.active { background: var(--tint-soft); border-color: var(--good); color: var(--good); }
+.snack-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  background: var(--tint-soft); color: var(--good); font-size: 11px; font-weight: 600; vertical-align: middle;
+}
