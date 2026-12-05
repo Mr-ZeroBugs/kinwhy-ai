@@ -300,7 +300,7 @@ async def analyze_image(
             "advice": result.get("advice", []),
             "class_areas": result.get("class_areas", {}),
             "overlay_png_b64": result.get("overlay_png_b64"),
-            "model_version": result.get("model_version"),
+            "model_version": seg.get("model_version"),
             "ms": result["ms"],
             "decision": result.get("decision"),
         }
@@ -319,7 +319,7 @@ async def analyze_image(
             "meal_type": meal_type,
             "meal_weight": meal_weight,
             "ms": result["ms"],
-            "model_version": result.get("model_version"),
+            "model_version": seg.get("model_version"),
         }
     return result
 

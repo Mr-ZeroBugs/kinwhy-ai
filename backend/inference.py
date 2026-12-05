@@ -52,7 +52,9 @@ class Segmenter:
         self.classes = self.meta["classes"]
         self.mean = np.array(self.meta["mean"], dtype=np.float32)
         self.std = np.array(self.meta["std"], dtype=np.float32)
-        self.version = f"{self.meta.get('version', '?')}-{'fp32' if 'fp32' in os.path.basename(onnx_path) else 'int8'}"
+        fn = os.path.basename(onnx_path)
+        prec = "fp32" if "fp32" in fn else ("fp16" if "fp16" in fn else "int8")
+        self.version = f"{self.meta.get('version', '?')}-{prec}"
         self._lock = threading.Lock()
 
     def run(self, im: Image.Image) -> Dict[str, object]:
