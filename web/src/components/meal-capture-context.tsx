@@ -295,7 +295,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         <div
           role="status"
           aria-live="polite"
-          className="glass-panel fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-semibold text-foreground shadow-lg"
+          className="glass-panel pointer-events-none fixed bottom-22 left-1/2 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 truncate whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold text-foreground"
         >
           {toastMsg}
         </div>

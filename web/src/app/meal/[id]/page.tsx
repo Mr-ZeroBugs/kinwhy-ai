@@ -219,9 +219,9 @@ export default function MealDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[680px]">
+    <div className="mx-auto w-full max-w-[480px]">
       {/* Top Photo + Light Liquid Glass Overlay Controls */}
-      <div className="relative h-[400px] overflow-hidden bg-[#2D2620] sm:mt-4 sm:rounded-[32px]">
+      <div className="relative h-[360px] overflow-hidden bg-[#2D2620] sm:mt-4 sm:rounded-[32px]">
         {photoUrl ? (
           <img src={photoUrl} alt={meal.name || "รูปมื้ออาหาร"} className="h-full w-full object-cover" />
         ) : (
@@ -317,28 +317,24 @@ export default function MealDetailPage() {
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-4">
-                <PlateSvg ratio={meal.ratio} size={84} target={prof.target} />
-                <div className="min-w-0">
-                  <div className="font-head text-xl font-bold">{meal.name || scoreWord(score)}</div>
-                  <div className="text-xs text-muted-foreground">คะแนนโปรไฟล์ {prof.code} จาก 100</div>
+              <div className="flex items-center gap-3">
+                <PlateSvg ratio={meal.ratio} size={70} target={prof.target} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-head text-lg font-bold">{meal.name || scoreWord(score)}</div>
+                  <div className="text-xs text-muted-foreground">คะแนน {prof.code} จาก 100</div>
                 </div>
-                <div className="ml-auto">
-                  <ScoreRing score={score} size={74} />
-                </div>
+                <ScoreRing score={score} size={62} />
               </div>
 
               <ShareBars ratio={meal.ratio} target={prof.target} />
 
               <div className="space-y-2 border-t border-border pt-3.5">
-                <span className="block text-xs font-semibold text-muted-foreground">
-                  ขนาดมื้อ (น้ำหนักในงบดุลสะสมวันนี้)
-                </span>
+                <span className="block text-xs font-semibold text-muted-foreground">ขนาดมื้อ</span>
                 <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-black/[0.04] p-1">
                   <button
                     type="button"
                     onClick={() => handleSetMealType("main_meal")}
-                    className={`cursor-pointer rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                    className={`cursor-pointer rounded-xl px-2 py-2 text-xs font-semibold transition-all ${
                       !isSnack
                         ? "bg-white text-primary shadow-xs ring-1 ring-primary/15"
                         : "text-muted-foreground hover:text-foreground"
@@ -349,13 +345,13 @@ export default function MealDetailPage() {
                   <button
                     type="button"
                     onClick={() => handleSetMealType("snack")}
-                    className={`cursor-pointer rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                    className={`cursor-pointer rounded-xl px-2 py-2 text-xs font-semibold transition-all ${
                       isSnack
                         ? "bg-white text-primary shadow-xs ring-1 ring-primary/15"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    ของว่าง / จานเล็ก · 0.35×
+                    ของว่าง · 0.35×
                   </button>
                 </div>
               </div>
