@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
   Fish,
@@ -167,7 +168,7 @@ export default function MealDetailPage() {
     return (
       <div className="mx-auto max-w-xl space-y-4 px-4 py-16 text-center">
         <h1 className="font-head text-2xl font-bold">ไม่พบมื้ออาหารนี้</h1>
-        <p className="text-sm text-muted-foreground">อาจถูกลบออกไปแล้ว หรือถูกบันทึกไว้ในเครื่องอื่น</p>
+        <p className="text-sm text-muted-foreground">อาจถูกลบออกไปแล้ว หรือบันทึกไว้บนอุปกรณ์อื่น</p>
         <Button asChild>
           <Link href="/">กลับหน้าหลัก</Link>
         </Button>
@@ -219,13 +220,13 @@ export default function MealDetailPage() {
 
   return (
     <div className="mx-auto max-w-[680px]">
-      {/* Top Photo + Overlay */}
-      <div className="relative h-[380px] overflow-hidden bg-[#221F1B] sm:mt-4 sm:rounded-[28px]">
+      {/* Top Photo + Light Liquid Glass Overlay Controls */}
+      <div className="relative h-[400px] overflow-hidden bg-[#2D2620] sm:mt-4 sm:rounded-[32px]">
         {photoUrl ? (
           <img src={photoUrl} alt={meal.name || "รูปมื้ออาหาร"} className="h-full w-full object-cover" />
         ) : (
-          <div className="grid h-full place-items-center text-sm text-white/70">
-            ไม่ได้เก็บรูปภาพบนคลาวด์ (บันทึกเฉพาะสัดส่วนเพื่อความเป็นส่วนตัว)
+          <div className="grid h-full place-items-center px-6 text-center text-sm text-white/75">
+            บันทึกเฉพาะสัดส่วนอาหารเพื่อความเป็นส่วนตัว
           </div>
         )}
         {overlayUrl && showMask && (
@@ -235,9 +236,11 @@ export default function MealDetailPage() {
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-color"
           />
         )}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/35" />
+
         {status === "analyzing" && (
-          <div className="absolute inset-0 grid place-items-center bg-black/40 backdrop-blur-[2px]">
-            <div className="glass-panel flex items-center gap-2.5 rounded-full px-4 py-2 text-sm font-semibold">
+          <div className="absolute inset-0 grid place-items-center bg-black/30 backdrop-blur-[2px]">
+            <div className="glass-panel flex items-center gap-2.5 rounded-full px-5 py-2.5 text-sm font-semibold">
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
               <span>กำลังแยกพื้นที่หมู่อาหาร…</span>
             </div>
@@ -248,7 +251,7 @@ export default function MealDetailPage() {
           <Link
             href="/"
             aria-label="กลับ"
-            className="glass-panel grid h-10 w-10 place-items-center rounded-full text-foreground"
+            className="glass-chip grid h-10 w-10 place-items-center rounded-full text-foreground transition-colors hover:bg-white/90"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
@@ -256,18 +259,18 @@ export default function MealDetailPage() {
             type="button"
             onClick={handleDelete}
             aria-label="ลบมื้อนี้"
-            className="glass-panel grid h-10 w-10 cursor-pointer place-items-center rounded-full text-foreground hover:text-destructive"
+            className="glass-chip grid h-10 w-10 cursor-pointer place-items-center rounded-full text-foreground transition-colors hover:bg-white/90 hover:text-destructive"
           >
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
 
         {overlayUrl && (
-          <div className="absolute bottom-4 left-4">
+          <div className="absolute bottom-10 left-4">
             <button
               type="button"
               onClick={() => setShowMask((v) => !v)}
-              className="glass-panel inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-foreground"
+              className="glass-chip inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-white/90"
             >
               {showMask ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               <span>{showMask ? "ซ่อนสีหมู่อาหาร" : "แสดงสีหมู่อาหาร"}</span>
@@ -276,93 +279,89 @@ export default function MealDetailPage() {
         )}
       </div>
 
-      {/* Main Analysis Card */}
-      <div className="relative z-10 -mt-5 space-y-4 px-3 pb-10 sm:px-0">
-        <Card className="glass-panel">
-          <CardContent className="space-y-4 p-5">
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>{formatDayTime(meal.createdAt)}</span>
-              {meal.source === "wearable" && <Badge variant="secondary">จากกล้องห้อยคอ</Badge>}
+      {/* Overlapping Light Liquid Glass Result Sheet */}
+      <div className="relative z-10 -mt-7 space-y-4 px-3 pb-10 sm:px-0">
+        <div className="glass-panel space-y-4 rounded-[28px] p-5">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+            <span>{formatDayTime(meal.createdAt)}</span>
+            {meal.source === "wearable" && <Badge variant="secondary">จากกล้องห้อยคอ</Badge>}
+          </div>
+
+          {status === "analyzing" ? (
+            <div className="py-6 text-center">
+              <h2 className="font-head text-lg font-bold">กำลังวิเคราะห์สัดส่วนจาน</h2>
+              <p className="mt-1 text-sm text-muted-foreground">กำลังแยกพื้นที่ผัก ข้าว-แป้ง และโปรตีนในภาพ</p>
             </div>
-
-            {status === "analyzing" ? (
-              <div className="py-6 text-center">
-                <h2 className="font-head text-lg font-bold">กำลังวิเคราะห์สัดส่วนจาน</h2>
-                <p className="mt-1 text-sm text-muted-foreground">โมเดลกำลังแยกข้าว-แป้ง โปรตีน และผักในภาพ</p>
-              </div>
-            ) : status === "error" ? (
-              <div className="space-y-3 py-4 text-center">
-                <h2 className="font-head text-lg font-bold text-destructive">วิเคราะห์ไม่สำเร็จ</h2>
-                <p className="text-sm text-muted-foreground">{meal.error || "กรุณาลองอีกครั้ง"}</p>
-                {meal.photoBlob && (
-                  <Button onClick={() => reanalyzeMeal(meal)} className="gap-1.5">
-                    <RotateCcw className="h-4 w-4" />
-                    <span>ลองวิเคราะห์ใหม่</span>
-                  </Button>
-                )}
-              </div>
-            ) : !meal.isFood ? (
-              <div className="py-6 text-center">
-                <h2 className="font-head text-lg font-bold">ไม่พบจานอาหารในภาพ</h2>
-                <p className="mt-1 text-sm text-muted-foreground">ลองถ่ายจากมุมบนให้เห็นทั้งจานและมีแสงเพียงพอ</p>
-              </div>
-            ) : score === null ? (
-              <div className="py-6 text-center">
-                <h2 className="font-head text-lg font-bold">ไม่มีผัก ข้าว หรือโปรตีนให้เทียบ</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  จานนี้มีแต่ผลไม้หรือเครื่องดื่ม จึงไม่ได้ให้คะแนน {prof.code}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center gap-4">
-                  <PlateSvg ratio={meal.ratio} size={82} target={prof.target} />
-                  <div className="min-w-0">
-                    <div className="font-head text-xl font-bold">{meal.name || scoreWord(score)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      คะแนนโปรไฟล์ {prof.code} จาก 100
-                    </div>
-                  </div>
-                  <div className="ml-auto">
-                    <ScoreRing score={score} size={74} />
-                  </div>
+          ) : status === "error" ? (
+            <div className="space-y-3 py-4 text-center">
+              <h2 className="font-head text-lg font-bold text-destructive">วิเคราะห์ไม่สำเร็จ</h2>
+              <p className="text-sm text-muted-foreground">{meal.error || "กรุณาลองอีกครั้ง"}</p>
+              {meal.photoBlob && (
+                <Button onClick={() => reanalyzeMeal(meal)} className="gap-1.5">
+                  <RotateCcw className="h-4 w-4" />
+                  <span>ลองวิเคราะห์ใหม่</span>
+                </Button>
+              )}
+            </div>
+          ) : !meal.isFood ? (
+            <div className="py-6 text-center">
+              <h2 className="font-head text-lg font-bold">ไม่พบจานอาหารในภาพ</h2>
+              <p className="mt-1 text-sm text-muted-foreground">ลองถ่ายจากมุมบนให้เห็นทั้งจานและมีแสงเพียงพอ</p>
+            </div>
+          ) : score === null ? (
+            <div className="py-6 text-center">
+              <h2 className="font-head text-lg font-bold">ไม่มีผัก ข้าว หรือโปรตีนให้เทียบ</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                จานนี้มีแต่ผลไม้หรือเครื่องดื่ม จึงไม่ได้ให้คะแนน {prof.code}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-4">
+                <PlateSvg ratio={meal.ratio} size={84} target={prof.target} />
+                <div className="min-w-0">
+                  <div className="font-head text-xl font-bold">{meal.name || scoreWord(score)}</div>
+                  <div className="text-xs text-muted-foreground">คะแนนโปรไฟล์ {prof.code} จาก 100</div>
                 </div>
-
-                <ShareBars ratio={meal.ratio} target={prof.target} />
-
-                <div className="space-y-2 border-t border-border pt-3">
-                  <span className="block text-xs font-semibold text-muted-foreground">
-                    ขนาดมื้อ (น้ำหนักในงบดุลสะสมวันนี้)
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSetMealType("main_meal")}
-                      className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                        !isSnack
-                          ? "border-good bg-accent text-primary"
-                          : "border-border bg-background text-muted-foreground"
-                      }`}
-                    >
-                      มื้อหลัก · 1.0×
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetMealType("snack")}
-                      className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                        isSnack
-                          ? "border-good bg-accent text-primary"
-                          : "border-border bg-background text-muted-foreground"
-                      }`}
-                    >
-                      ของว่าง / จานเล็ก · 0.35×
-                    </button>
-                  </div>
+                <div className="ml-auto">
+                  <ScoreRing score={score} size={74} />
                 </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
+              </div>
+
+              <ShareBars ratio={meal.ratio} target={prof.target} />
+
+              <div className="space-y-2 border-t border-border pt-3.5">
+                <span className="block text-xs font-semibold text-muted-foreground">
+                  ขนาดมื้อ (น้ำหนักในงบดุลสะสมวันนี้)
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-black/[0.04] p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSetMealType("main_meal")}
+                    className={`cursor-pointer rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      !isSnack
+                        ? "bg-white text-primary shadow-xs ring-1 ring-primary/15"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    มื้อหลัก · 1.0×
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetMealType("snack")}
+                    className={`cursor-pointer rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      isSnack
+                        ? "bg-white text-primary shadow-xs ring-1 ring-primary/15"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    ของว่าง / จานเล็ก · 0.35×
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
 
         {tips.length > 0 && (
           <Card>
@@ -381,15 +380,18 @@ export default function MealDetailPage() {
         )}
 
         {computedArea.liquidCoverage > 0.05 && (
-          <div className="rounded-2xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
+          <div className="ceramic-card rounded-2xl px-4 py-3 text-xs text-muted-foreground">
             พบน้ำซุปหรือเครื่องดื่มในภาพ ส่วนนี้จะไม่นับรวมในสัดส่วนจาน
           </div>
         )}
 
         {meal.isFood && (
-          <Card>
-            <CardContent className="space-y-3 p-5">
-              <h3 className="font-head text-base font-bold">สิ่งที่โมเดลเห็นในภาพ</h3>
+          <details className="ceramic-card group rounded-[24px] p-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between font-head text-sm font-bold text-foreground">
+              <span>สิ่งที่ระบบตรวจพบในภาพ</span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-3 space-y-3">
               {meal.detected && meal.detected.length > 0 && (
                 <div className="divide-y divide-border text-sm">
                   {meal.detected.map((d) => (
@@ -415,12 +417,11 @@ export default function MealDetailPage() {
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                สัดส่วนคิดจากพื้นที่ที่มองเห็นในภาพ ไม่ใช่น้ำหนัก · โมเดล {meal.modelVersion || "-"}
-                {meal.via ? ` (${meal.via === "cloud" ? "Cloud fp32" : "ในเครื่อง"})` : ""}
+                สัดส่วนคิดจากพื้นที่ที่มองเห็นในภาพ ไม่ใช่น้ำหนัก · รุ่น {meal.modelVersion || "-"}
                 {meal.ms ? ` · ${meal.ms} ms` : ""}
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </details>
         )}
       </div>
     </div>

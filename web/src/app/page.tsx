@@ -2,7 +2,19 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Copy, LogIn, LogOut, Radio, Sparkles, Trash2 } from "lucide-react";
+import {
+  Camera,
+  Check,
+  ChevronRight,
+  Copy,
+  LogIn,
+  Moon,
+  Radio,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Trash2,
+} from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { KinWhyLogo, PlateSvg, ScoreRing } from "@/components/plate-svg";
@@ -54,6 +66,12 @@ const DEMO_DEFAULT: { photo: string; mask: string; name: string; ratio: PlateRat
   ratio: { veg: 35.1, carb: 49.4, protein: 15.5 },
 };
 
+const SLOTS = [
+  { id: "morning", label: "เช้า", from: 0, to: 11, Icon: Sunrise },
+  { id: "lunch", label: "กลางวัน", from: 11, to: 16, Icon: Sun },
+  { id: "dinner", label: "เย็น", from: 16, to: 24, Icon: Moon },
+] as const;
+
 function startOfTodayMs(): number {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -81,17 +99,25 @@ function timeLabel(ts: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} น.`;
 }
 
-function MealThumb({ meal }: { meal: StoredMeal }) {
+function useMealPhotoUrl(meal?: StoredMeal): string | null {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
+    if (!meal) {
+      setSrc(null);
+      return;
+    }
     if (meal.photoBlob) {
       const u = URL.createObjectURL(meal.photoBlob);
       setSrc(u);
       return () => URL.revokeObjectURL(u);
     }
     setSrc(meal.photoSrc ?? null);
-  }, [meal.photoBlob, meal.photoSrc]);
+  }, [meal, meal?.photoBlob, meal?.photoSrc]);
+  return src;
+}
 
+function MealThumb({ meal }: { meal: StoredMeal }) {
+  const src = useMealPhotoUrl(meal);
   if (!src) {
     return (
       <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-secondary text-xs text-muted-foreground">
@@ -102,9 +128,82 @@ function MealThumb({ meal }: { meal: StoredMeal }) {
   return <img src={src} alt={meal.name || "มื้ออาหาร"} className="h-14 w-14 shrink-0 rounded-2xl object-cover" />;
 }
 
+function MealSlotTile({
+  label,
+  Icon,
+  meal,
+  profileId,
+  onCapture,
+}: {
+  label: string;
+  Icon: typeof Sunrise;
+  meal?: StoredMeal;
+  profileId: ProfileId;
+  onCapture: () => void;
+}) {
+  const src = useMealPhotoUrl(meal);
+
+  if (!meal) {
+    return (
+      <button
+        type="button"
+        onClick={onCapture}
+        className="ceramic-card group flex aspect-[1/1.1] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[22px] p-2.5 text-center transition-all hover:-translate-y-0.5 active:scale-[0.98]"
+      >
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-accent text-primary transition-transform group-hover:scale-105">
+          <Icon className="h-5 w-5" />
+        </span>
+        <span className="font-head text-sm font-bold text-foreground">{label}</span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+          <Camera className="h-3 w-3" />
+          <span>แตะเพื่อถ่าย</span>
+        </span>
+      </button>
+    );
+  }
+
+  const st = meal.status ?? "done";
+  const hasRatio = meal.ratio.veg + meal.ratio.carb + meal.ratio.protein > 0;
+  const sc = st === "done" && meal.isFood && hasRatio ? scoreRatio(meal.ratio, profileId) : null;
+  const sub =
+    st === "analyzing"
+      ? "กำลังวิเคราะห์"
+      : st === "error"
+        ? "ไม่สำเร็จ"
+        : sc === null
+          ? meal.isFood
+            ? "ผลไม้/น้ำ"
+            : "ไม่พบอาหาร"
+          : scoreWord(sc);
+
+  return (
+    <Link
+      href={`/meal/${encodeURIComponent(meal.id)}`}
+      className="relative aspect-[1/1.1] overflow-hidden rounded-[22px] bg-[#2D2620] shadow-[0_6px_18px_-8px_rgba(32,24,16,0.28)] transition-transform hover:-translate-y-0.5"
+    >
+      {src && <img src={src} alt={label} className="absolute inset-0 h-full w-full object-cover" />}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+      {sc !== null && (
+        <span
+          className="num absolute top-2 right-2 rounded-full px-2 py-0.5 text-xs font-bold text-white shadow-sm"
+          style={{
+            background: sc >= 70 ? "var(--good)" : sc >= 50 ? "var(--ok)" : "var(--low)",
+          }}
+        >
+          {sc}
+        </span>
+      )}
+      <div className="absolute inset-x-2.5 bottom-2.5 leading-tight text-white">
+        <div className="font-head text-sm font-bold">{label}</div>
+        <div className="truncate text-[11px] text-white/85">{sub}</div>
+      </div>
+    </Link>
+  );
+}
+
 export default function TodayDashboardPage() {
-  const { user, signOut } = useAuth();
-  const { captureBlob, status, retryModel, deviceState, notify } = useMealCapture();
+  const { user } = useAuth();
+  const { captureBlob, triggerCapture, status, retryModel, deviceState, notify } = useMealCapture();
 
   const [profileId, setProfileId] = useState<ProfileId>("standard");
   const [meals, setMeals] = useState<StoredMeal[]>([]);
@@ -187,6 +286,18 @@ export default function TodayDashboardPage() {
   );
   const snackCount = scoredToday.length - mainCount;
 
+  const slotMeals = useMemo(() => {
+    return SLOTS.map((slot) => {
+      const list = todaysMeals.filter((m) => {
+        const h = new Date(m.createdAt).getHours();
+        return h >= slot.from && h < slot.to;
+      });
+      return { ...slot, primary: list[0], extras: list.slice(1) };
+    });
+  }, [todaysMeals]);
+
+  const extraMeals = useMemo(() => slotMeals.flatMap((s) => s.extras), [slotMeals]);
+
   const latestMeal = scoredToday[0] ?? todaysMeals[0];
   const heroRatio = balance ? balance.ratio : DEMO_DEFAULT.ratio;
   const heroScore = balance ? balance.score : scoreRatio(DEMO_DEFAULT.ratio, profileId);
@@ -264,16 +375,16 @@ export default function TodayDashboardPage() {
       await navigator.clipboard.writeText(text);
     }
     setCopied(true);
-    notify("คัดลอกสรุปส่งผู้ดูแลแล้ว พร้อมวางใน LINE");
+    notify("คัดลอกสรุปส่งครอบครัว/ผู้ดูแลแล้ว พร้อมวางใน LINE");
     setTimeout(() => setCopied(false), 2000);
   }
 
   const pctLoaded = status.total ? Math.round((status.loaded / status.total) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-[1240px] lg:grid lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-4">
-      {/* Left: Photo Hero + Frosted Summary Card */}
-      <section className="relative h-[440px] overflow-hidden bg-[#221F1B] lg:sticky lg:top-6 lg:my-6 lg:ml-6 lg:h-[calc(100vh-48px)] lg:min-h-[540px] lg:max-h-[840px] lg:rounded-[30px]">
+    <div className="mx-auto max-w-[1220px] lg:grid lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-4">
+      {/* Left: Photo Hero + Light Liquid Glass Summary Sheet */}
+      <section className="relative h-[430px] overflow-hidden bg-[#2D2620] lg:sticky lg:top-6 lg:my-6 lg:ml-6 lg:h-[calc(100vh-48px)] lg:min-h-[540px] lg:max-h-[840px] lg:rounded-[32px]">
         <img src={heroPhotoUrl} alt={latestMeal?.name || DEMO_DEFAULT.name} className="h-full w-full object-cover" />
         {heroMaskUrl && (
           <img
@@ -282,47 +393,44 @@ export default function TodayDashboardPage() {
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-color"
           />
         )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/45" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/35" />
 
-        {/* Top Bar: Brand + Account/Login status */}
+        {/* Top Bar: Frosted Liquid Glass Brand + Account Pill */}
         <div className="absolute inset-x-3.5 top-4 flex items-center justify-between gap-2">
-          <div className="glass-panel inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-bold text-foreground">
+          <div className="glass-chip inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-bold text-foreground">
             <KinWhyLogo size={22} />
             <span className="font-head">KinWhy AI</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <Link
+            href="/login"
+            className="glass-chip inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-xs font-semibold text-foreground transition-all hover:bg-white/85"
+          >
             {user ? (
-              <button
-                type="button"
-                onClick={() => signOut()}
-                className="glass-panel inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-foreground transition-colors hover:brightness-105"
-                title={user.email ?? ""}
-              >
-                <span className="max-w-[120px] truncate">{user.email}</span>
-                <LogOut className="h-3.5 w-3.5 text-muted-foreground" />
-              </button>
+              <>
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-primary text-[11px] font-bold text-white">
+                  {(user.email || "U")[0].toUpperCase()}
+                </span>
+                <span className="max-w-[120px] truncate">{user.email?.split("@")[0]}</span>
+              </>
             ) : (
-              <Link
-                href="/login"
-                className="glass-panel inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-foreground transition-colors hover:brightness-105"
-              >
+              <>
                 <LogIn className="h-3.5 w-3.5 text-primary" />
-                <span>เข้าสู่ระบบ / Guest</span>
-              </Link>
+                <span>เข้าสู่ระบบ</span>
+              </>
             )}
-          </div>
+          </Link>
         </div>
 
-        {/* Bottom Glass Summary Card */}
+        {/* Bottom Light Liquid Glass Card */}
         <Link
           href={latestMeal ? `/meal/${encodeURIComponent(latestMeal.id)}` : "#samples"}
-          className="glass-panel absolute inset-x-3 bottom-3.5 block rounded-[24px] p-4 transition-all hover:brightness-[1.02] sm:inset-x-4 sm:bottom-4"
+          className="glass-panel absolute inset-x-3 bottom-3.5 block rounded-[26px] p-4 transition-transform hover:-translate-y-0.5 sm:inset-x-4 sm:bottom-4"
         >
           <div className="flex items-center gap-3.5">
             <PlateSvg ratio={heroRatio} size={62} target={prof.target} />
             <div className="min-w-0">
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs font-medium text-muted-foreground">
                 {balance ? `งบดุลวันนี้ · ${balance.mealCount} มื้อ (${prof.code})` : `ตัวอย่าง · ${DEMO_DEFAULT.name}`}
               </div>
               <div className="font-head text-lg font-bold leading-snug text-foreground">{scoreWord(heroScore)}</div>
@@ -333,23 +441,23 @@ export default function TodayDashboardPage() {
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/5 px-2.5 py-1 text-xs font-medium">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-xs font-medium ring-1 ring-black/5">
               <i className="h-2 w-2 rounded-full bg-veg" /> ผัก <b className="num">{Math.round(heroRatio.veg)}%</b>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/5 px-2.5 py-1 text-xs font-medium">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-xs font-medium ring-1 ring-black/5">
               <i className="h-2 w-2 rounded-full bg-carb" /> ข้าว-แป้ง <b className="num">{Math.round(heroRatio.carb)}%</b>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/5 px-2.5 py-1 text-xs font-medium">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-xs font-medium ring-1 ring-black/5">
               <i className="h-2 w-2 rounded-full bg-prot" /> โปรตีน <b className="num">{Math.round(heroRatio.protein)}%</b>
             </span>
           </div>
         </Link>
       </section>
 
-      {/* Right: Workspace Body */}
-      <div className="mx-auto w-full max-w-[620px] space-y-5 px-4 py-6 lg:px-6 lg:py-10">
+      {/* Right: Calm Daylight Workspace */}
+      <div className="mx-auto w-full max-w-[600px] space-y-5 px-4 py-6 lg:px-6 lg:py-10">
         {deviceState !== "off" && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold">
+          <div className="glass-panel inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold">
             <Radio className={`h-3.5 w-3.5 ${deviceState === "live" ? "text-good" : "text-ok"}`} />
             <span>
               {deviceState === "live" ? "กล้องห้อยคอ: เชื่อมต่อแล้ว (รอรับภาพ)" : "กำลังเชื่อมกล้องห้อยคอ…"}
@@ -360,7 +468,7 @@ export default function TodayDashboardPage() {
         {status.state === "loading" && (
           <Card>
             <CardContent className="flex items-center justify-between gap-3 p-3.5 text-xs">
-              <span>{status.total ? `กำลังเตรียมโมเดลในเครื่อง ${pctLoaded}%` : "กำลังเตรียมโมเดล…"}</span>
+              <span>{status.total ? `กำลังเตรียมระบบวิเคราะห์ออฟไลน์ ${pctLoaded}%` : "กำลังเตรียมระบบวิเคราะห์…"}</span>
               <div className="h-1.5 w-28 overflow-hidden rounded-full bg-secondary">
                 <div className="h-full bg-primary transition-[width]" style={{ width: `${pctLoaded}%` }} />
               </div>
@@ -371,7 +479,7 @@ export default function TodayDashboardPage() {
         {status.state === "error" && (
           <Card>
             <CardContent className="flex items-center justify-between gap-3 p-3.5 text-xs text-destructive">
-              <span>โหลดโมเดลในเครื่องไม่สำเร็จ: {status.message}</span>
+              <span>เตรียมระบบวิเคราะห์ไม่สำเร็จ</span>
               <Button size="sm" variant="outline" onClick={retryModel}>
                 ลองใหม่
               </Button>
@@ -380,21 +488,30 @@ export default function TodayDashboardPage() {
         )}
 
         <header className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-head text-sm font-semibold text-primary">{greetingTh()}</span>
-            <Badge variant={user ? "default" : "outline"} className="text-[11px]">
-              {user ? "ซิงก์ Supabase แล้ว" : "โหมด Guest (ในเครื่อง)"}
-            </Badge>
-          </div>
+          <div className="font-head text-sm font-semibold text-primary">{greetingTh()}</div>
           <h1 className="font-head text-2xl font-bold tracking-tight sm:text-3xl">
-            {todaysMeals.length ? "งบดุลอาหารวันนี้" : "วันนี้กินอะไรดี"}
+            {todaysMeals.length ? "มื้อของวันนี้" : "วันนี้กินอะไรดี"}
           </h1>
           <p className="text-sm text-muted-foreground">
             {todaysMeals.length
               ? `${todaysMeals.length} มื้อ · ${thaiDateLabel()}`
-              : `${thaiDateLabel()} · แตะปุ่มถ่ายมื้อนี้ หรือลองกับเมนูตัวอย่างด้านล่าง`}
+              : `${thaiDateLabel()} · ถ่ายจากมุมบนให้เห็นทั้งจาน`}
           </p>
         </header>
+
+        {/* 3 Daily Meal Slots (เช้า · กลางวัน · เย็น) */}
+        <section aria-label="มื้อหลักวันนี้" className="grid grid-cols-3 gap-2.5">
+          {slotMeals.map((slot) => (
+            <MealSlotTile
+              key={slot.id}
+              label={slot.label}
+              Icon={slot.Icon}
+              meal={slot.primary}
+              profileId={profileId}
+              onCapture={triggerCapture}
+            />
+          ))}
+        </section>
 
         {/* 3 Plate Profiles Switcher */}
         <ProfilePicker value={profileId} onChange={handleProfileChange} />
@@ -406,17 +523,15 @@ export default function TodayDashboardPage() {
               <div className="flex items-center justify-between gap-2">
                 <CardTitle>งบดุลสะสมวันนี้</CardTitle>
                 <span className="num text-xs font-medium text-muted-foreground">
-                  {snackCount > 0
-                    ? `มื้อหลัก ${mainCount} · ของว่าง ${snackCount} (ถ่วงน้ำหนัก ${balance.totalWeight})`
-                    : `${balance.mealCount} มื้อ`}
+                  {snackCount > 0 ? `มื้อหลัก ${mainCount} · ของว่าง ${snackCount}` : `${balance.mealCount} มื้อ`}
                 </span>
               </div>
-              <CardDescription>คำนวณแบบถ่วงน้ำหนัก (มื้อหลัก 1.0× · ของว่าง 0.35×)</CardDescription>
+              <CardDescription>สัดส่วนรวมตลอดวัน เทียบเป้าหมายโปรไฟล์ {prof.code}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <ShareBars ratio={balance.ratio} target={prof.target} />
 
-              <div className="rounded-2xl border border-border bg-accent p-3.5">
+              <div className="rounded-2xl border border-primary/15 bg-accent/80 p-3.5">
                 <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-primary">
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>แนะนำมื้อถัดไป</span>
@@ -426,18 +541,18 @@ export default function TodayDashboardPage() {
 
               <Button variant="secondary" className="w-full sm:w-auto" onClick={handleCopySummary}>
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                <span>คัดลอกสรุปส่งผู้ดูแล / แพทย์ (LINE)</span>
+                <span>ส่งสรุปให้ครอบครัว / แพทย์ (LINE)</span>
               </Button>
             </CardContent>
           </Card>
         )}
 
-        {/* Logged Meals Today */}
-        {todaysMeals.length > 0 && (
+        {/* Additional Meals Today (including quick Main/Snack toggle) */}
+        {extraMeals.length > 0 && (
           <section id="today-meals" className="space-y-2.5">
-            <h2 className="font-head text-sm font-semibold text-muted-foreground">มื้อที่บันทึกวันนี้</h2>
+            <h2 className="font-head text-sm font-semibold text-muted-foreground">มื้ออื่นวันนี้</h2>
             <div className="space-y-2.5">
-              {todaysMeals.map((m) => {
+              {extraMeals.map((m) => {
                 const st = m.status ?? "done";
                 const hasRatio = m.ratio.veg + m.ratio.carb + m.ratio.protein > 0;
                 const sc = st === "done" && m.isFood && hasRatio ? scoreRatio(m.ratio, profileId) : null;
@@ -460,7 +575,7 @@ export default function TodayDashboardPage() {
                             </span>
                             {isSnack && (
                               <Badge variant="secondary" className="text-[10px]">
-                                ของว่าง 0.35×
+                                ของว่าง
                               </Badge>
                             )}
                           </div>
@@ -471,7 +586,7 @@ export default function TodayDashboardPage() {
                               : ""}
                           </div>
                         </div>
-                        {sc !== null && <ScoreRing score={sc} size={44} />}
+                        {sc !== null && <ScoreRing score={sc} size={42} />}
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                       </Link>
 
@@ -483,10 +598,10 @@ export default function TodayDashboardPage() {
                             className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                               !isSnack
                                 ? "border-good bg-accent text-primary"
-                                : "border-border bg-background text-muted-foreground"
+                                : "border-border bg-white/60 text-muted-foreground"
                             }`}
                           >
-                            มื้อหลัก 1.0×
+                            มื้อหลัก
                           </button>
                           <button
                             type="button"
@@ -494,10 +609,10 @@ export default function TodayDashboardPage() {
                             className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                               isSnack
                                 ? "border-good bg-accent text-primary"
-                                : "border-border bg-background text-muted-foreground"
+                                : "border-border bg-white/60 text-muted-foreground"
                             }`}
                           >
-                            ของว่าง 0.35×
+                            ของว่าง
                           </button>
                         </div>
 
@@ -518,14 +633,10 @@ export default function TodayDashboardPage() {
           </section>
         )}
 
-        {/* Interactive Sample Selector */}
+        {/* Horizontal Swipeable Sample Shelf on Mobile */}
         <section id="samples" className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-head text-sm font-semibold text-muted-foreground">
-              ลองวิเคราะห์กับรูปตัวอย่าง (โมเดล v7)
-            </h2>
-          </div>
-          <div className="grid grid-cols-4 gap-2.5">
+          <h2 className="font-head text-sm font-semibold text-muted-foreground">ลองดูตัวอย่างจานอาหาร</h2>
+          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0">
             {SAMPLES.map((s) => {
               const ratio = sampleMeta[s.key]?.ratio;
               const sc = ratio ? scoreRatio(ratio, profileId) : null;
@@ -534,9 +645,9 @@ export default function TodayDashboardPage() {
                   key={s.key}
                   type="button"
                   onClick={() => handleRunSample(s.key)}
-                  className="group relative cursor-pointer space-y-1.5 text-left"
+                  className="group w-[124px] shrink-0 cursor-pointer space-y-1.5 text-left sm:w-auto"
                 >
-                  <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
+                  <div className="relative aspect-square overflow-hidden rounded-[20px] bg-muted shadow-xs">
                     <img
                       src={`/samples/${s.key}.jpg`}
                       alt={s.name}
@@ -544,7 +655,7 @@ export default function TodayDashboardPage() {
                     />
                     {sc !== null && (
                       <span
-                        className="num absolute top-1.5 right-1.5 rounded-full px-2 py-0.5 text-xs font-bold text-white shadow-sm"
+                        className="num absolute top-2 right-2 rounded-full px-2 py-0.5 text-xs font-bold text-white shadow-sm"
                         style={{
                           background: sc >= 70 ? "var(--good)" : sc >= 50 ? "var(--ok)" : "var(--low)",
                         }}
@@ -562,31 +673,33 @@ export default function TodayDashboardPage() {
           </div>
         </section>
 
-        {/* Explainer Card */}
-        <Card>
-          <CardContent className="flex items-start gap-4 p-5">
-            <PlateSvg ratio={prof.target} size={86} target={prof.target} />
-            <div className="space-y-1.5">
-              <h3 className="font-head text-base font-bold">
-                จาน {prof.code} · {prof.label_th}
-              </h3>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-full bg-veg" /> ผัก <b>{prof.target.veg}%</b>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-full bg-carb" /> ข้าว-แป้ง <b>{prof.target.carb}%</b>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-full bg-prot" /> โปรตีน <b>{prof.target.protein}%</b>
-                </span>
+        {/* Clean Plate Explainer */}
+        {todaysMeals.length === 0 && (
+          <Card>
+            <CardContent className="flex items-start gap-4 p-5">
+              <PlateSvg ratio={prof.target} size={82} target={prof.target} />
+              <div className="space-y-1.5">
+                <h3 className="font-head text-base font-bold">
+                  จาน {prof.code} · {prof.label_th}
+                </h3>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="h-2.5 w-2.5 rounded-full bg-veg" /> ผัก <b>{prof.target.veg}%</b>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="h-2.5 w-2.5 rounded-full bg-carb" /> ข้าว-แป้ง <b>{prof.target.carb}%</b>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="h-2.5 w-2.5 rounded-full bg-prot" /> โปรตีน <b>{prof.target.protein}%</b>
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  อ้างอิง: {prof.source_th} · สัดส่วนคิดจากพื้นที่ที่มองเห็นบนจาน ผลไม้กินแยกหลังอาหาร
+                </p>
               </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                อ้างอิง: {prof.source_th} · สัดส่วนคิดจากพื้นที่ที่มองเห็นบนจาน ผลไม้กินแยกหลังอาหาร
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

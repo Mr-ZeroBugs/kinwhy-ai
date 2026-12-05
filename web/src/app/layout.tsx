@@ -31,10 +31,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F6F1E8" },
-    { media: "(prefers-color-scheme: dark)", color: "#14120F" },
-  ],
+  themeColor: "#F6F2EB",
 };
 
 export default function RootLayout({
