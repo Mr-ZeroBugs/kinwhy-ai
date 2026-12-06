@@ -25,6 +25,7 @@
 		C51CAB882BCB355AFA0A3886 /* CloudAnalyzerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E95603537408177D446DF407 /* CloudAnalyzerService.swift */; };
 		CA0B42F3440307FB9633F0ED /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CE3C7DC68178755E538AF29 /* AppStore.swift */; };
 		CC51D624733CDCE9371EC0AC /* CameraPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB23C633041DBC162942596 /* CameraPicker.swift */; };
+		D2E7D7D5EF43F5CC64BB2AC1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 58687326A9E5102BBB16A091 /* Assets.xcassets */; };
 		D4029507D97180FDE89C3596 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AA0F1921BC99492D79D022 /* SettingsView.swift */; };
 		D7B28DC488A5F88622801691 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1268F58C46E8DA3E913B0532 /* RootTabView.swift */; };
 		EC128B5DAC2DF6FA08E8BF46 /* BLECameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05916D909FAF15AB0E76028 /* BLECameraManager.swift */; };
@@ -42,6 +43,7 @@
 		29F15D90077D94482FC8A2DE /* model.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = model.json; sourceTree = "<group>"; };
 		40184B674EA73FBA0FCE8A08 /* DeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceView.swift; sourceTree = "<group>"; };
 		4CE3C7DC68178755E538AF29 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		58687326A9E5102BBB16A091 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		609F82451726719DB3D1E6F0 /* KinWhyAI-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "KinWhyAI-Bridging-Header.h"; sourceTree = "<group>"; };
 		672DB39EB43A3AF1042D0018 /* NutritionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutritionEngine.swift; sourceTree = "<group>"; };
 		70B42BABC1B1BCD7F33F9670 /* onnxruntime.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = onnxruntime.xcframework; path = Frameworks/onnxruntime.xcframework; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 		5BA75C28F432836F565978B1 /* KinWhyAI */ = {
 			isa = PBXGroup;
 			children = (
+				58687326A9E5102BBB16A091 /* Assets.xcassets */,
 				071E609EEECD7CA146CD061D /* Info.plist */,
 				609F82451726719DB3D1E6F0 /* KinWhyAI-Bridging-Header.h */,
 				DF95E6011BB1139C1CE56677 /* KinWhyAIApp.swift */,
@@ -258,6 +261,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D2E7D7D5EF43F5CC64BB2AC1 /* Assets.xcassets in Resources */,
 				2A79039C75C297670226B22B /* model.json in Resources */,
 				679D8491460A7B48105AB82E /* segformer_v7_fp16.onnx in Resources */,
 			);

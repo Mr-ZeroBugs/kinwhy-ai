@@ -16,9 +16,9 @@ struct HistoryView: View {
     private struct HistorySnapshot {
         let groups: [DayGroup]
         let dayMap: [Date: DayGroup]
-        let avgScore7d: Int?
-        let streakDays: Int
-        let avgVeg7d: Int?
+        let monthAvgScore: Int?
+        let monthGoodDays: Int
+        let monthLoggedDays: Int
     }
 
     private static let weekdayTh = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"]
@@ -48,44 +48,18 @@ struct HistoryView: View {
             map[day] = group
         }
 
-        let today = cal.startOfDay(for: Date())
-
-        // 7-day rolling averages (days that have at least one scored food meal)
-        var scores7d: [Int] = []
-        var veg7d: [Double] = []
-        for offset in 0..<7 {
-            if let d = cal.date(byAdding: .day, value: -offset, to: today),
-               let bal = map[d]?.balance {
-                scores7d.append(bal.score)
-                veg7d.append(bal.ratio.veg)
-            }
-        }
-        let avgScore = scores7d.isEmpty ? nil : Int((Double(scores7d.reduce(0, +)) / Double(scores7d.count)).rounded())
-        let avgVeg = veg7d.isEmpty ? nil : Int((veg7d.reduce(0, +) / Double(veg7d.count)).rounded())
-
-        // Streak: consecutive days ending today (or yesterday if today hasn't been logged yet)
-        func hasFoodMeal(on day: Date) -> Bool {
-            guard let g = map[day] else { return false }
-            return g.meals.contains { $0.status == .done && $0.isFood }
-        }
-
-        var streak = 0
-        var cursor = today
-        if !hasFoodMeal(on: today), let yesterday = cal.date(byAdding: .day, value: -1, to: today) {
-            cursor = yesterday
-        }
-        while hasFoodMeal(on: cursor) {
-            streak += 1
-            guard let prev = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = prev
-        }
+        let monthGroups = groups.filter { cal.isDate($0.id, equalTo: displayedMonth, toGranularity: .month) }
+        let monthScores = monthGroups.compactMap { $0.balance?.score }
+        let monthAvgScore = monthScores.isEmpty ? nil : Int((Double(monthScores.reduce(0, +)) / Double(monthScores.count)).rounded())
+        let monthGoodDays = monthScores.filter { $0 >= 70 }.count
+        let monthLoggedDays = monthGroups.filter { $0.meals.contains { $0.status == .done && $0.isFood } }.count
 
         return HistorySnapshot(
             groups: groups,
             dayMap: map,
-            avgScore7d: avgScore,
-            streakDays: streak,
-            avgVeg7d: avgVeg
+            monthAvgScore: monthAvgScore,
+            monthGoodDays: monthGoodDays,
+            monthLoggedDays: monthLoggedDays
         )
     }
 
@@ -147,17 +121,16 @@ struct HistoryView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "calendar")
-                        .font(.caption.weight(.semibold))
+                    LucideIcon("calendar", size: 13)
                     Text("ปฏิทิน")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundStyle(showCalendar ? .white : KinWhyTheme.primary)
+                .foregroundStyle(showCalendar ? .black : KinWhyTheme.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(
                     Capsule()
-                        .fill(showCalendar ? KinWhyTheme.primary : Color.white.opacity(0.7))
+                        .fill(showCalendar ? KinWhyTheme.primary : KinWhyTheme.pillSurface)
                 )
                 .overlay(
                     Capsule()
@@ -170,38 +143,41 @@ struct HistoryView: View {
         }
     }
 
-    // MARK: - 7-Day KPI Strip
+    // MARK: - Monthly History KPI Strip
 
     private func kpiStrip(_ snap: HistorySnapshot) -> some View {
-        let targetVeg = Int(NutritionEngine.getProfile(store.profileId).target.veg.rounded())
+        VStack(alignment: .leading, spacing: 10) {
+            Text("สรุป\(monthYearTh(displayedMonth))")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(KinWhyTheme.mutedForeground)
 
-        return HStack(spacing: 0) {
-            kpiCell(
-                title: "เฉลี่ย 7 วัน",
-                value: snap.avgScore7d.map { "\($0)" } ?? "—",
-                subtext: "คะแนน",
-                valueColor: snap.avgScore7d.map { KinWhyTheme.scoreColor($0) } ?? KinWhyTheme.mutedForeground
-            )
+            HStack(spacing: 0) {
+                kpiCell(
+                    title: "เฉลี่ยเดือนนี้",
+                    value: snap.monthAvgScore.map { "\($0)" } ?? "—",
+                    subtext: "คะแนน",
+                    valueColor: snap.monthAvgScore.map { KinWhyTheme.scoreColor($0) } ?? KinWhyTheme.mutedForeground
+                )
 
-            dividerLine
+                dividerLine
 
-            kpiCell(
-                title: "ต่อเนื่อง",
-                value: "\(snap.streakDays)",
-                subtext: "วันติด",
-                valueColor: snap.streakDays > 0 ? KinWhyTheme.primary : KinWhyTheme.mutedForeground
-            )
+                kpiCell(
+                    title: "สมดุลดี",
+                    value: "\(snap.monthGoodDays)",
+                    subtext: "วัน (≥70)",
+                    valueColor: snap.monthGoodDays > 0 ? KinWhyTheme.good : KinWhyTheme.mutedForeground
+                )
 
-            dividerLine
+                dividerLine
 
-            kpiCell(
-                title: "ผักเฉลี่ย",
-                value: snap.avgVeg7d.map { "\($0)%" } ?? "—",
-                subtext: "เป้า \(targetVeg)%",
-                valueColor: snap.avgVeg7d != nil ? KinWhyTheme.veg : KinWhyTheme.mutedForeground
-            )
+                kpiCell(
+                    title: "บันทึกแล้ว",
+                    value: "\(snap.monthLoggedDays)",
+                    subtext: "วันในเดือนนี้",
+                    valueColor: KinWhyTheme.foreground
+                )
+            }
         }
-        .padding(.vertical, 4)
         .ceramicCard(cornerRadius: 24, padding: 14)
     }
 
@@ -287,7 +263,7 @@ struct HistoryView: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(KinWhyTheme.foreground)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(0.7)))
+                        .background(Circle().fill(KinWhyTheme.pillSurface))
                 }
                 .buttonStyle(PressableStyle(scale: 0.9))
 
@@ -310,7 +286,7 @@ struct HistoryView: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(canGoNext ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground.opacity(0.35))
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.white.opacity(canGoNext ? 0.7 : 0.35)))
+                        .background(Circle().fill(canGoNext ? KinWhyTheme.pillSurface : Color.white.opacity(0.04)))
                 }
                 .disabled(!canGoNext)
                 .buttonStyle(PressableStyle(scale: 0.9))

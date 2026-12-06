@@ -11,8 +11,9 @@ struct PlateChartView: View {
 
         ZStack {
             Circle()
-                .fill(Color.white.opacity(0.94))
-                .shadow(color: Color.black.opacity(0.07), radius: 6, x: 0, y: 3)
+                .fill(Color(hex: 0x1C1C1E))
+                .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.28), radius: 6, x: 0, y: 3)
 
             Canvas { ctx, canvasSize in
                 let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
@@ -37,7 +38,7 @@ struct PlateChartView: View {
                     ctx.fill(path, with: .color(color.opacity(0.88)))
                 }
 
-                // Crisp white divider lines between plate sections
+                // Crisp dark divider lines between plate sections
                 for boundary in [0.0, vegFrac, vegFrac + carbFrac] {
                     let rad = (-90 + boundary * 360) * .pi / 180
                     var line = Path()
@@ -46,7 +47,7 @@ struct PlateChartView: View {
                         x: center.x + cos(rad) * radius,
                         y: center.y + sin(rad) * radius
                     ))
-                    ctx.stroke(line, with: .color(.white.opacity(0.92)), lineWidth: 1.8)
+                    ctx.stroke(line, with: .color(Color(hex: 0x1C1C1E).opacity(0.95)), lineWidth: 1.8)
                 }
 
                 ctx.stroke(
@@ -58,15 +59,15 @@ struct PlateChartView: View {
                             height: radius * 2
                         ))
                     },
-                    with: .color(Color.white.opacity(0.95)),
+                    with: .color(Color.white.opacity(0.14)),
                     lineWidth: 2
                 )
             }
 
             Circle()
-                .fill(Color.white.opacity(0.94))
+                .fill(Color(hex: 0x1C1C1E))
                 .frame(width: size * 0.24, height: size * 0.24)
-                .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+                .shadow(color: .black.opacity(0.25), radius: 2, x: 0, y: 1)
         }
         .frame(width: size, height: size)
     }
@@ -83,7 +84,7 @@ struct ScoreRingView: View {
 
         ZStack {
             Circle()
-                .stroke(Color.black.opacity(0.06), lineWidth: strokeW)
+                .stroke(KinWhyTheme.surfaceTrack, lineWidth: strokeW)
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(color, style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
@@ -103,15 +104,16 @@ struct ShareBarsView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ShareBarRow(label: "ผัก", actual: ratio.veg, target: target.veg, color: KinWhyTheme.veg)
-            ShareBarRow(label: "ข้าว-แป้ง", actual: ratio.carb, target: target.carb, color: KinWhyTheme.carb)
-            ShareBarRow(label: "โปรตีน", actual: ratio.protein, target: target.protein, color: KinWhyTheme.protein)
+            ShareBarRow(label: "ผัก", icon: KinWhyTheme.vegIcon, actual: ratio.veg, target: target.veg, color: KinWhyTheme.veg)
+            ShareBarRow(label: "ข้าว-แป้ง", icon: KinWhyTheme.carbIcon, actual: ratio.carb, target: target.carb, color: KinWhyTheme.carb)
+            ShareBarRow(label: "โปรตีน", icon: KinWhyTheme.proteinIcon, actual: ratio.protein, target: target.protein, color: KinWhyTheme.protein)
         }
     }
 }
 
 private struct ShareBarRow: View {
     let label: String
+    let icon: String
     let actual: Double
     let target: Double
     let color: Color
@@ -120,9 +122,8 @@ private struct ShareBarRow: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(color)
-                        .frame(width: 7, height: 7)
+                    LucideIcon(icon, size: 12)
+                        .foregroundStyle(color)
                     Text(label)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(KinWhyTheme.foreground)
@@ -139,7 +140,7 @@ private struct ShareBarRow: View {
 
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.black.opacity(0.05))
+                        .fill(KinWhyTheme.surfaceTrack)
                     Capsule()
                         .fill(color.opacity(0.9))
                         .frame(width: max(6, fillW))
@@ -177,8 +178,8 @@ struct ProfilePickerView: View {
                         .background {
                             if active {
                                 Capsule(style: .continuous)
-                                    .fill(Color.white)
-                                    .shadow(color: .black.opacity(0.08), radius: 6, x: 0, y: 2)
+                                    .fill(Color.white.opacity(0.18))
+                                    .shadow(color: .black.opacity(0.2), radius: 6, x: 0, y: 2)
                                     .matchedGeometryEffect(id: "activeProfilePill", in: pillNamespace)
                             }
                         }
@@ -191,7 +192,7 @@ struct ProfilePickerView: View {
         .background(
             Capsule(style: .continuous)
                 .fill(.ultraThinMaterial)
-                .overlay(Capsule(style: .continuous).fill(Color.white.opacity(0.45)))
+                .overlay(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
         )
         .overlay(
             Capsule(style: .continuous)

@@ -105,7 +105,7 @@ struct AuthSheetView: View {
             .padding(.vertical, 14)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.white.opacity(0.92))
+                    .fill(KinWhyTheme.pillSurface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -149,7 +149,7 @@ struct AuthSheetView: View {
                 }
             }
             .padding(4)
-            .background(Capsule().fill(Color.black.opacity(0.05)))
+            .background(Capsule().fill(KinWhyTheme.pillSurface))
 
             if store.supabaseURL.isEmpty || store.supabaseAnonKey.isEmpty {
                 Text("ยังไม่ได้ฝังค่า Supabase ใน Secrets.xcconfig")
@@ -172,8 +172,8 @@ struct AuthSheetView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.75)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(KinWhyTheme.pillSurface))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
 
             // Password field
             HStack(spacing: 10) {
@@ -203,8 +203,8 @@ struct AuthSheetView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.75)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(KinWhyTheme.pillSurface))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
 
             if let errorMsg {
                 Text(errorMsg)
@@ -231,7 +231,7 @@ struct AuthSheetView: View {
                             .font(.subheadline.weight(.bold))
                     }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(
@@ -261,8 +261,8 @@ struct AuthSheetView: View {
                 .background {
                     if active {
                         Capsule()
-                            .fill(Color.white)
-                            .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
+                            .fill(Color.white.opacity(0.18))
+                            .shadow(color: .black.opacity(0.2), radius: 4, x: 0, y: 2)
                             .matchedGeometryEffect(id: "authModePill", in: modeNamespace)
                     }
                 }
@@ -304,7 +304,7 @@ struct AuthSheetView: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .background(Capsule().fill(Color.white.opacity(0.75)))
+                    .background(Capsule().fill(KinWhyTheme.pillSurface))
             }
             .buttonStyle(PressableStyle(scale: 0.97))
         }

@@ -27,7 +27,7 @@ struct RootTabView: View {
                 case 2:
                     DeviceView()
                 default:
-                    SettingsView()
+                    SettingsView(onTriggerCapture: { showCaptureSourceDialog = true })
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -42,7 +42,7 @@ struct RootTabView: View {
                         .background(
                             Capsule(style: .continuous)
                                 .fill(.ultraThinMaterial)
-                                .overlay(Capsule().fill(Color.white.opacity(0.7)))
+                                .overlay(Capsule().fill(Color(hex: 0x1C1C1E).opacity(0.75)))
                         )
                         .overlay(Capsule().stroke(KinWhyTheme.specularStroke, lineWidth: 1))
                         .shadow(color: .black.opacity(0.10), radius: 12, x: 0, y: 4)
@@ -52,7 +52,7 @@ struct RootTabView: View {
                 floatingDock
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.bottom, -10)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: store.toastMessage)
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -104,16 +104,16 @@ struct RootTabView: View {
 
     private var floatingDock: some View {
         HStack(spacing: 0) {
-            dockTabButton(index: 0, title: "วันนี้", icon: "sun.max.fill")
+            dockTabButton(index: 0, title: "วันนี้", icon: "sun")
             dockTabButton(index: 1, title: "ประวัติ", icon: "calendar")
 
             cameraButton
 
-            dockTabButton(index: 2, title: "กล้อง BLE", icon: "dot.radiowaves.left.and.right")
-            dockTabButton(index: 3, title: "ตั้งค่า", icon: "gearshape.fill")
+            dockTabButton(index: 2, title: "กล้อง BLE", icon: "radio")
+            dockTabButton(index: 3, title: "โปรไฟล์", icon: "user")
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        .padding(.vertical, 5)
         .liquidGlassDock()
     }
 
@@ -121,10 +121,9 @@ struct RootTabView: View {
         Button {
             showCaptureSourceDialog = true
         } label: {
-            Image(systemName: "camera.fill")
-                .font(.system(size: 22, weight: .semibold))
+            LucideIcon("camera", size: 22)
                 .foregroundStyle(.white)
-                .frame(width: 60, height: 60)
+                .frame(width: 54, height: 54)
                 .background(
                     Circle()
                         .fill(
@@ -139,7 +138,7 @@ struct RootTabView: View {
                 .shadow(color: KinWhyTheme.primary.opacity(0.4), radius: 14, x: 0, y: 7)
         }
         .buttonStyle(DockCameraButtonStyle())
-        .offset(y: -12)
+        .offset(y: -6)
         .padding(.horizontal, 6)
         .accessibilityLabel("ถ่ายจานอาหาร")
     }
@@ -152,9 +151,7 @@ struct RootTabView: View {
             }
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: active ? .semibold : .regular))
-                    .symbolEffect(.bounce, value: active)
+                LucideIcon(icon, size: active ? 18 : 17)
                     .frame(height: 20)
                 Text(title)
                     .font(.system(size: 9.5, weight: active ? .bold : .medium))
@@ -166,8 +163,8 @@ struct RootTabView: View {
             .background {
                 if active {
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.92))
-                        .shadow(color: .black.opacity(0.06), radius: 6, x: 0, y: 2)
+                        .fill(Color.white.opacity(0.14))
+                        .shadow(color: .black.opacity(0.22), radius: 6, x: 0, y: 2)
                         .matchedGeometryEffect(id: "activeDockTab", in: dockNamespace)
                 }
             }

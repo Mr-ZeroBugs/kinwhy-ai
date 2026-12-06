@@ -1,33 +1,38 @@
 import SwiftUI
 
 enum KinWhyTheme {
-    // Light Liquid Glass & Warm Ceramic Palette
-    static let background = Color(hex: 0xF3F6F5)
-    static let foreground = Color(hex: 0x1A1F1D)
-    static let primary = Color(hex: 0x1B804F)
-    static let muted = Color(hex: 0xE5EBE8)
-    static let mutedForeground = Color(hex: 0x6A7571)
-    static let accent = Color(hex: 0x1B804F).opacity(0.09)
-    static let border = Color(hex: 0x22302A).opacity(0.07)
+    // Apple Fitness–inspired OLED Dark Liquid Glass Palette
+    static let background = Color(hex: 0x000000)
+    static let foreground = Color(hex: 0xFFFFFF)
+    static let primary = Color(hex: 0x30D158)
+    static let muted = Color(hex: 0x2C2C2E)
+    static let mutedForeground = Color(hex: 0x8E8E93)
+    static let accent = Color(hex: 0x30D158).opacity(0.16)
+    static let border = Color.white.opacity(0.10)
+    static let pillSurface = Color.white.opacity(0.10)
+    static let surfaceTrack = Color.white.opacity(0.12)
 
-    // Food-group semantic palette
-    static let veg = Color(hex: 0x22A05A)
-    static let carb = Color(hex: 0xE09A00)
-    static let protein = Color(hex: 0xE5484D)
-    static let fruit = Color(hex: 0x8E4EC6)
-    static let good = Color(hex: 0x1B8652)
-    static let ok = Color(hex: 0xD48806)
-    static let low = Color(hex: 0xDE4B3D)
-    static let destructive = Color(hex: 0xC62E26)
+    // Food-group semantic palette (vibrant Apple Fitness accents)
+    static let veg = Color(hex: 0x30D158)
+    static let carb = Color(hex: 0xFF9F0A)
+    static let protein = Color(hex: 0xFF375F)
+    static let fruit = Color(hex: 0xBF5AF2)
+    static let vegIcon = "leaf"
+    static let carbIcon = "wheat"
+    static let proteinIcon = "drumstick"
+    static let good = Color(hex: 0x30D158)
+    static let ok = Color(hex: 0xFF9F0A)
+    static let low = Color(hex: 0xFF453A)
+    static let destructive = Color(hex: 0xFF453A)
 
-    static let ceramicSurface = Color.white.opacity(0.74)
-    static let glassSurface = Color.white.opacity(0.52)
+    static let ceramicSurface = Color(hex: 0x161618).opacity(0.86)
+    static let glassSurface = Color(hex: 0x1A1A1E).opacity(0.76)
 
     static let specularStroke = LinearGradient(
         colors: [
-            Color.white.opacity(0.95),
-            Color.white.opacity(0.32),
-            Color.white.opacity(0.75)
+            Color.white.opacity(0.24),
+            Color.white.opacity(0.04),
+            Color.white.opacity(0.12)
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
@@ -68,7 +73,7 @@ struct CeramicCardModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(KinWhyTheme.specularStroke, lineWidth: 1)
             )
-            .shadow(color: Color(hex: 0x2C2218).opacity(0.05), radius: 14, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
     }
 }
 
@@ -91,7 +96,7 @@ struct GlassPanelModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(KinWhyTheme.specularStroke, lineWidth: 1.2)
             )
-            .shadow(color: Color(hex: 0x281E14).opacity(0.08), radius: 22, x: 0, y: 10)
+            .shadow(color: Color.black.opacity(0.45), radius: 22, x: 0, y: 10)
     }
 }
 
@@ -102,9 +107,9 @@ struct LiquidGlassDockModifier: ViewModifier {
             .background {
                 Capsule(style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .overlay(Capsule(style: .continuous).fill(Color.white.opacity(0.56)))
+                    .overlay(Capsule(style: .continuous).fill(Color(hex: 0x18181C).opacity(0.58)))
                     .overlay(Capsule(style: .continuous).stroke(KinWhyTheme.specularStroke, lineWidth: 1.2))
-                    .shadow(color: Color(hex: 0x201810).opacity(0.12), radius: 20, x: 0, y: 8)
+                    .shadow(color: Color.black.opacity(0.45), radius: 20, x: 0, y: 8)
             }
     }
 }
@@ -165,14 +170,8 @@ struct KinWhyBackdrop: View {
 
             // Radial-gradient blobs (no blur filter) keep the animated backdrop cheap on the GPU.
             GeometryReader { geo in
-                blob(KinWhyTheme.primary, size: 420, opacity: 0.20)
-                    .offset(x: drift ? geo.size.width * 0.38 : geo.size.width * 0.1, y: drift ? -60 : 30)
-
-                blob(Color(hex: 0x4FB3BF), size: 400, opacity: 0.17)
-                    .offset(x: drift ? -70 : 10, y: drift ? geo.size.height * 0.64 : geo.size.height * 0.5)
-
-                blob(Color(hex: 0x7C8CF0), size: 340, opacity: 0.11)
-                    .offset(x: drift ? geo.size.width * 0.5 : geo.size.width * 0.28, y: drift ? geo.size.height * 0.3 : geo.size.height * 0.42)
+                blob(KinWhyTheme.primary, size: 460, opacity: 0.07)
+                    .offset(x: drift ? geo.size.width * 0.34 : geo.size.width * 0.14, y: drift ? -90 : -10)
             }
         }
         .ignoresSafeArea()
@@ -195,6 +194,24 @@ struct KinWhyBackdrop: View {
                     endRadius: size / 2
                 )
             )
+            .frame(width: size, height: size)
+    }
+}
+
+struct LucideIcon: View {
+    let name: String
+    var size: CGFloat = 18
+
+    init(_ name: String, size: CGFloat = 18) {
+        self.name = name
+        self.size = size
+    }
+
+    var body: some View {
+        Image("lucide-\(name)")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
             .frame(width: size, height: size)
     }
 }

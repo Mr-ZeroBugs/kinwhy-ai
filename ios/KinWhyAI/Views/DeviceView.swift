@@ -51,15 +51,13 @@ struct DeviceView: View {
 
             Circle()
                 .fill(.ultraThinMaterial)
-                .overlay(Circle().fill(Color.white.opacity(0.6)))
+                .overlay(Circle().fill(KinWhyTheme.pillSurface))
                 .overlay(Circle().stroke(KinWhyTheme.specularStroke, lineWidth: 1.2))
                 .frame(width: 104, height: 104)
                 .shadow(color: KinWhyTheme.primary.opacity(isActive ? 0.25 : 0.08), radius: 18, x: 0, y: 8)
 
-            Image(systemName: store.ble.state.isLive ? "camera.aperture" : "dot.radiowaves.left.and.right")
-                .font(.system(size: 38, weight: .semibold))
+            LucideIcon(store.ble.state.isLive ? "camera" : "radio", size: 38)
                 .foregroundStyle(store.ble.state.isLive ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
-                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: store.ble.state == .scanning)
         }
         .frame(height: 220)
         .frame(maxWidth: .infinity)
@@ -87,7 +85,7 @@ struct DeviceView: View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Circle()
-                    .fill(store.ble.state.isLive ? KinWhyTheme.good : Color.black.opacity(0.15))
+                    .fill(store.ble.state.isLive ? KinWhyTheme.good : KinWhyTheme.surfaceTrack)
                     .frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.ble.connectedDeviceName ?? "ยังไม่ได้เชื่อมกล้อง")
@@ -128,7 +126,7 @@ struct DeviceView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
                             .background(Capsule().fill(KinWhyTheme.primary))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.black)
                     }
                     .buttonStyle(.plain)
 
@@ -139,7 +137,7 @@ struct DeviceView: View {
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 18)
                             .padding(.vertical, 13)
-                            .background(Capsule().fill(Color.white.opacity(0.75)))
+                            .background(Capsule().fill(KinWhyTheme.pillSurface))
                             .foregroundStyle(KinWhyTheme.foreground)
                     }
                     .buttonStyle(.plain)
@@ -160,7 +158,7 @@ struct DeviceView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .background(Capsule().fill(KinWhyTheme.primary))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.black)
                 }
                 .buttonStyle(.plain)
             }

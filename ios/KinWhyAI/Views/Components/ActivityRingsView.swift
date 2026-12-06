@@ -29,10 +29,8 @@ struct ActivityRingsView: View {
                         .contentTransition(.numericText())
                 }
             } else {
-                Image(systemName: "fork.knife")
-                    .font(.system(size: size * 0.16, weight: .semibold))
-                    .foregroundStyle(KinWhyTheme.primary.opacity(0.75))
-                    .symbolEffect(.pulse, options: .repeating)
+                LucideIcon("utensils", size: size * 0.16)
+                    .foregroundStyle(KinWhyTheme.primary.opacity(0.8))
             }
         }
         .frame(width: size, height: size)

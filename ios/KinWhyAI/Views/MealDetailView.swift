@@ -53,12 +53,15 @@ struct MealDetailView: View {
                                         showOverlay.toggle()
                                     }
                                 } label: {
-                                    Label(showOverlay ? "ซ่อนสีแยกส่วน" : "แสดงสีแยกส่วน", systemImage: "square.stack.3d.up")
-                                        .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
-                                        .background(Capsule().fill(.ultraThinMaterial))
-                                        .foregroundStyle(.white)
+                                    HStack(spacing: 6) {
+                                        LucideIcon("layers", size: 13)
+                                        Text(showOverlay ? "ซ่อนสีแยกส่วน" : "แสดงสีแยกส่วน")
+                                    }
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(.ultraThinMaterial))
+                                    .foregroundStyle(.white)
                                 }
                                 .padding(14)
                             }
@@ -66,7 +69,7 @@ struct MealDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                                .stroke(Color.white.opacity(0.16), lineWidth: 1)
                         )
                         .shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 6)
 
@@ -125,15 +128,18 @@ struct MealDetailView: View {
                                 typePill("ของว่าง", type: .snack)
                             }
                             .padding(4)
-                            .background(Capsule().fill(Color.black.opacity(0.05)))
+                            .background(Capsule().fill(KinWhyTheme.pillSurface))
                         }
                         .glassPanel()
 
                         if let tips = currentMeal.advice, !tips.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("คำแนะนำ", systemImage: "sparkles")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(KinWhyTheme.primary)
+                                HStack(spacing: 6) {
+                                    LucideIcon("sparkles", size: 13)
+                                    Text("คำแนะนำ")
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(KinWhyTheme.primary)
                                 ForEach(tips, id: \.self) { tip in
                                     Text(tip)
                                         .font(.caption)
@@ -205,8 +211,8 @@ struct MealDetailView: View {
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .background(Capsule().fill(isSelected ? Color.white : .clear))
-                .shadow(color: isSelected ? .black.opacity(0.06) : .clear, radius: 4, x: 0, y: 2)
+                .background(Capsule().fill(isSelected ? Color.white.opacity(0.18) : .clear))
+                .shadow(color: isSelected ? .black.opacity(0.18) : .clear, radius: 4, x: 0, y: 2)
                 .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
         }
         .buttonStyle(.plain)
