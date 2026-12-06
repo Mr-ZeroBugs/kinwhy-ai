@@ -89,24 +89,23 @@
 
 ---
 
-## Phase 2.5 (7–10 ธ.ค.) — BLE Wearable Companion + Capacitor iOS App (iPhone 15)
+## Phase 2.5 (7–10 ธ.ค.) — BLE Wearable Companion + Native SwiftUI iOS App (iPhone 15)
 
 ### เป้าหมาย
-เมื่อเพื่อนประกอบบอร์ด **ESP32-S3-CAM** เสร็จ กดถ่ายภาพที่บอร์ด → ส่งผ่าน **BLE 5.0 GATT Chunking** เข้า **แอป KinWhy AI บน iPhone 15 (Capacitor)** → วิเคราะห์ด้วย `Jev + SegFormer` (หรือ On-Device Fallback ตอนออฟไลน์) → บันทึกรูปและผลลง Supabase Private Storage → แสดงผลบนหน้า `วันนี้` และ `ประวัติ` ทันที
+เมื่อเพื่อนประกอบบอร์ด **ESP32-S3-CAM** เสร็จ กดถ่ายภาพที่บอร์ด → ส่งผ่าน **BLE 5.0 GATT Chunking + CRC32** เข้า **แอป Native SwiftUI (`ios/KinWhyAI`) บน iPhone 15 (CoreBluetooth)** → วิเคราะห์ด้วย `Jev + SegFormer` บน Cloud (`POST /api/analyze-image?source=ios`) → บันทึกรูปและผลลง Supabase Private Storage (`meal-photos`) → แสดงผลบนแท็บ `วันนี้`, `ประวัติ`, และหน้าผลวิเคราะห์มื้อทันที
 
 ### งานที่ต้องทำ
 1. **Firmware BLE (`hardware/esp32_s3_cam/kinwhy_cam_ble.ino`):**
-   - ใช้ `NimBLE-Arduino` ถ่ายภาพ VGA JPEG (`~30–50 KB`) และส่งผ่าน **GATT Notify Chunking** ตาม Service/Characteristic UUID และเฟรม `START`/`DATA`/`END` ใน [WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md)
+   - ใช้ `NimBLE-Arduino` ถ่ายภาพ VGA JPEG (`~30–55 KB`) และส่งผ่าน **GATT Notify Chunking** ตาม Service/Characteristic UUID และเฟรม `0x0000..0xFFFE` / EOF `0xFFFF` + CRC32 ใน `docs/MACBOOK_IOS_HANDOFF.md` Section 3
    - เก็บ `kinwhy_cam.ino` แบบ Wi-Fi เดิมไว้เป็น Backup
-2. **Unified BLE Receiver (`web/src/lib/ble.ts`) + UI เชื่อมบอร์ด:**
-   - ตรวจแพลตฟอร์มอัตโนมัติ: ถ้ารันในแอป **Capacitor** ใช้ `@capacitor-community/bluetooth-le` (CoreBluetooth แท้บน iOS) และถ้ารันบน **Chrome (Windows / Android)** ใช้ Web Bluetooth API แทน
-   - เมื่อประกอบ JPEG ครบให้ส่งเข้า `MealCaptureContext` เพื่อวิเคราะห์และบันทึกลงบัญชี Supabase พร้อมแสดงแถบ progress รับภาพ
-3. **Capacitor iOS Wrapper (`web/capacitor.config.ts`):**
-   - ห่อ `web/` เดิมโดยชี้ `server.url` ไปที่ Vercel Production URL (ใช้ UI เดิม 100% ไม่ต้องแยกโค้ดเบส และอัปเดตตาม Vercel ทันที)
-   - ตั้งค่า `NSBluetoothAlwaysUsageDescription` ใน `Info.plist` พร้อมคู่มือขั้นตอน `git pull` → `npx cap sync ios` → เปิด Xcode บน MacBook กด Run ลง iPhone 15 ด้วย Free Apple ID
+2. **Native SwiftUI iOS App (`ios/`):**
+   - เขียนด้วย **SwiftUI + CoreBluetooth (`BLECameraManager.swift`)** เต็มรูปแบบ (`ios/project.yml` + `ios/KinWhyAI.xcodeproj`)
+   - รองรับ 3 Plate Profiles (`2:1:1`, `1.5:1.5:1`, `1:2:1`), Weighted Daily Balance (`1.0 / 0.35`), Caregiver Summary (คัดลอก/แชร์ LINE), กล้อง iPhone/คลังภาพ, Supabase Email Auth + Private Storage (`meal-photos`), และเชื่อมต่อกล้องห้อยคอ BLE พร้อมปุ่มสั่งถ่าย (`CAP`)
+   - ตั้งค่า `NSBluetoothAlwaysUsageDescription`, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription` ใน `Info.plist` และ build ลง iPhone 15 ผ่าน **Xcode 16.4 + Free Apple ID**
 
 ### การตรวจสอบ (Verification)
-- ทดสอบเชื่อมต่อและรับภาพจริงจากบอร์ด ESP32-S3-CAM เข้าแอป Capacitor บน iPhone 15 ต่อเนื่อง 5–10 ครั้ง วัดความเร็วรับภาพ (เป้า **~1–2 วินาที/ภาพ**) และตรวจว่ารูป + คะแนน 2:1:1 ขึ้นหน้า `วันนี้` และ `ประวัติ` บนบัญชี Supabase ครบถ้วน
+- ทดสอบ `xcodebuild -project ios/KinWhyAI.xcodeproj -scheme KinWhyAI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` ผ่าน (`BUILD SUCCEEDED`)
+- ทดสอบเชื่อมต่อและรับภาพจริงจากบอร์ด ESP32-S3-CAM เข้าแอป Native SwiftUI บน iPhone 15 ต่อเนื่อง 5–10 ครั้ง วัดความเร็วรับภาพ (เป้า **~1–2 วินาที/ภาพ**) และตรวจว่ารูป + คะแนน 2:1:1 ขึ้นแท็บ `วันนี้` และ `ประวัติ` บนบัญชี Supabase ครบถ้วน
 
 ---
 

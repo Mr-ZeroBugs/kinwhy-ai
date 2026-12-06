@@ -1,0 +1,530 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1D51E31B461BECD1053DC4C1 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F7849F5CCDB80FEED098CE /* TodayView.swift */; };
+		27248C8135CBF4B9BEE2509D /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC36D872C6FDBEC2A512ADB /* HistoryView.swift */; };
+		2A79039C75C297670226B22B /* model.json in Resources */ = {isa = PBXBuildFile; fileRef = 29F15D90077D94482FC8A2DE /* model.json */; };
+		31FC5321702E1A26EF86E9C5 /* KinWhyTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7013394DDF46CD4EA343318 /* KinWhyTheme.swift */; };
+		349FB9A327736F50CF739C53 /* AuthSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADEBB52A64EF162D99D3D60 /* AuthSheetView.swift */; };
+		379A01BCDE39CCF7F40044F6 /* CRC32.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09F3214CF1BC8BC8CC76561 /* CRC32.swift */; };
+		4F8B58AD980E2DEB2C5ADAC8 /* PlateChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CF9C5DD0AE9965DEEFC0B /* PlateChartView.swift */; };
+		5386CCD59D6D67884236554A /* ActivityRingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66D053671989D4C3CDA0E33 /* ActivityRingsView.swift */; };
+		5C29D65470DBC3C591BE911B /* SupabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D875CF0AA6753935598FAECE /* SupabaseService.swift */; };
+		679D8491460A7B48105AB82E /* segformer_v7_fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = A2AB656882706999690DC0CA /* segformer_v7_fp16.onnx */; };
+		7A656B67978DDACFE81C9153 /* DeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40184B674EA73FBA0FCE8A08 /* DeviceView.swift */; };
+		7C6396A8FA6D64AFB09AE173 /* NutritionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672DB39EB43A3AF1042D0018 /* NutritionEngine.swift */; };
+		810F100872B5BE069BB75E69 /* MealDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78C68095F7205843E24BBDD /* MealDetailView.swift */; };
+		AF68215A7D660FD5C0716D95 /* LocalONNXAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02AACE6D13C86DF3ACECBF10 /* LocalONNXAnalyzer.swift */; };
+		C412A14CC41DC7BF37B61F0A /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 70B42BABC1B1BCD7F33F9670 /* onnxruntime.xcframework */; };
+		C51CAB882BCB355AFA0A3886 /* CloudAnalyzerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E95603537408177D446DF407 /* CloudAnalyzerService.swift */; };
+		CA0B42F3440307FB9633F0ED /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CE3C7DC68178755E538AF29 /* AppStore.swift */; };
+		CC51D624733CDCE9371EC0AC /* CameraPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB23C633041DBC162942596 /* CameraPicker.swift */; };
+		D4029507D97180FDE89C3596 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AA0F1921BC99492D79D022 /* SettingsView.swift */; };
+		D7B28DC488A5F88622801691 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1268F58C46E8DA3E913B0532 /* RootTabView.swift */; };
+		EC128B5DAC2DF6FA08E8BF46 /* BLECameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05916D909FAF15AB0E76028 /* BLECameraManager.swift */; };
+		F8CADF197BA6B1FDFA0E054A /* LocalMealStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E31B3DB1D788A5287FF736B8 /* LocalMealStore.swift */; };
+		FB33B691B6AD2AE1CF528D8A /* StoredMeal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239BDA731A1304437E7857B6 /* StoredMeal.swift */; };
+		FCE5CE4B0CAEF55267170AA4 /* KinWhyAIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF95E6011BB1139C1CE56677 /* KinWhyAIApp.swift */; };
+		FD5FA2473E325D9434FA6846 /* ORTBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = DDF99BF2C6436BD7462BD1A8 /* ORTBridge.m */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		02AACE6D13C86DF3ACECBF10 /* LocalONNXAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalONNXAnalyzer.swift; sourceTree = "<group>"; };
+		071E609EEECD7CA146CD061D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1268F58C46E8DA3E913B0532 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
+		239BDA731A1304437E7857B6 /* StoredMeal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredMeal.swift; sourceTree = "<group>"; };
+		29F15D90077D94482FC8A2DE /* model.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = model.json; sourceTree = "<group>"; };
+		40184B674EA73FBA0FCE8A08 /* DeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceView.swift; sourceTree = "<group>"; };
+		4CE3C7DC68178755E538AF29 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		609F82451726719DB3D1E6F0 /* KinWhyAI-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "KinWhyAI-Bridging-Header.h"; sourceTree = "<group>"; };
+		672DB39EB43A3AF1042D0018 /* NutritionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutritionEngine.swift; sourceTree = "<group>"; };
+		70B42BABC1B1BCD7F33F9670 /* onnxruntime.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = onnxruntime.xcframework; path = Frameworks/onnxruntime.xcframework; sourceTree = "<group>"; };
+		7ADEBB52A64EF162D99D3D60 /* AuthSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSheetView.swift; sourceTree = "<group>"; };
+		7BC36D872C6FDBEC2A512ADB /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		8361C749B9ABF3DD2D883826 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		88F7849F5CCDB80FEED098CE /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		9D4ECB22D85F33F28A21CD2A /* ORTBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ORTBridge.h; sourceTree = "<group>"; };
+		9ED03140A1BEC7F6972269DB /* KinWhyAI.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KinWhyAI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2AB656882706999690DC0CA /* segformer_v7_fp16.onnx */ = {isa = PBXFileReference; path = segformer_v7_fp16.onnx; sourceTree = "<group>"; };
+		C09F3214CF1BC8BC8CC76561 /* CRC32.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRC32.swift; sourceTree = "<group>"; };
+		C2AA0F1921BC99492D79D022 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		C78C68095F7205843E24BBDD /* MealDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealDetailView.swift; sourceTree = "<group>"; };
+		D05916D909FAF15AB0E76028 /* BLECameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLECameraManager.swift; sourceTree = "<group>"; };
+		D875CF0AA6753935598FAECE /* SupabaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseService.swift; sourceTree = "<group>"; };
+		DA2CF9C5DD0AE9965DEEFC0B /* PlateChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlateChartView.swift; sourceTree = "<group>"; };
+		DDF99BF2C6436BD7462BD1A8 /* ORTBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ORTBridge.m; sourceTree = "<group>"; };
+		DEB23C633041DBC162942596 /* CameraPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPicker.swift; sourceTree = "<group>"; };
+		DF95E6011BB1139C1CE56677 /* KinWhyAIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinWhyAIApp.swift; sourceTree = "<group>"; };
+		E31B3DB1D788A5287FF736B8 /* LocalMealStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMealStore.swift; sourceTree = "<group>"; };
+		E95603537408177D446DF407 /* CloudAnalyzerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAnalyzerService.swift; sourceTree = "<group>"; };
+		F66D053671989D4C3CDA0E33 /* ActivityRingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRingsView.swift; sourceTree = "<group>"; };
+		F7013394DDF46CD4EA343318 /* KinWhyTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinWhyTheme.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0BADF14DB2E2B1EC4A4A2950 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C412A14CC41DC7BF37B61F0A /* onnxruntime.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		05CCFB1482BEEDC1F1CD0E63 /* models */ = {
+			isa = PBXGroup;
+			children = (
+				29F15D90077D94482FC8A2DE /* model.json */,
+				A2AB656882706999690DC0CA /* segformer_v7_fp16.onnx */,
+			);
+			name = models;
+			path = ../public/models;
+			sourceTree = "<group>";
+		};
+		28CCB2AA45C16A66A0E6A48A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9ED03140A1BEC7F6972269DB /* KinWhyAI.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3654FF93C00AAC09794882A6 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				F7013394DDF46CD4EA343318 /* KinWhyTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		561482295C2F7AA45EC507EF = {
+			isa = PBXGroup;
+			children = (
+				BB592F87417D01849DE0016A /* ios */,
+				5BA75C28F432836F565978B1 /* KinWhyAI */,
+				05CCFB1482BEEDC1F1CD0E63 /* models */,
+				605E7FD7C81A2EFC328181D9 /* Frameworks */,
+				28CCB2AA45C16A66A0E6A48A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5BA75C28F432836F565978B1 /* KinWhyAI */ = {
+			isa = PBXGroup;
+			children = (
+				071E609EEECD7CA146CD061D /* Info.plist */,
+				609F82451726719DB3D1E6F0 /* KinWhyAI-Bridging-Header.h */,
+				DF95E6011BB1139C1CE56677 /* KinWhyAIApp.swift */,
+				5E0F43737CFF3082E39CEE2A /* Models */,
+				5E865F6A39A193CF5BCB34B7 /* Services */,
+				3654FF93C00AAC09794882A6 /* Theme */,
+				F868766BFCF8A3B50C0A1390 /* Views */,
+			);
+			path = KinWhyAI;
+			sourceTree = "<group>";
+		};
+		5E0F43737CFF3082E39CEE2A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				672DB39EB43A3AF1042D0018 /* NutritionEngine.swift */,
+				239BDA731A1304437E7857B6 /* StoredMeal.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		5E865F6A39A193CF5BCB34B7 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				4CE3C7DC68178755E538AF29 /* AppStore.swift */,
+				D05916D909FAF15AB0E76028 /* BLECameraManager.swift */,
+				E95603537408177D446DF407 /* CloudAnalyzerService.swift */,
+				C09F3214CF1BC8BC8CC76561 /* CRC32.swift */,
+				E31B3DB1D788A5287FF736B8 /* LocalMealStore.swift */,
+				02AACE6D13C86DF3ACECBF10 /* LocalONNXAnalyzer.swift */,
+				9D4ECB22D85F33F28A21CD2A /* ORTBridge.h */,
+				DDF99BF2C6436BD7462BD1A8 /* ORTBridge.m */,
+				D875CF0AA6753935598FAECE /* SupabaseService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		605E7FD7C81A2EFC328181D9 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				70B42BABC1B1BCD7F33F9670 /* onnxruntime.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		7A5811AE54D7074E75A0EC10 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				F66D053671989D4C3CDA0E33 /* ActivityRingsView.swift */,
+				DEB23C633041DBC162942596 /* CameraPicker.swift */,
+				DA2CF9C5DD0AE9965DEEFC0B /* PlateChartView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		BB592F87417D01849DE0016A /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				8361C749B9ABF3DD2D883826 /* Secrets.xcconfig */,
+			);
+			name = ios;
+			path = .;
+			sourceTree = "<group>";
+		};
+		F868766BFCF8A3B50C0A1390 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				7ADEBB52A64EF162D99D3D60 /* AuthSheetView.swift */,
+				40184B674EA73FBA0FCE8A08 /* DeviceView.swift */,
+				7BC36D872C6FDBEC2A512ADB /* HistoryView.swift */,
+				C78C68095F7205843E24BBDD /* MealDetailView.swift */,
+				1268F58C46E8DA3E913B0532 /* RootTabView.swift */,
+				C2AA0F1921BC99492D79D022 /* SettingsView.swift */,
+				88F7849F5CCDB80FEED098CE /* TodayView.swift */,
+				7A5811AE54D7074E75A0EC10 /* Components */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		FEB4B5AC3A6B70BFB7B8A449 /* KinWhyAI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 06B49FF0EDB08A39C2C6248E /* Build configuration list for PBXNativeTarget "KinWhyAI" */;
+			buildPhases = (
+				0C78D1FB9F8687BEBE5886D5 /* Sources */,
+				3ABE8395F740FD0A1A291D75 /* Resources */,
+				0BADF14DB2E2B1EC4A4A2950 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KinWhyAI;
+			packageProductDependencies = (
+			);
+			productName = KinWhyAI;
+			productReference = 9ED03140A1BEC7F6972269DB /* KinWhyAI.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		82E8A555E162906244B01174 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1640;
+				TargetAttributes = {
+					FEB4B5AC3A6B70BFB7B8A449 = {
+						DevelopmentTeam = 6TCCUU4KJ4;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 06807D2409A6ED5E5AB50DC7 /* Build configuration list for PBXProject "KinWhyAI" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 561482295C2F7AA45EC507EF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 28CCB2AA45C16A66A0E6A48A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FEB4B5AC3A6B70BFB7B8A449 /* KinWhyAI */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3ABE8395F740FD0A1A291D75 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2A79039C75C297670226B22B /* model.json in Resources */,
+				679D8491460A7B48105AB82E /* segformer_v7_fp16.onnx in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0C78D1FB9F8687BEBE5886D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5386CCD59D6D67884236554A /* ActivityRingsView.swift in Sources */,
+				CA0B42F3440307FB9633F0ED /* AppStore.swift in Sources */,
+				349FB9A327736F50CF739C53 /* AuthSheetView.swift in Sources */,
+				EC128B5DAC2DF6FA08E8BF46 /* BLECameraManager.swift in Sources */,
+				379A01BCDE39CCF7F40044F6 /* CRC32.swift in Sources */,
+				CC51D624733CDCE9371EC0AC /* CameraPicker.swift in Sources */,
+				C51CAB882BCB355AFA0A3886 /* CloudAnalyzerService.swift in Sources */,
+				7A656B67978DDACFE81C9153 /* DeviceView.swift in Sources */,
+				27248C8135CBF4B9BEE2509D /* HistoryView.swift in Sources */,
+				FCE5CE4B0CAEF55267170AA4 /* KinWhyAIApp.swift in Sources */,
+				31FC5321702E1A26EF86E9C5 /* KinWhyTheme.swift in Sources */,
+				F8CADF197BA6B1FDFA0E054A /* LocalMealStore.swift in Sources */,
+				AF68215A7D660FD5C0716D95 /* LocalONNXAnalyzer.swift in Sources */,
+				810F100872B5BE069BB75E69 /* MealDetailView.swift in Sources */,
+				7C6396A8FA6D64AFB09AE173 /* NutritionEngine.swift in Sources */,
+				FD5FA2473E325D9434FA6846 /* ORTBridge.m in Sources */,
+				4F8B58AD980E2DEB2C5ADAC8 /* PlateChartView.swift in Sources */,
+				D7B28DC488A5F88622801691 /* RootTabView.swift in Sources */,
+				D4029507D97180FDE89C3596 /* SettingsView.swift in Sources */,
+				FB33B691B6AD2AE1CF528D8A /* StoredMeal.swift in Sources */,
+				5C29D65470DBC3C591BE911B /* SupabaseService.swift in Sources */,
+				1D51E31B461BECD1053DC4C1 /* TodayView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0C1ED2B4165E422CF65A7B23 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		0DFB6A7B2D2A50E437457571 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 8361C749B9ABF3DD2D883826 /* Secrets.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 6TCCUU4KJ4;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KinWhyAI/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+					"-lz",
+					"-lsqlite3",
+					"-framework",
+					Accelerate,
+					"-framework",
+					CoreML,
+					"-framework",
+					Foundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.kinwhy.app;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "KinWhyAI/KinWhyAI-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		1ADAFD1074DD95C16FE0CF0F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		37D712247ECF1ED3F61BC606 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 8361C749B9ABF3DD2D883826 /* Secrets.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 6TCCUU4KJ4;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KinWhyAI/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+					"-lz",
+					"-lsqlite3",
+					"-framework",
+					Accelerate,
+					"-framework",
+					CoreML,
+					"-framework",
+					Foundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.kinwhy.app;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "KinWhyAI/KinWhyAI-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		06807D2409A6ED5E5AB50DC7 /* Build configuration list for PBXProject "KinWhyAI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0C1ED2B4165E422CF65A7B23 /* Debug */,
+				1ADAFD1074DD95C16FE0CF0F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		06B49FF0EDB08A39C2C6248E /* Build configuration list for PBXNativeTarget "KinWhyAI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				37D712247ECF1ED3F61BC606 /* Debug */,
+				0DFB6A7B2D2A50E437457571 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 82E8A555E162906244B01174 /* Project object */;
+}

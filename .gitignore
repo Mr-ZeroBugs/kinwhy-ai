@@ -23,3 +23,12 @@ public/models/segformer_v6b_int8.onnx
 deploy/model/
 
 .vercel
+
+# macOS & Xcode user/build artifacts
+.DS_Store
+xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+build/
+ios/Frameworks/
+ios/Secrets.xcconfig

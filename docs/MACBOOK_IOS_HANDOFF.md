@@ -12,10 +12,10 @@
   - **Backend Cloud (`backend/`):** FastAPI บน Railway (`SegFormer-B2 v7_fp16` ONNX `55.7 MB` + parallel Vision Decision Layer `Jev` / Flash-Lite `timeout=1.2s` สำหรับ OOD Food Guard และจำแนก `main_meal` vs `snack`)
   - **On-Device Offline AI Fallback:** Web Worker (`web/public/segmenter.worker.js` + `web/public/models/segformer_v7_fp16.onnx`) รันในเครื่อง 0 บาทเมื่อไม่มีเน็ต
   - **Database & Private Storage (Supabase):** Auth + Postgres (`profiles`, `meals`, `caregiver_links`) + Private Bucket `meal-photos` (`public = false`) ที่ล็อกด้วย RLS และโหลดภาพด้วย Signed URLs (`web/src/lib/use-media-url.ts`)
-- **เป้าหมายที่ต้องทำบน MacBook (Phase 2.5):**
-  1. ห่อเว็บ `web/` ด้วย **Capacitor iOS** (`@capacitor-community/bluetooth-le` ใช้ **CoreBluetooth** แท้บน iOS) และ build ลง **iPhone 15** ผ่าน **Xcode + Free Apple ID** (ฟรี \$0, ใบรับรองอายุ 7 วัน — ต้อง re-sign ช่วง 15–16 ธ.ค. ก่อน Pitch 17 ธ.ค.)
-  2. สร้างโมดูลรับภาพ BLE แบบ Unified (`web/src/lib/ble.ts`) ที่ใช้ได้ทั้งบนแอป Capacitor iOS และ fallback เป็น Web Bluetooth บน Chrome (Windows/Android)
-  3. เชื่อมการรับภาพ BLE เข้า `MealCaptureContext` และหน้า Settings (`web/src/app/settings/page.tsx`) เพื่อส่งภาพ JPEG ที่รับมาจากบอร์ดเข้า pipeline `captureBlob(...)` (วิเคราะห์ `Jev + SegFormer` -> บันทึก Supabase -> เปิดหน้าผลมื้อ)
+- **เป้าหมายที่ต้องทำบน MacBook (Phase 2.5 — ปรับเป็น Native SwiftUI แท้):**
+  1. สร้างแอป **Native SwiftUI (`ios/KinWhyAI`)** ที่ใช้ **CoreBluetooth** แท้บน iOS (`BLECameraManager.swift` + `CRC32.swift`) โดยไม่ต้องพึ่ง Vercel `server.url` และ build ลง **iPhone 15** ผ่าน **Xcode 16.4 + Free Apple ID** (ฟรี \$0, ใบรับรองอายุ 7 วัน — ต้อง re-sign ช่วง 15–16 ธ.ค. ก่อน Pitch 17 ธ.ค.)
+  2. พอร์ต Logic โภชนาการทั้งหมด (`NutritionEngine.swift` 3 Plate Profiles + Weighted Daily Balance + Caregiver Summary) และเชื่อมกับ Railway Cloud (`POST /api/analyze-image?source=ios`) + Supabase REST/Storage (`meal-photos` Private Bucket + Keychain session)
+  3. สร้าง UI SwiftUI ครบ 3 แท็บ (`วันนี้`, `ประวัติ`, `ตั้งค่า`), หน้าผลวิเคราะห์ (`MealDetailView`), กล้อง iPhone / คลังภาพ, และการเชื่อมต่อกล้องห้อยคอ BLE
   4. สร้างเฟิร์มแวร์ **`hardware/esp32_s3_cam/kinwhy_cam_ble.ino`** (`NimBLE-Arduino`) โดย **คง `kinwhy_cam.ino` แบบ Wi-Fi เดิมไว้เป็น Backup**
 
 ---

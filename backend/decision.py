@@ -4,10 +4,12 @@ Runs concurrently with SegFormer-B2 via asyncio.gather with a tight timeout (def
 When unconfigured, offline, or slower than timeout, returns None so SegFormer handles everything.
 
 Environment variables:
-  DECISION_PROVIDER   "gemini" (default if GEMINI_API_KEY is set) or "openai_compat"
+  TYPESAFE_API_KEY    Bearer token for TypeSafe System One (Jev) — preferred when set
+  TYPESAFE_API_URL    System One endpoint (default "https://api.typesafe.ai/v1/systemone")
+  DECISION_PROVIDER   "typesafe", "gemini", or "openai_compat" (auto-detected if omitted)
   GEMINI_API_KEY      API key for Gemini REST generateContent
-  DECISION_MODEL      Model name (default "gemini-2.5-flash-lite" for gemini)
-  DECISION_API_URL    Full chat/completions URL for openai_compat provider (e.g. Jev / custom)
+  DECISION_MODEL      Model name (default "jev-latest" for typesafe, "gemini-2.5-flash-lite" for gemini)
+  DECISION_API_URL    Full chat/completions URL for openai_compat provider
   DECISION_API_KEY    Bearer token for openai_compat provider
 """
 
@@ -22,7 +24,7 @@ import os
 import urllib.request
 from typing import Dict, Optional
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 log = logging.getLogger("kinwhy.decision")
 
@@ -41,6 +43,8 @@ def _provider() -> Optional[str]:
     p = os.environ.get("DECISION_PROVIDER", "").strip().lower()
     if p:
         return p
+    if os.environ.get("TYPESAFE_API_KEY"):
+        return "typesafe"
     if os.environ.get("DECISION_API_URL") and os.environ.get("DECISION_API_KEY"):
         return "openai_compat"
     if os.environ.get("GEMINI_API_KEY"):
@@ -50,6 +54,8 @@ def _provider() -> Optional[str]:
 
 def is_configured() -> bool:
     p = _provider()
+    if p == "typesafe":
+        return bool(os.environ.get("TYPESAFE_API_KEY"))
     if p == "gemini":
         return bool(os.environ.get("GEMINI_API_KEY"))
     if p == "openai_compat":
@@ -57,12 +63,22 @@ def is_configured() -> bool:
     return False
 
 
-def _shrink_jpeg(jpeg_bytes: bytes) -> bytes:
-    im = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
-    if max(im.size) > _MAX_SIDE:
-        im.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.BILINEAR)
+def _shrink_jpeg(jpeg_bytes: bytes, min_side: int = 0) -> bytes:
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(jpeg_bytes))).convert("RGB")
+    w, h = im.size
+    if max(w, h) > _MAX_SIDE:
+        scale = _MAX_SIDE / float(max(w, h))
+        w, h = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
+    if min_side > 0 and min(w, h) < min_side:
+        scale = min_side / float(min(w, h))
+        w, h = int(round(w * scale)), int(round(h * scale))
+    if max(w, h) > 1568:
+        scale = 1568.0 / float(max(w, h))
+        w, h = max(280, int(round(w * scale))), max(280, int(round(h * scale)))
+    if (w, h) != im.size:
+        im = im.resize((w, h), Image.BILINEAR)
     buf = io.BytesIO()
-    im.save(buf, format="JPEG", quality=65)
+    im.save(buf, format="JPEG", quality=75)
     return buf.getvalue()
 
 
@@ -85,7 +101,62 @@ def _parse_json(text: str) -> Optional[Dict[str, object]]:
 
 def _call_sync(jpeg_bytes: bytes, timeout: float) -> Optional[Dict[str, object]]:
     provider = _provider()
-    small_b64 = base64.b64encode(_shrink_jpeg(jpeg_bytes)).decode("ascii")
+    min_side = 288 if provider == "typesafe" else 0
+    small_b64 = base64.b64encode(_shrink_jpeg(jpeg_bytes, min_side=min_side)).decode("ascii")
+    if provider == "typesafe":
+        url = os.environ.get("TYPESAFE_API_URL", "https://api.typesafe.ai/v1/systemone").strip()
+        key = os.environ["TYPESAFE_API_KEY"].strip()
+        model = os.environ.get("DECISION_MODEL", "jev-latest").strip() or "jev-latest"
+        body = {
+            "model": model,
+            "state": {"photo": "meal-photo"},
+            "assets": {
+                "meal-photo": {"type": "image", "format": "jpeg", "data_base64": small_b64},
+            },
+            "questions": {
+                "is_food": {
+                    "type": "noul",
+                    "instructions": (
+                        "Does `photo` show real edible food or a meal "
+                        "(not an empty plate, table, hands, face, wall, or non-food scene)?"
+                    ),
+                },
+                "meal_type": {
+                    "type": "choice",
+                    "instructions": "What kind of eating occasion does `photo` show?",
+                    "criteria": {
+                        "main_meal": "A plated or bowled meal or main dish.",
+                        "snack": "A single small food item or light snack (such as 1 egg, 1 pastry, or small fruit).",
+                        "drink": "A beverage (coffee, tea, milk, juice, or soup) with no solid meal.",
+                    },
+                },
+            },
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {key}",
+                "TypeSafe-Danger-Zone-Images": "true",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        answers = data.get("answers", {})
+        noul = float(answers.get("is_food", {}).get("noul", 1.0))
+        mt = str(answers.get("meal_type", {}).get("choice", "main_meal")).strip().lower()
+        if mt not in _WEIGHTS:
+            mt = "main_meal"
+        return {
+            "is_food": noul >= 0.5,
+            "food_prob": round(noul, 4),
+            "meal_type": mt,
+            "weight": _WEIGHTS[mt],
+            "provider": f"typesafe:{data.get('model', model)}",
+        }
+
     if provider == "gemini":
         key = os.environ["GEMINI_API_KEY"]
         model = os.environ.get("DECISION_MODEL", "gemini-2.5-flash-lite")

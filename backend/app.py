@@ -262,10 +262,19 @@ async def analyze_image(
         raise HTTPException(status_code=400, detail="อ่านไฟล์ภาพไม่ได้") from exc
     seg_model = inference.get_segmenter()
     decision_timeout = float(os.environ.get("DECISION_TIMEOUT", "1.2"))
-    seg, dec = await asyncio.gather(
-        run_in_threadpool(seg_model.run, im),
-        decision.classify_meal(data, timeout=decision_timeout),
-    )
+    seg_task = asyncio.create_task(run_in_threadpool(seg_model.run, im))
+    dec_task = asyncio.create_task(decision.classify_meal(data, timeout=decision_timeout))
+    dec = await dec_task
+    if dec is not None and dec.get("is_food") is False:
+        seg_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        seg = {
+            "model_version": seg_model.version,
+            "class_areas": {},
+            "food_prob": float(dec.get("food_prob", 0.0)),
+            "labels": None,
+        }
+    else:
+        seg = await seg_task
     result = build_result(seg, None, energy_level=energy_level)
     result["warnings"] = [w for w in result.get("warnings", []) if "ประเมินปริมาณ" not in w]
 
@@ -281,7 +290,7 @@ async def analyze_image(
     result["meal_type"] = meal_type
     result["meal_weight"] = meal_weight
 
-    if result.get("is_food"):
+    if result.get("is_food") and seg.get("labels") is not None:
         result["overlay_png_b64"] = seg_model.overlay_png_b64(seg["labels"])
     result["image_size"] = list(im.size)
     result["ms"] = round((time.perf_counter() - t0) * 1000)

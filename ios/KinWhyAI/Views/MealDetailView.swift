@@ -1,0 +1,216 @@
+import SwiftUI
+
+struct MealDetailView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    let meal: StoredMeal
+    @State private var showOverlay = true
+
+    private var currentMeal: StoredMeal {
+        store.meals.first(where: { $0.id == meal.id }) ?? meal
+    }
+
+    private var profile: PlateProfile {
+        NutritionEngine.getProfile(store.profileId)
+    }
+
+    private var score: Int? {
+        guard currentMeal.status == .done, currentMeal.isFood, currentMeal.hasRatio else { return nil }
+        return NutritionEngine.scoreRatio(currentMeal.ratio, profile: store.profileId)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    ZStack(alignment: .bottomTrailing) {
+                        MealMediaImage(
+                            localFileName: currentMeal.photoFileName,
+                            remotePath: currentMeal.photoPath,
+                            contentMode: .fill
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 290)
+                        .clipped()
+
+                        if showOverlay && (currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil) {
+                            MealMediaImage(
+                                localFileName: currentMeal.overlayFileName,
+                                remotePath: currentMeal.overlayPath,
+                                contentMode: .fill
+                            )
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 290)
+                            .clipped()
+                            .opacity(0.65)
+                        }
+
+                        if currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    showOverlay.toggle()
+                                }
+                            } label: {
+                                Label(showOverlay ? "ซ่อนสีแยกส่วน" : "แสดงสีแยกส่วน", systemImage: "square.stack.3d.up")
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(.ultraThinMaterial))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(14)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 6)
+
+                    if currentMeal.status == .analyzing {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("กำลังวิเคราะห์จานอาหาร...")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(KinWhyTheme.foreground)
+                            Spacer()
+                        }
+                        .glassPanel()
+                    } else if currentMeal.status == .error {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(currentMeal.error ?? "วิเคราะห์ไม่สำเร็จ")
+                                .font(.subheadline)
+                                .foregroundStyle(KinWhyTheme.destructive)
+                            Button("ลองวิเคราะห์อีกครั้ง") {
+                                Task { await store.reanalyzeMeal(currentMeal) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(KinWhyTheme.primary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassPanel()
+                    } else if !currentMeal.isFood {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("ไม่พบอาหารในภาพนี้")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(KinWhyTheme.foreground)
+                            Text("ลองถ่ายใหม่ให้เห็นทั้งจานจากมุมสูงเล็กน้อย")
+                                .font(.caption)
+                                .foregroundStyle(KinWhyTheme.mutedForeground)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassPanel()
+                    } else {
+                        VStack(spacing: 16) {
+                            HStack(spacing: 14) {
+                                PlateChartView(ratio: currentMeal.ratio, size: 64)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(score.map { NutritionEngine.scoreWord($0) } ?? "ผลไม้ / เครื่องดื่ม")
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(KinWhyTheme.foreground)
+                                    Text("โปรไฟล์ \(profile.code) · \(currentMeal.via == .local ? "ออฟไลน์ (ในเครื่อง)" : "Cloud AI")")
+                                        .font(.caption)
+                                        .foregroundStyle(KinWhyTheme.mutedForeground)
+                                }
+                                Spacer()
+                                if let score {
+                                    ScoreRingView(score: score, size: 54)
+                                }
+                            }
+
+                            ShareBarsView(ratio: currentMeal.ratio, target: profile.target)
+
+                            HStack(spacing: 6) {
+                                typePill("มื้อหลัก", type: .main_meal)
+                                typePill("ของว่าง", type: .snack)
+                            }
+                            .padding(4)
+                            .background(Capsule().fill(Color.black.opacity(0.05)))
+                        }
+                        .glassPanel()
+
+                        if let tips = currentMeal.advice, !tips.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("คำแนะนำ", systemImage: "sparkles")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(KinWhyTheme.primary)
+                                ForEach(tips, id: \.self) { tip in
+                                    Text(tip)
+                                        .font(.caption)
+                                        .foregroundStyle(KinWhyTheme.foreground)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ceramicCard()
+                        }
+
+                        if let items = currentMeal.detected, !items.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("องค์ประกอบที่พบ")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(KinWhyTheme.mutedForeground)
+                                ForEach(items) { item in
+                                    HStack {
+                                        Text(item.name)
+                                            .font(.subheadline)
+                                            .foregroundStyle(KinWhyTheme.foreground)
+                                        Spacer()
+                                        Text("\(String(format: "%.1f", item.pct))%")
+                                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                                            .foregroundStyle(KinWhyTheme.mutedForeground)
+                                    }
+                                }
+                            }
+                            .ceramicCard()
+                        }
+                    }
+
+                    Button(role: .destructive) {
+                        Task {
+                            await store.deleteMeal(currentMeal)
+                            dismiss()
+                        }
+                    } label: {
+                        Text("ลบมื้อนี้")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                    }
+                    .ceramicCard(cornerRadius: 20, padding: 2)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+            }
+            .background(KinWhyBackdrop())
+            .navigationTitle("ผลวิเคราะห์")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("เสร็จ") {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    private func typePill(_ title: String, type: MealType) -> some View {
+        let isSelected = (type == .main_meal && currentMeal.mealType == .main_meal)
+            || (type != .main_meal && currentMeal.mealType != .main_meal)
+        return Button {
+            Task { await store.toggleMealType(currentMeal, nextType: type) }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(isSelected ? Color.white : .clear))
+                .shadow(color: isSelected ? .black.opacity(0.06) : .clear, radius: 4, x: 0, y: 2)
+                .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
+        }
+        .buttonStyle(.plain)
+    }
+}
