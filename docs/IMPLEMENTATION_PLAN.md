@@ -7,15 +7,14 @@
 ## 0. ขอบเขตงานและสิ่งที่ "พักไว้หลัง Pitch"
 
 ### ทำก่อนวันที่ 17 ธ.ค.
-1. เชื่อมต่อ **ESP32-S3-CAM ↔ Cloud Server ↔ Web App** แบบ Real-Time End-to-End (ใช้งานได้จริงโดยไม่ต้องเปิดโน้ตบุ๊กบนเวที)
-2. เพิ่มฟีเจอร์หลักบนหน้าเว็บให้ตรงกับ Pitch Deck: **3 Plate Profiles**, **Daily Cumulative Balance**, **คำแนะนำมื้อถัดไป**, และ **Caregiver Summary**
-3. Deploy เว็บพร้อมโมเดลล่าสุด **`SegFormer-B2 v7_fp16`** (`55.7 MB`, Thai Daily 2:1:1 median error **2.63 pp**)
+1. เชื่อมต่อ **ESP32-S3-CAM ↔ แอป iPhone 15 (Capacitor BLE) ↔ Cloud Server (`Jev` + `SegFormer`)** แบบ End-to-End ผ่าน **BLE 5.0 GATT Chunking** (พร้อมโหมด Wi-Fi Hotspot + SSE เดิมเป็น Backup)
+2. อัปเกรดเว็บโปรดักชัน **Next.js (`web/`) + Supabase Auth / Private Cloud Storage** ให้ตรงกับ Pitch Deck: **3 Plate Profiles**, **Weighted Daily Cumulative Balance**, **History Calendar พร้อมรูปอาหาร**, **คำแนะนำมื้อถัดไป**, และ **Caregiver Summary**
+3. Deploy เว็บ (`web/`) บน Vercel และ Backend (`backend/`) บน Railway พร้อมโมเดล **`SegFormer-B2 v7_fp16`** (`55.7 MB`, Thai Daily 2:1:1 median error **2.63 pp**)
 4. *(เสริมแบบ Low-Risk)* อัปเกรดโมเดลสู่ **`v8`** ด้วยข้อมูลอาหารไทยประจำวันเพิ่ม + Knowledge Distillation บน Vast.ai
 
 ### สิ่งที่ "พักไว้ก่อน" จนพ้นวันที่ 17 ธ.ค.
-- **แอป Native iOS / Android (`mobile/` Expo):** Web PWA ใน `public/` ติดตั้งบนหน้าจอโฮมและใช้งานเต็มจอได้ทั้ง iOS/Android อยู่แล้ว การแก้ build/store ช่วงโค้งสุดท้ายกินเวลาสูงโดยไม่เพิ่มคะแนน Pitch
-- **การส่งภาพผ่าน Bluetooth (BLE Image Chunking):** ใช้ Wi-Fi (`Hotspot มือถือ 2.4GHz`) สำหรับเดโมบนเวทีเพื่อให้เสถียรและเร็วที่สุด ส่วน BLE + Wi-Fi Direct วางอยู่ใน Technical Roadmap รุ่น Production
-- **การเปิดใช้ VLM (`backend/vlm.py`) ใน Production:** คงโมเดล Segmentation บนเครื่อง/Cloud เป็นแกนหลักเพื่อชูจุดขาย **0 บาท/รูป และ Privacy**
+- **การขึ้น App Store / Google Play + Background BLE Sync 100%:** ช่วงก่อน Pitch ใช้ **Capacitor iOS App** (ห่อ `web/` เดิม + `@capacitor-community/bluetooth-le`) ติดตั้งลง **iPhone 15** ผ่าน **MacBook + Xcode (Free Apple ID)** สำหรับทดสอบและเดโมจริงกับบอร์ด ESP32-S3 ส่วนการแพ็ก Offline Bundle 100%, Background BLE Sync, microSD Queue เต็มระบบ และการขึ้น Store วางไว้ใน **Phase 5 หลังวันที่ 17** ([รายละเอียดสถาปัตยกรรม BLE](WEARABLE_BLE_ARCHITECTURE.md))
+- **การเปิดใช้ VLM ตัวใหญ่ (`backend/vlm.py`) ใน Production:** ใช้เฉพาะงานประเมินน้ำมัน/ปริมาณขั้นสูง ส่วนการวิเคราะห์หลักใช้ **SegFormer-B2 (ไม่เสีย token รายรูป)** คู่กับ **Decision Layer ขนาดเบา (`backend/decision.py`)** ตอนออนไลน์ และรันในเครื่อง 100% (`0 บาท`) เมื่อออฟไลน์
 
 ---
 
@@ -90,6 +89,27 @@
 
 ---
 
+## Phase 2.5 (7–10 ธ.ค.) — BLE Wearable Companion + Capacitor iOS App (iPhone 15)
+
+### เป้าหมาย
+เมื่อเพื่อนประกอบบอร์ด **ESP32-S3-CAM** เสร็จ กดถ่ายภาพที่บอร์ด → ส่งผ่าน **BLE 5.0 GATT Chunking** เข้า **แอป KinWhy AI บน iPhone 15 (Capacitor)** → วิเคราะห์ด้วย `Jev + SegFormer` (หรือ On-Device Fallback ตอนออฟไลน์) → บันทึกรูปและผลลง Supabase Private Storage → แสดงผลบนหน้า `วันนี้` และ `ประวัติ` ทันที
+
+### งานที่ต้องทำ
+1. **Firmware BLE (`hardware/esp32_s3_cam/kinwhy_cam_ble.ino`):**
+   - ใช้ `NimBLE-Arduino` ถ่ายภาพ VGA JPEG (`~30–50 KB`) และส่งผ่าน **GATT Notify Chunking** ตาม Service/Characteristic UUID และเฟรม `START`/`DATA`/`END` ใน [WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md)
+   - เก็บ `kinwhy_cam.ino` แบบ Wi-Fi เดิมไว้เป็น Backup
+2. **Unified BLE Receiver (`web/src/lib/ble.ts`) + UI เชื่อมบอร์ด:**
+   - ตรวจแพลตฟอร์มอัตโนมัติ: ถ้ารันในแอป **Capacitor** ใช้ `@capacitor-community/bluetooth-le` (CoreBluetooth แท้บน iOS) และถ้ารันบน **Chrome (Windows / Android)** ใช้ Web Bluetooth API แทน
+   - เมื่อประกอบ JPEG ครบให้ส่งเข้า `MealCaptureContext` เพื่อวิเคราะห์และบันทึกลงบัญชี Supabase พร้อมแสดงแถบ progress รับภาพ
+3. **Capacitor iOS Wrapper (`web/capacitor.config.ts`):**
+   - ห่อ `web/` เดิมโดยชี้ `server.url` ไปที่ Vercel Production URL (ใช้ UI เดิม 100% ไม่ต้องแยกโค้ดเบส และอัปเดตตาม Vercel ทันที)
+   - ตั้งค่า `NSBluetoothAlwaysUsageDescription` ใน `Info.plist` พร้อมคู่มือขั้นตอน `git pull` → `npx cap sync ios` → เปิด Xcode บน MacBook กด Run ลง iPhone 15 ด้วย Free Apple ID
+
+### การตรวจสอบ (Verification)
+- ทดสอบเชื่อมต่อและรับภาพจริงจากบอร์ด ESP32-S3-CAM เข้าแอป Capacitor บน iPhone 15 ต่อเนื่อง 5–10 ครั้ง วัดความเร็วรับภาพ (เป้า **~1–2 วินาที/ภาพ**) และตรวจว่ารูป + คะแนน 2:1:1 ขึ้นหน้า `วันนี้` และ `ประวัติ` บนบัญชี Supabase ครบถ้วน
+
+---
+
 ## Phase 3 (9–13 ธ.ค.) — ดันความแม่นโมเดลสู่ `v8` *(Optional / Low-Risk เพราะ `v7` พร้อม Pitch แล้ว)*
 
 ### เป้าหมาย
@@ -114,8 +134,24 @@
 
 1. **14 ธ.ค. — Code Freeze:** หยุดแก้โค้ดหลักและโมเดล ล็อกเวอร์ชันที่จะใช้บนเวที
 2. **15 ธ.ค. — Full Dress Rehearsal:**
-   - ซ้อมโฟลว์จริง: เปิด Hotspot มือถือ 2.4GHz → กดถ่ายที่ ESP32-S3-CAM → ขึ้น Cloud → เด้งเข้าหน้าจอพรีเซนต์
-   - อัด **คลิปวิดีโอเดโมการใช้งานจริง (Fallback Video)** เผื่อกรณีสถานที่จัดงานมีสัญญาณมือถืออับหรือฮาร์ดแวร์ขัดข้องฉุกเฉิน
+   - ซ้อมโฟลว์หลักแบบ BLE Companion: **ESP32-S3-CAM → แอป Capacitor บน iPhone 15 (BLE 5.0) → Cloud (`Jev` + `SegFormer`) → Supabase** จนผลและรูปอาหารเด้งขึ้นหน้าจอพรีเซนต์จริง
+   - **Re-sign Xcode Build บน MacBook (15–16 ธ.ค.):** เสียบ iPhone 15 กด Run ใหม่อีกครั้งเพื่อให้ใบรับรอง Free Apple ID (อายุ 7 วัน) ครอบคลุมวัน Pitch 17 ธ.ค.
+   - เตรียม **โหมด Wi-Fi Hotspot + Live SSE** และอัด **คลิปวิดีโอเดโมการใช้งานจริง (Fallback Video)** ไว้เป็นแผนสำรองเผื่อสถานที่จัดงานมีสัญญาณมือถืออับหรือฮาร์ดแวร์ขัดข้องฉุกเฉิน
 3. **16 ธ.ค. — Pitch & Q&A Final Check:**
-   - เตรียมตัวเลขหลักขึ้นสไลด์: `v7_fp16` **55.7 MB**, รันบนเครื่อง **0 บาท/รูป**, Food Gate **100%**, Thai Daily 2:1:1 median error **2.63 pp**
-   - ซ้อมตอบคำถามกรรมการ: *Honest Precision vs Calorie Apps*, *Privacy & On-Device*, *ESP32-S3 Retention Rationale*, *Daily Cumulative Balance + 3 Medical Plate Profiles*, *Unit Economics*
+   - เตรียมตัวเลขหลักขึ้นสไลด์: `v7_fp16` **55.7 MB**, ออฟไลน์บนเครื่อง **0 บาท/รูป**, Food Gate **100%**, Thai Daily 2:1:1 median error **2.63 pp**
+   - ซ้อมตอบคำถามกรรมการ: *Honest Precision vs Calorie Apps*, *Hybrid Online + On-Device Fallback & Account Storage*, *ESP32-S3 BLE Companion Rationale*, *Daily Cumulative Balance + 3 Medical Plate Profiles*, *Unit Economics*
+
+---
+
+## Phase 5 (หลัง Pitch 17 ธ.ค.) — Production Native App & Store Release
+
+### เป้าหมาย
+ยกระดับจาก Capacitor Prototype (ชี้ Vercel + Free Apple ID 7 วัน) ไปสู่แอปพลิเคชันมือถือระดับ Production บน **App Store (iOS)** และ **Google Play (Android)** ที่ทำงานอัตโนมัติแม้อยู่ในพื้นหลัง (Background Sync) และทนทานต่อสภาพไร้สัญญาณ
+
+### งานที่ต้องทำ
+1. **Offline Bundle 100% & Native Auth:**
+   - แพ็ก Static/Local assets + โมเดล ONNX ไว้ในตัวแอป (ไม่ต้องพึ่ง `server.url` ตลอดเวลา) พร้อม **Native OAuth Deep Link** สำหรับล็อกอิน Google/Supabase แล้วเด้งกลับเข้าแอป
+2. **Background BLE Sync + microSD Queue Auto-Drain:**
+   - รองรับ Background BLE / Reconnect เพื่อดูดภาพที่ค้างใน microSD ของ ESP32-S3 อัตโนมัติเมื่อกลับมาอยู่ในระยะมือถือ โดยทำงานสอดคล้องกับ [WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md)
+3. **Store Release & Codebase Evolution:**
+   - เตรียมบัญชี **Apple Developer** / **Google Play Console** และเผยแพร่รุ่นแรกด้วย **Capacitor** (ดูแลโค้ดเบสเดียวกับ `web/`) หรือพิจารณาแยกทำ **`mobile/` (React Native / Expo + `react-native-ble-plx` + `onnxruntime-react-native`)** เมื่อขยายทีมและต้องการควบคุม CoreBluetooth/Background Service ในระดับ Native ลึกขึ้น

@@ -18,10 +18,10 @@ import {
 } from "@/lib/segment";
 import {
   getPref,
-  insertCloudMeal,
   listLocalMeals,
   putLocalMeal,
   setPref,
+  syncMealToCloud,
   type StoredMeal,
 } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -107,7 +107,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         await putLocalMeal(completed);
         const supabase = getSupabaseBrowserClient();
         if (user && supabase && completed.isFood) {
-          await insertCloudMeal(supabase, user.id, completed, res.plate.score);
+          await syncMealToCloud(supabase, user.id, completed, res.plate.score);
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -221,7 +221,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         await putLocalMeal(meal);
         const supabase = getSupabaseBrowserClient();
         if (user && supabase && meal.isFood) {
-          await insertCloudMeal(supabase, user.id, meal, formatted.plate.score);
+          await syncMealToCloud(supabase, user.id, meal, formatted.plate.score);
         }
         router.push(`/meal/${meal.id}`);
         notify("รับภาพจากกล้องห้อยคอแล้ว");

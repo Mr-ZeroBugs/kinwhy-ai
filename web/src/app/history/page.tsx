@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { Calendar, ChevronRight, X } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { PlateSvg, ScoreRing } from "@/components/plate-svg";
@@ -26,6 +26,7 @@ import {
   type StoredMeal,
 } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useMediaUrl } from "@/lib/use-media-url";
 
 const DAY_MS = 86_400_000;
 const TH_SHORT_DAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -35,6 +36,21 @@ const TH_DAYS = ["อาทิตย์", "จันทร์", "อังคา
 function startOfDay(ts: number): number {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function toDateInputVal(ts: number): string {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function fromDateInputVal(s: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
   return d.getTime();
 }
 
@@ -53,16 +69,7 @@ function timeLabel(ts: number): string {
 }
 
 function MealThumbnail({ meal }: { meal: StoredMeal }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (meal.photoBlob) {
-      const u = URL.createObjectURL(meal.photoBlob);
-      setUrl(u);
-      return () => URL.revokeObjectURL(u);
-    }
-    setUrl(meal.photoSrc ?? null);
-  }, [meal.photoBlob, meal.photoSrc]);
-
+  const url = useMediaUrl(meal.photoBlob, meal.photoSrc, meal.photoPath);
   if (!url) {
     return (
       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-secondary text-xs text-muted-foreground">
@@ -78,6 +85,7 @@ export default function HistoryPage() {
   const { triggerCapture } = useMealCapture();
   const [meals, setMeals] = useState<StoredMeal[]>([]);
   const [profileId, setProfileId] = useState<ProfileId>(DEFAULT_PROFILE);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
   const prof = useMemo(() => getProfile(profileId), [profileId]);
 
@@ -90,10 +98,24 @@ export default function HistoryPage() {
       if (user && supabase) {
         const cloud = await listCloudMeals(supabase, user.id);
         const byId = new Map(local.map((m) => [m.id, m]));
-        const merged = cloud.map((cm) => {
-          const hit = byId.get(cm.id);
-          return hit ? { ...cm, photoBlob: hit.photoBlob, photoSrc: hit.photoSrc, name: hit.name } : cm;
-        });
+        const cloudIds = new Set(cloud.map((c) => c.id));
+        const merged = [
+          ...cloud.map((cm) => {
+            const hit = byId.get(cm.id);
+            return hit
+              ? {
+                  ...cm,
+                  photoBlob: hit.photoBlob,
+                  overlayBlob: hit.overlayBlob,
+                  photoSrc: hit.photoSrc,
+                  photoPath: cm.photoPath || hit.photoPath,
+                  overlayPath: cm.overlayPath || hit.overlayPath,
+                  name: hit.name,
+                }
+              : cm;
+          }),
+          ...local.filter((lm) => !cloudIds.has(lm.id)),
+        ].sort((a, b) => b.createdAt - a.createdAt);
         if (active) setMeals(merged);
       } else if (active) {
         setMeals(local);
@@ -130,35 +152,55 @@ export default function HistoryPage() {
     });
   }, [foodMeals, profileId, today]);
 
-  const weekAvg = useMemo(() => {
-    const recent = foodMeals.filter((m) => m.createdAt >= today - 6 * DAY_MS);
+  const activeSummary = useMemo(() => {
+    const subset =
+      selectedDay !== null
+        ? foodMeals.filter((m) => m.createdAt >= selectedDay && m.createdAt < selectedDay + DAY_MS)
+        : foodMeals.filter((m) => m.createdAt >= today - 6 * DAY_MS);
     return dailyBalance(
-      recent.map((m) => ({ ratio: m.ratio, weight: m.mealWeight, mealType: m.mealType })),
+      subset.map((m) => ({ ratio: m.ratio, weight: m.mealWeight, mealType: m.mealType })),
       profileId,
     );
-  }, [foodMeals, profileId, today]);
+  }, [foodMeals, profileId, selectedDay, today]);
 
   const groupedByDay = useMemo(() => {
     const map = new Map<number, StoredMeal[]>();
     for (const m of meals) {
       const d = startOfDay(m.createdAt);
+      if (selectedDay !== null && d !== selectedDay) continue;
       const arr = map.get(d) ?? [];
       arr.push(m);
       map.set(d, arr);
     }
     return [...map.entries()];
-  }, [meals]);
+  }, [meals, selectedDay]);
 
   return (
     <div className="mx-auto w-full max-w-[480px] space-y-4 px-4 py-6">
       <header className="flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-head text-2xl font-bold">ประวัติ</h1>
-          <p className="text-xs text-muted-foreground">สรุปสมดุลอาหาร 7 วันล่าสุด</p>
+          <p className="text-xs text-muted-foreground">
+            {selectedDay !== null ? `กรองเฉพาะ ${dayLabel(selectedDay)}` : "สรุปสมดุลอาหาร 7 วันล่าสุด"}
+          </p>
         </div>
-        <Badge variant="outline" className="shrink-0">
-          {prof.code}
-        </Badge>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <label className="glass-chip relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground">
+            <Calendar className="h-3.5 w-3.5 text-primary" />
+            <span>{selectedDay !== null ? toDateInputVal(selectedDay).slice(5) : "เลือกวัน"}</span>
+            <input
+              type="date"
+              aria-label="เลือกวันในปฏิทิน"
+              value={selectedDay !== null ? toDateInputVal(selectedDay) : ""}
+              max={toDateInputVal(today)}
+              onChange={(e) => setSelectedDay(fromDateInputVal(e.target.value))}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            />
+          </label>
+          <Badge variant="outline" className="shrink-0">
+            {prof.code}
+          </Badge>
+        </div>
       </header>
 
       <Card>
@@ -166,16 +208,24 @@ export default function HistoryPage() {
           <div className="grid grid-cols-7 gap-1 text-center">
             {weekDays.map((d) => {
               const isToday = d.start === today;
+              const isPicked = selectedDay === d.start;
               return (
-                <div key={d.start} className="flex flex-col items-center gap-1">
+                <button
+                  key={d.start}
+                  type="button"
+                  onClick={() => setSelectedDay((cur) => (cur === d.start ? null : d.start))}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl py-1.5 transition-colors ${
+                    isPicked ? "bg-accent ring-1 ring-primary/40" : "hover:bg-white/60"
+                  }`}
+                >
                   {d.avg ? (
-                    <PlateSvg ratio={d.avg.ratio} size={34} target={prof.target} />
+                    <PlateSvg ratio={d.avg.ratio} size={32} target={prof.target} />
                   ) : (
-                    <svg width={34} height={34} aria-hidden="true">
+                    <svg width={32} height={32} aria-hidden="true">
                       <circle
-                        cx={17}
-                        cy={17}
-                        r={15}
+                        cx={16}
+                        cy={16}
+                        r={14}
                         fill="none"
                         stroke="var(--border)"
                         strokeWidth="1.5"
@@ -183,32 +233,50 @@ export default function HistoryPage() {
                       />
                     </svg>
                   )}
-                  <span className={`text-[11px] ${isToday ? "font-bold text-primary" : "text-muted-foreground"}`}>
+                  <span className={`text-[11px] ${isPicked || isToday ? "font-bold text-primary" : "text-muted-foreground"}`}>
                     {TH_SHORT_DAYS[new Date(d.start).getDay()]}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
 
-          {weekAvg ? (
+          {selectedDay !== null && (
+            <div className="flex items-center justify-between border-t border-border pt-2.5 text-xs">
+              <span className="font-semibold text-primary">{dayLabel(selectedDay)}</span>
+              <button
+                type="button"
+                onClick={() => setSelectedDay(null)}
+                className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>ดูทุกวัน</span>
+              </button>
+            </div>
+          )}
+
+          {activeSummary ? (
             <div className="space-y-3 border-t border-border pt-3.5">
               <div>
-                <div className="font-head text-base font-bold">{scoreWord(weekAvg.score)}</div>
+                <div className="font-head text-base font-bold">{scoreWord(activeSummary.score)}</div>
                 <div className="num text-xs text-muted-foreground">
-                  เฉลี่ย {Math.round(weekAvg.score)} คะแนน · {weekAvg.mealCount} มื้อ
+                  เฉลี่ย {Math.round(activeSummary.score)} คะแนน · {activeSummary.mealCount} มื้อ
                 </div>
               </div>
-              <ShareBars ratio={weekAvg.ratio} target={prof.target} />
+              <ShareBars ratio={activeSummary.ratio} target={prof.target} />
             </div>
           ) : (
             <div className="space-y-3 border-t border-border pt-3.5">
               <p className="text-xs leading-relaxed text-muted-foreground">
-                ยังไม่มีประวัติในสัปดาห์นี้ เมื่อบันทึกมื้อแล้วแต่ละวันจะสรุปเป็นจานไว้ตรงนี้
+                {selectedDay !== null
+                  ? "ยังไม่มีมื้ออาหารในวันที่เลือก"
+                  : "ยังไม่มีประวัติในสัปดาห์นี้ เมื่อบันทึกมื้อแล้วแต่ละวันจะสรุปเป็นจานไว้ตรงนี้"}
               </p>
-              <Button size="sm" onClick={triggerCapture}>
-                ถ่ายมื้อแรก
-              </Button>
+              {selectedDay === null && (
+                <Button size="sm" onClick={triggerCapture}>
+                  ถ่ายมื้อแรก
+                </Button>
+              )}
             </div>
           )}
         </CardContent>

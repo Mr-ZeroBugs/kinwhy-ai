@@ -46,6 +46,7 @@ import {
   type StoredMeal,
 } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useMediaUrl } from "@/lib/use-media-url";
 
 function formatDayTime(ts: number): string {
   const d = new Date(ts);
@@ -96,8 +97,9 @@ export default function MealDetailPage() {
   const [meal, setMeal] = useState<StoredMeal | null | undefined>(undefined);
   const [profileId, setProfileId] = useState<ProfileId>(DEFAULT_PROFILE);
   const [showMask, setShowMask] = useState(true);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [overlayUrl, setOverlayUrl] = useState<string | null>(null);
+
+  const photoUrl = useMediaUrl(meal?.photoBlob, meal?.photoSrc, meal?.photoPath);
+  const overlayUrl = useMediaUrl(meal?.overlayBlob, undefined, meal?.overlayPath);
 
   const id = decodeURIComponent(String(params?.id || ""));
   const prof = useMemo(() => getProfile(profileId), [profileId]);
@@ -108,11 +110,21 @@ export default function MealDetailPage() {
 
     async function load() {
       const local = await getLocalMeal(id);
+      const supabase = getSupabaseBrowserClient();
       if (local) {
         if (active) setMeal(local);
+        if (user && supabase && (!local.photoPath || !local.overlayPath)) {
+          const cloud = await getCloudMeal(supabase, id);
+          if (cloud && active) {
+            setMeal({
+              ...local,
+              photoPath: cloud.photoPath ?? local.photoPath,
+              overlayPath: cloud.overlayPath ?? local.overlayPath,
+            });
+          }
+        }
         return;
       }
-      const supabase = getSupabaseBrowserClient();
       if (user && supabase) {
         const cloud = await getCloudMeal(supabase, id);
         if (active) setMeal(cloud);
@@ -130,31 +142,6 @@ export default function MealDetailPage() {
       unsub();
     };
   }, [id, user]);
-
-  useEffect(() => {
-    let url1: string | null = null;
-    if (meal?.photoBlob) {
-      url1 = URL.createObjectURL(meal.photoBlob);
-      setPhotoUrl(url1);
-    } else if (meal?.photoSrc) {
-      setPhotoUrl(meal.photoSrc);
-    } else {
-      setPhotoUrl(null);
-    }
-
-    let url2: string | null = null;
-    if (meal?.overlayBlob) {
-      url2 = URL.createObjectURL(meal.overlayBlob);
-      setOverlayUrl(url2);
-    } else {
-      setOverlayUrl(null);
-    }
-
-    return () => {
-      if (url1) URL.revokeObjectURL(url1);
-      if (url2) URL.revokeObjectURL(url2);
-    };
-  }, [meal?.photoBlob, meal?.photoSrc, meal?.overlayBlob]);
 
   if (meal === undefined) {
     return (
@@ -212,7 +199,7 @@ export default function MealDetailPage() {
     await deleteLocalMeal(meal.id);
     const supabase = getSupabaseBrowserClient();
     if (user && supabase) {
-      await deleteCloudMeal(supabase, meal.id);
+      await deleteCloudMeal(supabase, meal.id, [meal.photoPath, meal.overlayPath]);
     }
     notify("ลบมื้ออาหารแล้ว");
     router.push("/");
@@ -226,7 +213,7 @@ export default function MealDetailPage() {
           <img src={photoUrl} alt={meal.name || "รูปมื้ออาหาร"} className="h-full w-full object-cover" />
         ) : (
           <div className="grid h-full place-items-center px-6 text-center text-sm text-white/75">
-            บันทึกเฉพาะสัดส่วนอาหารเพื่อความเป็นส่วนตัว
+            กำลังโหลดรูปภาพ หรือมื้อนี้บันทึกก่อนเปิดระบบเก็บรูป
           </div>
         )}
         {overlayUrl && showMask && (

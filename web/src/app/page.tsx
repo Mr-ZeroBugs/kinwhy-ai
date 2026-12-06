@@ -45,6 +45,7 @@ import {
   type StoredMeal,
 } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useMediaUrl } from "@/lib/use-media-url";
 
 const SLOTS = [
   { id: "morning", label: "เช้า", from: 0, to: 11, Icon: Sunrise },
@@ -81,25 +82,8 @@ function timeLabel(ts: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} น.`;
 }
 
-function useMealPhotoUrl(meal?: StoredMeal): string | null {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (!meal) {
-      setSrc(null);
-      return;
-    }
-    if (meal.photoBlob) {
-      const u = URL.createObjectURL(meal.photoBlob);
-      setSrc(u);
-      return () => URL.revokeObjectURL(u);
-    }
-    setSrc(meal.photoSrc ?? null);
-  }, [meal, meal?.photoBlob, meal?.photoSrc]);
-  return src;
-}
-
 function MealThumb({ meal }: { meal: StoredMeal }) {
-  const src = useMealPhotoUrl(meal);
+  const src = useMediaUrl(meal.photoBlob, meal.photoSrc, meal.photoPath);
   if (!src) {
     return (
       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-secondary text-xs text-muted-foreground">
@@ -123,7 +107,7 @@ function MealSlotTile({
   profileId: ProfileId;
   onCapture: () => void;
 }) {
-  const src = useMealPhotoUrl(meal);
+  const src = useMediaUrl(meal?.photoBlob, meal?.photoSrc, meal?.photoPath);
 
   if (!meal) {
     return (
@@ -277,11 +261,12 @@ export default function TodayDashboardPage() {
   }
 
   async function handleDeleteMeal(id: string) {
+    const target = meals.find((m) => m.id === id);
     setMeals((prev) => prev.filter((m) => m.id !== id));
     await deleteLocalMeal(id);
     const supabase = getSupabaseBrowserClient();
     if (user && supabase) {
-      await deleteCloudMeal(supabase, id);
+      await deleteCloudMeal(supabase, id, [target?.photoPath, target?.overlayPath]);
     }
     notify("ลบมื้ออาหารแล้ว");
   }

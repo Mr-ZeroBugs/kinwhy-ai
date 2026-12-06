@@ -28,11 +28,11 @@
 
 ### ทำไมต้องมี Hardware (กล้องห้อยคอ ESP32-S3) ร่วมกับ Web/App?
 - **แก้ปัญหา Retention Drop-off หลังวันที่ 14:** ข้อจำกัดของแอปถ่ายรูปอาหารทุกตัวคือผู้ใช้มักลืมถ่ายก่อนกิน หรือขี้เกียจหยิบมือถือมาปลดล็อกเปิดแอป
-- **Zero-Friction Passive Logging:** อุปกรณ์ห้อยคอ/ติดเสื้อแบบ **Thin Capture Node** (กดปุ่มเดียวถ่ายแล้วส่ง) ออกแบบมาเฉพาะสำหรับผู้สูงอายุและผู้ป่วยที่หยิบมือถือไม่ถนัด โดยไม่เอา AI หนักๆ ลงบอร์ด แต่ส่งภาพขนาดเล็ก (~30–60 KB) ไปประมวลผลบน Cloud แล้วแสดงผลให้ Caregiver / แพทย์ดูทันที
+- **Zero-Friction Passive Logging:** อุปกรณ์ห้อยคอแบบ **Thin Capture Node** กดปุ่มเดียวแล้วส่งภาพ (~25–40 KB) **ผ่าน Bluetooth LE (BLE GATT Chunking) เข้ามือถือ** *(และช่วง Pitch 17 ธ.ค. ใช้โหมด Wi-Fi → Cloud FastAPI เพื่อเดโมบน Web PWA)* ทำให้ตัวกล้องเบา ห้อยคอได้ทั้งวัน โดยไม่ต้องฝังชิป AI ราคาแพงลงบนบอร์ด
 
 ### จุดต่างจากแอปนับแคล AI ทั่วไป
-1. **On-Device AI (ต้นทุน API = 0 บาท/รูป):** โมเดลขนาด **55.7 MB** รันบนเบราว์เซอร์ได้โดยตรง ไม่เสียค่า token รายมื้อแบบการใช้ VLM/LLM ทั่วไป
-2. **Privacy by Design:** ภาพอาหารในบ้านไม่ถูกส่งออกนอกอุปกรณ์ (สำหรับเว็บ PWA) และไม่มีการเก็บภาพลงฐานข้อมูลบน Cloud Server
+1. **Hybrid AI + Ultra-Low Unit Economics:** ตัววิเคราะห์สัดส่วน (`SegFormer-B2 v7_fp16`, `55.7 MB`) รันได้ทั้งบน Cloud Server (ไม่คิด token รายรูป) และบนอุปกรณ์ตรงๆ เมื่อออฟไลน์ (**0 บาท/รูป**) ส่วนโหมดออนไลน์หลักเสริมด้วย **Lightweight Decision Layer (`Jev` / Flash-Lite)** ส่งภาพย่อ `384px` ตอบ JSON สั้น (~20 tokens) เพื่อคัดกรองภาพที่ไม่ใช่อาหารและแยกมื้อหลัก/ของว่าง ทำให้มีต้นทุนต่อรูปต่ำมากเมื่อเทียบกับ VLM ใหญ่ทั่วไป
+2. **Privacy by Design (Private Account Storage):** รูปอาหารย่อขนาด (`~80–120 KB`) เก็บใน **Supabase Private Bucket (`meal-photos`) ที่ล็อกสิทธิ์ด้วย Row-Level Security + Signed URLs** เข้าดูได้เฉพาะเจ้าของบัญชีและผู้ดูแลที่เชื่อมรหัสไว้ (เพื่อเปิดดูรูปย้อนหลังบน History Calendar ข้ามเครื่องได้จริงและลบทิ้งได้ทุกเมื่อ) ส่วนโหมด Guest/Offline ประมวลผลและเก็บในเครื่องผู้ใช้ 100%
 3. **Visual Proof:** แสดงหน้ากากสีทับบนภาพจานจริง ตรวจสอบความน่าเชื่อถือได้ทันที
 
 ---
@@ -71,11 +71,16 @@ score = round(max(0, 100 * (1 - diff / 150)))
 
 ## 4. สถาปัตยกรรมโมเดล AI, Layers และ Algorithm
 
-ระบบ AI แบ่งการทำงานเป็น 2 โหมดที่สอดคล้องกัน:
-- **โหมด On-Device (Web PWA / Offline):** รัน `SegFormer-B2 v7` (`public/models/segformer_v7_fp16.onnx`) ในเบราว์เซอร์ 100% ต้นทุน **0 บาท/รูป** รูปไม่ออกจากเครื่อง *(หมายเหตุ: ต้องทดสอบ WASM FP16 บน iPhone Safari จริง โดยมี `int8_static_qdq` ขนาด `30.3 MB` เป็น fallback กรณี Safari ช้าหรือ memory เต็ม)*
-- **โหมด Cloud / Wearable (`ESP32-S3-CAM → FastAPI`):** รัน **`SegFormer-B2 v7` ขนานกับ Vision Decision Layer** (`backend/decision.py` via `asyncio.gather`, `timeout=1.2s`) เพื่อให้ความเร็วรวมเท่ากับ $\max(T_{\text{SegFormer}}, \min(T_{\text{Decision}}, 1.2\text{s}))$ โดย Decision Layer (เช่น Jev ของ Typesafe AI หรือ Gemini 2.5 Flash-Lite) ช่วย 2 เรื่องที่ SegFormer ยังมีจุดอ่อน:
-  1. **Out-of-Distribution (OOD) Food Guard:** คัดกรองภาพถ่ายจริงจากกล้องห้อยคอ (โต๊ะไม้ จานเปล่า แก้วกาแฟ มือคน) ที่อยู่นอกเหนือชุด non-food ของ Tiny-ImageNet
-  2. **Main Meal vs Snack Classification:** แยกบริบทว่าเป็นมื้อหลัก (`weight 1.0`) หรือของว่าง (`weight 0.35`) อัตโนมัติ หากไม่มีเน็ตหรือช้าเกิน `1.2s` ระบบจะ Fallback กลับไปใช้ `SegFormer` ทันทีโดยไม่กระทบเดโม
+ระบบ AI แบ่งการทำงานเป็น 2 โหมดที่สลับอัตโนมัติ (Main Online + Offline Fallback):
+- **โหมด Online หลัก (`Main Mode` — มีอินเทอร์เน็ต):**
+  1. รับภาพจากแอปมือถือ/เว็บ หรือจากกล้องห้อยคอ **ESP32-S3-CAM** (Production: ผ่าน **BLE 5.0 GATT Chunking → มือถือ**; ช่วง Pitch 17 ธ.ค.: ผ่าน Wi-Fi → Cloud FastAPI)
+  2. **Vision Decision Layer (`Jev` / `Gemini 2.5 Flash-Lite`, `backend/decision.py`, `timeout=1.2s`)** ทำหน้าที่เป็นตัวคัดกรองหลัก 2 เรื่องที่ SegFormer ยังมีจุดอ่อน:
+     - **OOD Food Guard:** ตรวจว่าใช่ภาพอาหารจริงหรือไม่ (กันโต๊ะไม้ จานเปล่า แก้วกาแฟ มือคน)
+     - **Main Meal vs Snack Classification:** แยกบริบทว่าเป็นมื้อหลัก (`weight 1.0`) หรือของว่าง (`weight 0.35`)
+  3. **SegFormer-B2 `v7_fp16` (`ONNXRuntime`):** แยกพิกเซลเป็น 11 คลาสอาหาร แล้วคำนวณคะแนนโปรไฟล์ + งบดุลสะสม *(ในทางปฏิบัติ `backend/app.py` ยิง `SegFormer ∥ Decision Layer` ขนานกันด้วย `asyncio.gather` เพื่อให้เวลาทั้งหมดเท่ากับ $\max(T_{\text{SegFormer}}, \min(T_{\text{Decision}}, 1.2\text{s}))$)*
+  4. **บันทึกผลลงบัญชีผู้ใช้ (Supabase Postgres + Private Storage):** เก็บสัดส่วน คะแนน น้ำหนักมื้อ และรูปย่อที่ล็อก RLS (`meal-photos`) เพื่อเปิดดูบน **History Calendar ข้ามเครื่อง** และอัปเดตหน้า **Caregiver Dashboard**
+- **โหมด On-Device Offline (`Fallback Mode` — ไม่มีเน็ต / Jev Timeout > 1.2s / โหมดออฟไลน์):**
+  ตัด Decision Layer ออก แล้วรัน `SegFormer-B2 v7_fp16` (`55.7 MB`) บนเครื่องผู้ใช้ 100% (ต้นทุน **0 บาท/รูป**, ใช้ Food Gate ของ SegFormer + ปุ่มเลือกมื้อหลัก/ของว่าง 1 แตะ เก็บใน IndexedDB/เครื่องก่อน แล้วซิงก์ขึ้นบัญชีเมื่อกลับมามีเน็ต) *(หมายเหตุ: กรณี iPhone Safari พบข้อจำกัด WASM FP16 เตรียม `v7_int8_static_qdq` `30.3 MB` ไว้เป็น fallback)*
 
 ### 4.1 โครงสร้าง Layers (`FoodSegV3` ใน `training/train_segformer_v3.py`)
 
@@ -135,12 +140,13 @@ Input Image (1 × 3 × 512 × 512, RGB ImageNet-Normalized)
 
 | เลเยอร์ | เทคโนโลยีที่ใช้ | รายละเอียดในโปรเจกต์ |
 |---|---|---|
-| **Web Frontend / PWA** | Vanilla JS (ES Modules), HTML5, CSS3 (Liquid Glass), IndexedDB, Service Worker | `public/` (`app.js`, `styles.css`, `sw.js`, `manifest.webmanifest`, `lib/store.js`, `lib/plate.js`) Deploy บน **Vercel** |
-| **On-Device Browser AI** | `onnxruntime-web` (WASM Multi-threaded), Web Worker, OffscreenCanvas, Cache API | `public/segmenter.worker.js` + `public/lib/segment.js` (COOP/COEP headers ใน `vercel.json`) |
-| **Backend / Cloud Inference** | Python 3.12, FastAPI, Uvicorn, ONNXRuntime (CPU), Pillow, NumPy, Pydantic | `backend/` (`app.py`, `inference.py`, `nutrition.py`, `taxonomy.py`, `ratelimit.py`) + `Dockerfile` |
-| **Hardware Wearable** | ESP32-S3-CAM (OV2640/OV5640, OPI PSRAM), Arduino (`WiFiClientSecure`) | Thin Capture Node ส่ง JPEG ผ่าน Wi-Fi 2.4GHz เข้า `POST /api/analyze-image` |
+| **Production Web App** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (Light Liquid Glass), Supabase Auth & Postgres RLS | `web/` (Deploy บน **Vercel**, Auth + Caregiver Sync + Hybrid WASM/Cloud) |
+| **Legacy PWA / Reference** | Vanilla JS (ES Modules), IndexedDB, Service Worker | `public/` (`app.js`, `styles.css`, `sw.js`, `lib/plate.js`) |
+| **On-Device Browser AI** | `onnxruntime-web` (WASM Multi-threaded), Web Worker, OffscreenCanvas, Cache API | `web/public/segmenter.worker.js` + `web/src/lib/segment.ts` (COOP/COEP headers) |
+| **Backend / Cloud Inference** | Python 3.12, FastAPI, Uvicorn, ONNXRuntime (CPU), Pillow, NumPy, Pydantic | `backend/` (`app.py`, `inference.py`, `nutrition.py`, `decision.py`) + `Dockerfile` + `railway.toml` |
+| **Hardware Wearable** | ESP32-S3-CAM (OV2640/OV5640, OPI PSRAM, Wi-Fi 2.4GHz / BLE 5.0 LE) | Pitch: Wi-Fi `POST /api/analyze-image?compact=1`; Production: BLE Chunking → มือถือ ([ดูสถาปัตยกรรม BLE](WEARABLE_BLE_ARCHITECTURE.md)) |
 | **Model Training & Data** | PyTorch 2.6 (CUDA 12.4), Hugging Face Transformers, SAM 2.1, OpenCV, PyArrow, ONNX | `training/` (`build_v7_dataset.py`, `train_segformer_v7.py`, `export_onnx.py`, `evaluate.py`, `sam_label.py`) |
-| **Mobile App *(พักชั่วคราว)*** | React Native / Expo SDK 58 (`expo-glass-effect`) | `mobile/` |
+| **Mobile Companion App *(Post-Pitch)*** | React Native / Expo (`react-native-ble-plx`, `onnxruntime-react-native`) | `mobile/` — รับภาพจากกล้องผ่าน BLE + รัน `v7_fp16` แบบ Offline ([WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md)) |
 | **Automated Tests** | Pytest + Node.js Parity Check | `tests/` (`test_nutrition.py`, `test_plate_js.py`, `test_api.py`) |
 
 ---
@@ -164,20 +170,20 @@ flowchart TD
     J --> K
 ```
 
-### 6.2 Wearable Hardware (ESP32-S3-CAM) → Cloud → Web Real-Time Flow *(Phase 1)*
+### 6.2 Wearable Hardware (ESP32-S3-CAM) End-to-End Flow
 
 ```mermaid
-flowchart LR
-    A["ESP32-S3-CAM: กดปุ่มถ่ายภาพ (VGA/SVGA JPEG ~40KB)"] --> B["HTTPS POST /api/analyze-image?compact=1 (ผ่าน Hotspot 2.4GHz)"]
-    B --> C["Cloud FastAPI Server (uvicorn --workers 1, Railway Always-On)"]
-    C --> D1["Thread A: SegFormer-B2 v7 บน ONNXRuntime CPU (~0.6s)"]
-    C --> D2["Thread B: Parallel Decision Model (OOD Guard + Main/Snack, timeout 1.2s)"]
-    D1 --> E["รวมผล + คำนวณ 2:1:1 / Weight + Overlay PNG"]
-    D2 -- "ทัน <= 1.2s" --> E
-    D2 -- "Timeout / Offline -> Fallback" --> E
-    E --> F["ตอบ JSON สั้นกลับ ESP32-S3 -> สั่งไฟ LED เขียว/เหลือง/แดง"]
-    E --> G["Push ผลเข้า SSE (/api/device/stream + ping ทุก 15s + RAM Cache 60s)"]
-    G --> H["Web App โหมด Live (public/app.js) เด้งผลขึ้นจอ + บันทึกใน IndexedDB"]
+flowchart TD
+    A["ESP32-S3-CAM: กดปุ่มถ่าย (VGA 640x480 JPEG ~25-40 KB)"] --> B["Production: ส่งเข้ามือถือผ่าน BLE 5.0 GATT Chunking (~0.8-1.5s)<br/>Pitch Demo: ส่ง Wi-Fi Hotspot เข้า Railway FastAPI"]
+    B --> C{"มือถือ / ระบบออนไลน์อยู่หรือไม่?"}
+    C -- "Online (Main Mode)" --> D1["Decision Layer (Jev / Flash-Lite, timeout 1.2s): ใช่ภาพอาหารไหม + มื้อหลัก/ของว่าง?"]
+    C -- "Online (Main Mode)" --> D2["SegFormer-B2 v7_fp16 (รันขนาน): แยกพิกเซล 11 คลาสอาหาร"]
+    D1 --> E["รวมผล (OOD Food Guard + Meal Weight 1.0/0.35 + สัดส่วนจาน)"]
+    D2 --> E
+    C -- "Offline / Timeout > 1.2s (Fallback)" --> F["รัน SegFormer-B2 v7_fp16 ในเครื่อง 100% (0 บาท) + กดเลือกมื้อหลัก/ของว่างเอง"]
+    E --> G["บันทึกลง Supabase (สัดส่วน + รูปย่อ Private RLS) เพื่อดูบน History Calendar ข้ามเครื่อง"]
+    F -. "ซิงก์อัตโนมัติเมื่อกลับมามีเน็ต" .-> G
+    G --> H["แสดงผลบนหน้าเว็บ/แอป + Caregiver Realtime Dashboard"]
 ```
 
 ### 6.3 สถาปัตยกรรม Layers ภายในโมเดล SegFormer-B2 Dual-Head
@@ -200,16 +206,11 @@ flowchart TD
 
 ---
 
-## 7. ระบบและการทำงานบนเว็บแอปพลิเคชัน (`public/`)
+## 7. ระบบและการทำงานบนเว็บแอปพลิเคชัน (`web/` และ `public/`)
 
-1. **Single-Page App แบบ Hash Routing (`public/app.js`):**
-   - **หน้า `วันนี้` (`#/`):** แสดงคำทักทายตามช่วงเวลา, การ์ดสรุปมื้อที่บันทึกวันนี้, กราฟวงแหวนคะแนน, กราฟจานสัดส่วนจริงเทียบขีดเป้า, และ Sample Gallery (8 เมนูตัวอย่างที่กดลองวิเคราะห์ได้ทันทีโดยไม่ต้องอัปโหลดรูป)
-   - **ปุ่ม `ถ่ายมื้อนี้`:** เปิดกล้องหรือคลังภาพบนมือถือและคอมพิวเตอร์ แล้วย่อขนาดภาพก่อนส่งเข้า Web Worker
-   - **หน้าผลของมื้อ (`#/meal/<id>`):** แสดงภาพอาหารซ้อนทับหน้ากากสี 5 หมู่ (กดสลับดูเทียบภาพจริงได้), เปอร์เซ็นต์พื้นที่ของผัก/ข้าว-แป้ง/โปรตีน/ผลไม้, คะแนนความสมดุล, และคำแนะนำเฉพาะมื้อ
-   - **หน้า `ประวัติ` (`#/history`):** รวมรายการมื้อย้อนหลังแยกตามวัน เก็บถาวรใน IndexedDB บนเบราว์เซอร์ของผู้ใช้ (`public/lib/store.js`)
-2. **Offline-First PWA (`public/sw.js` & `public/manifest.webmanifest`):**
-   - โหลดไฟล์โมเดล `55.7 MB` ครั้งแรกแล้วแคชไว้ใน Cache API (`food5-models`) ส่วน Shell และ CDN runtime แคชแยกไว้ ทำให้เปิดวิเคราะห์อาหารต่อได้แม้ไม่มีอินเทอร์เน็ต
-3. **ฟีเจอร์เพิ่มเติมที่กำลังจะเพิ่มใน Phase 2 (ก่อน Pitch 17 ธ.ค.):**
-   - ตัวเลือกสลับ **3 Plate Profiles** (`2:1:1`, `1.5:1.5:1`, `1:2:1`)
-   - การ์ด **Daily Cumulative Balance** + คำแนะนำมื้อถัดไป
-   - ปุ่ม **Caregiver Summary** คัดลอกสรุปทั้งวันส่งผู้ดูแล/แพทย์ และโหมด **Live Wearable Stream** รับภาพจาก ESP32-S3-CAM
+1. **Production Web App (`web/` — Next.js 15 + Supabase + Light Liquid Glass):**
+   - **หน้า `วันนี้` (`/`):** หน้า Overview ประจำวันแบบ Mobile-First, ช่องมื้อ **เช้า / กลางวัน / เย็น**, ตัวสลับ **3 โปรไฟล์ (`2:1:1`, `1.5:1.5:1`, `1:2:1`)**, การ์ด **Weighted Daily Balance (`1.0 / 0.35`)**, **แนะนำมื้อถัดไป**, และปุ่ม **ส่งสรุปให้ครอบครัว/แพทย์ (LINE)**
+   - **หน้าผลของมื้อ (`/meal/[id]`):** ภาพอาหารซ้อนทับ Color Overlay, คะแนนสมดุล, ปุ่มสลับ **มื้อหลัก / ของว่าง**, และคำแนะนำเฉพาะมื้อ
+   - **หน้า `ประวัติ` (`/history`):** สรุป 7 วันย้อนหลังแบบถ่วงน้ำหนักและรายการมื้อแยกตามวัน
+   - **หน้า `ตั้งค่า` (`/settings`) & `เข้าสู่ระบบ` (`/login`):** Supabase Auth (Google + Email + Guest Mode), **Caregiver Invite 6 หลัก (RLS + Realtime)**, และการตั้งค่า Cloud/กล้องห้อยคอ Live SSE
+2. **แผนรุ่น Production BLE Offline (Post-Pitch):** ดูรายละเอียดโปรโตคอล BLE Chunking, microSD Queue และสิ่งที่ต้องปรับเพิ่มเติมได้ที่ [WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md)

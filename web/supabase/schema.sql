@@ -37,7 +37,7 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- 2. Meal records (stores only ratio scores & areas — no meal photos stored on server)
+-- 2. Meal records (stores ratio, score, and private storage paths for user photos)
 create table if not exists public.meals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -50,10 +50,15 @@ create table if not exists public.meals (
   score integer,
   class_areas jsonb not null default '{}'::jsonb,
   advice jsonb not null default '[]'::jsonb,
+  photo_path text,
+  overlay_path text,
   source text not null default 'web'
     check (source in ('web', 'wearable')),
   model_version text
 );
+
+alter table public.meals add column if not exists photo_path text;
+alter table public.meals add column if not exists overlay_path text;
 
 create index if not exists meals_user_created_idx on public.meals (user_id, created_at desc);
 
@@ -141,3 +146,44 @@ $$;
 
 -- Enable Realtime updates for caregiver dashboards
 alter publication supabase_realtime add table public.meals;
+
+-- 4. Private Encrypted Storage Bucket for Meal Photos (owner + linked caregivers via RLS)
+insert into storage.buckets (id, name, public)
+values ('meal-photos', 'meal-photos', false)
+on conflict (id) do nothing;
+
+drop policy if exists "meal_photos_select_own_or_caregiver" on storage.objects;
+create policy "meal_photos_select_own_or_caregiver" on storage.objects
+  for select using (
+    bucket_id = 'meal-photos'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (
+        select 1 from public.caregiver_links cl
+        where cl.patient_id::text = (storage.foldername(name))[1]
+          and cl.caregiver_id = auth.uid()
+          and cl.status = 'active'
+      )
+    )
+  );
+
+drop policy if exists "meal_photos_insert_own" on storage.objects;
+create policy "meal_photos_insert_own" on storage.objects
+  for insert with check (
+    bucket_id = 'meal-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "meal_photos_update_own" on storage.objects;
+create policy "meal_photos_update_own" on storage.objects
+  for update using (
+    bucket_id = 'meal-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "meal_photos_delete_own" on storage.objects;
+create policy "meal_photos_delete_own" on storage.objects
+  for delete using (
+    bucket_id = 'meal-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );

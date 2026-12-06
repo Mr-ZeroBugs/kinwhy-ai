@@ -9,6 +9,8 @@ export interface StoredMeal {
   photoSrc?: string;
   photoBlob?: Blob;
   overlayBlob?: Blob;
+  photoPath?: string;
+  overlayPath?: string;
   width?: number;
   height?: number;
   status?: "analyzing" | "done" | "error";
@@ -142,10 +144,52 @@ export async function clearLocalMeals(): Promise<void> {
   notifyLocalChange();
 }
 
+const MEAL_BUCKET = "meal-photos";
+const signedUrlCache = new Map<string, { url: string; exp: number }>();
+
+export async function uploadMealMedia(
+  supabase: SupabaseClient,
+  userId: string,
+  mealId: string,
+  photoBlob?: Blob,
+  overlayBlob?: Blob,
+): Promise<{ photoPath?: string; overlayPath?: string }> {
+  const out: { photoPath?: string; overlayPath?: string } = {};
+  if (photoBlob) {
+    const p = `${userId}/${mealId}.jpg`;
+    const { error } = await supabase.storage
+      .from(MEAL_BUCKET)
+      .upload(p, photoBlob, { contentType: "image/jpeg", upsert: true });
+    if (!error) out.photoPath = p;
+  }
+  if (overlayBlob) {
+    const op = `${userId}/${mealId}-mask.png`;
+    const { error } = await supabase.storage
+      .from(MEAL_BUCKET)
+      .upload(op, overlayBlob, { contentType: "image/png", upsert: true });
+    if (!error) out.overlayPath = op;
+  }
+  return out;
+}
+
+export async function getSignedMediaUrl(supabase: SupabaseClient, path: string): Promise<string | null> {
+  if (!path) return null;
+  const cached = signedUrlCache.get(path);
+  if (cached && Date.now() < cached.exp - 120_000) {
+    return cached.url;
+  }
+  const { data, error } = await supabase.storage.from(MEAL_BUCKET).createSignedUrl(path, 3600);
+  if (error || !data?.signedUrl) return null;
+  signedUrlCache.set(path, { url: data.signedUrl, exp: Date.now() + 3600 * 1000 });
+  return data.signedUrl;
+}
+
 export async function listCloudMeals(supabase: SupabaseClient, userId: string): Promise<StoredMeal[]> {
   const { data, error } = await supabase
     .from("meals")
-    .select("id, created_at, meal_type, meal_weight, is_food, ratio, class_areas, advice, source, model_version")
+    .select(
+      "id, created_at, meal_type, meal_weight, is_food, ratio, class_areas, advice, photo_path, overlay_path, source, model_version",
+    )
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(80);
@@ -160,6 +204,8 @@ export async function listCloudMeals(supabase: SupabaseClient, userId: string): 
     ratio: (row.ratio as PlateRatio) || { veg: 0, carb: 0, protein: 0 },
     classAreas: (row.class_areas as Record<string, number>) || undefined,
     advice: Array.isArray(row.advice) ? (row.advice as string[]) : undefined,
+    photoPath: row.photo_path ? String(row.photo_path) : undefined,
+    overlayPath: row.overlay_path ? String(row.overlay_path) : undefined,
     source: row.source === "wearable" ? "wearable" : "web",
     modelVersion: row.model_version ? String(row.model_version) : undefined,
   }));
@@ -168,7 +214,9 @@ export async function listCloudMeals(supabase: SupabaseClient, userId: string): 
 export async function getCloudMeal(supabase: SupabaseClient, id: string): Promise<StoredMeal | null> {
   const { data, error } = await supabase
     .from("meals")
-    .select("id, created_at, meal_type, meal_weight, is_food, ratio, class_areas, advice, source, model_version")
+    .select(
+      "id, created_at, meal_type, meal_weight, is_food, ratio, class_areas, advice, photo_path, overlay_path, source, model_version",
+    )
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;
@@ -182,6 +230,8 @@ export async function getCloudMeal(supabase: SupabaseClient, id: string): Promis
     ratio: (data.ratio as PlateRatio) || { veg: 0, carb: 0, protein: 0 },
     classAreas: (data.class_areas as Record<string, number>) || undefined,
     advice: Array.isArray(data.advice) ? (data.advice as string[]) : undefined,
+    photoPath: data.photo_path ? String(data.photo_path) : undefined,
+    overlayPath: data.overlay_path ? String(data.overlay_path) : undefined,
     source: data.source === "wearable" ? "wearable" : "web",
     modelVersion: data.model_version ? String(data.model_version) : undefined,
   };
@@ -205,6 +255,8 @@ export async function insertCloudMeal(
     score,
     class_areas: meal.classAreas ?? {},
     advice: meal.advice ?? [],
+    photo_path: meal.photoPath ?? null,
+    overlay_path: meal.overlayPath ?? null,
     source: meal.source,
     model_version: meal.modelVersion ?? "v7",
   };
@@ -220,6 +272,26 @@ export async function insertCloudMeal(
   return { ...meal, id: String(data.id) };
 }
 
+/** Upload photo + overlay to private Supabase Storage and save the meal row under the user's account. */
+export async function syncMealToCloud(
+  supabase: SupabaseClient,
+  userId: string,
+  meal: StoredMeal,
+  score: number | null,
+): Promise<StoredMeal | null> {
+  const media = await uploadMealMedia(supabase, userId, meal.id, meal.photoBlob, meal.overlayBlob);
+  const withMedia: StoredMeal = {
+    ...meal,
+    photoPath: media.photoPath ?? meal.photoPath,
+    overlayPath: media.overlayPath ?? meal.overlayPath,
+  };
+  const saved = await insertCloudMeal(supabase, userId, withMedia, score);
+  if (saved) {
+    await putLocalMeal(saved);
+  }
+  return saved;
+}
+
 export async function updateCloudMealType(supabase: SupabaseClient, mealId: string, mealType: MealType): Promise<void> {
   await supabase
     .from("meals")
@@ -227,7 +299,15 @@ export async function updateCloudMealType(supabase: SupabaseClient, mealId: stri
     .eq("id", mealId);
 }
 
-export async function deleteCloudMeal(supabase: SupabaseClient, mealId: string): Promise<void> {
+export async function deleteCloudMeal(
+  supabase: SupabaseClient,
+  mealId: string,
+  paths?: (string | undefined)[],
+): Promise<void> {
+  const cleanPaths = (paths ?? []).filter((p): p is string => Boolean(p));
+  if (cleanPaths.length > 0) {
+    await supabase.storage.from(MEAL_BUCKET).remove(cleanPaths).catch(() => {});
+  }
   await supabase.from("meals").delete().eq("id", mealId);
 }
 
