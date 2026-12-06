@@ -82,13 +82,16 @@ struct ActivityRingsView: View {
     }
 }
 
-/// Last 7 days as mini score rings.
+/// Last 7 days as mini score rings, optionally interactive for filtering by day.
 struct WeekStripView: View {
     @EnvironmentObject private var store: AppStore
+    var selectedDay: Date? = nil
+    var onSelectDay: ((Date) -> Void)? = nil
 
     private struct Day: Identifiable {
         let id: Date
         let label: String
+        let dayNumber: Int
         let score: Int?
         let isToday: Bool
     }
@@ -108,42 +111,71 @@ struct WeekStripView: View {
                 profile: store.profileId
             )
             let wd = cal.component(.weekday, from: day) - 1
-            return Day(id: day, label: Self.weekdayTh[wd], score: bal?.score, isToday: offset == 0)
+            let dayNum = cal.component(.day, from: day)
+            return Day(id: day, label: Self.weekdayTh[wd], dayNumber: dayNum, score: bal?.score, isToday: offset == 0)
         }
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        let cal = Calendar.current
+        HStack(spacing: 4) {
             ForEach(days) { day in
-                VStack(spacing: 7) {
-                    ZStack {
-                        if let score = day.score {
-                            Circle()
-                                .stroke(KinWhyTheme.scoreColor(score).opacity(0.18), lineWidth: 4)
-                            Circle()
-                                .trim(from: 0, to: max(0.05, Double(score) / 100.0))
-                                .stroke(KinWhyTheme.scoreColor(score), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(KinWhyTheme.scoreColor(score))
-                        } else {
-                            Circle()
-                                .stroke(
-                                    KinWhyTheme.mutedForeground.opacity(0.25),
-                                    style: StrokeStyle(lineWidth: 2, dash: [2, 4])
-                                )
-                        }
+                let isSelected = selectedDay.map { cal.isDate($0, inSameDayAs: day.id) } ?? false
+                if let onSelectDay {
+                    Button {
+                        onSelectDay(day.id)
+                    } label: {
+                        dayColumn(day, isSelected: isSelected)
                     }
-                    .frame(width: 32, height: 32)
-                    .scaleEffect(day.isToday ? 1.08 : 1.0)
-
-                    Text(day.label)
-                        .font(.system(size: 11, weight: day.isToday ? .bold : .medium))
-                        .foregroundStyle(day.isToday ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
+                    .buttonStyle(PressableStyle(scale: 0.92))
+                } else {
+                    dayColumn(day, isSelected: isSelected)
                 }
-                .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private func dayColumn(_ day: Day, isSelected: Bool) -> some View {
+        VStack(spacing: 5) {
+            ZStack {
+                if let score = day.score {
+                    Circle()
+                        .stroke(KinWhyTheme.scoreColor(score).opacity(0.18), lineWidth: 4)
+                    Circle()
+                        .trim(from: 0, to: max(0.05, Double(score) / 100.0))
+                        .stroke(KinWhyTheme.scoreColor(score), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(day.dayNumber)")
+                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.foreground)
+                } else {
+                    Circle()
+                        .stroke(
+                            isSelected ? KinWhyTheme.primary.opacity(0.6) : KinWhyTheme.mutedForeground.opacity(0.25),
+                            style: StrokeStyle(lineWidth: 2, dash: [2, 4])
+                        )
+                    Text("\(day.dayNumber)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
+                }
+            }
+            .frame(width: 32, height: 32)
+            .scaleEffect((day.isToday || isSelected) ? 1.06 : 1.0)
+
+            Text(day.label)
+                .font(.system(size: 11, weight: (day.isToday || isSelected) ? .bold : .medium))
+                .foregroundStyle((day.isToday || isSelected) ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? KinWhyTheme.primary.opacity(0.14) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? KinWhyTheme.primary.opacity(0.35) : Color.clear, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
     }
 }

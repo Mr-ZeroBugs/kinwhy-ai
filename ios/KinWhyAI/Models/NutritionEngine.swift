@@ -265,6 +265,38 @@ enum NutritionEngine {
         return "ยังไม่สมดุล"
     }
 
+    static func plateSummaryTitle(_ ratio: PlateRatio) -> String {
+        let hasVeg = ratio.veg >= 15
+        let hasCarb = ratio.carb >= 15
+        let hasProt = ratio.protein >= 15
+
+        if hasVeg && hasCarb && hasProt { return "ครบ 3 หมวด" }
+        if hasVeg && hasProt && !hasCarb { return "ผัก + โปรตีน" }
+        if hasVeg && hasCarb && !hasProt { return "ผัก + แป้ง" }
+        if hasCarb && hasProt && !hasVeg { return "แป้ง + โปรตีน" }
+
+        if ratio.veg >= ratio.carb && ratio.veg >= ratio.protein {
+            return "เน้นผัก"
+        }
+        if ratio.protein >= ratio.carb {
+            return "เน้นโปรตีน"
+        }
+        return "เน้นแป้ง"
+    }
+
+    static func dominantGroup(_ ratio: PlateRatio) -> String {
+        if ratio.veg >= 18 && ratio.carb >= 18 && ratio.protein >= 18 {
+            return "balanced"
+        }
+        if ratio.veg >= ratio.carb && ratio.veg >= ratio.protein {
+            return "veg"
+        }
+        if ratio.protein >= ratio.carb {
+            return "protein"
+        }
+        return "carb"
+    }
+
     static func nextMealTip(ratio: PlateRatio, profile: ProfileId = defaultProfile) -> String {
         let prof = getProfile(profile)
         let t = prof.target

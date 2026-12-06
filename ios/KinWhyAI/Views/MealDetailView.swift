@@ -15,59 +15,60 @@ struct MealDetailView: View {
         NutritionEngine.getProfile(store.profileId)
     }
 
-    private var score: Int? {
-        guard currentMeal.status == .done, currentMeal.isFood, currentMeal.hasRatio else { return nil }
-        return NutritionEngine.scoreRatio(currentMeal.ratio, profile: store.profileId)
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
-                    ZStack(alignment: .bottomTrailing) {
-                        MealMediaImage(
-                            localFileName: currentMeal.photoFileName,
-                            remotePath: currentMeal.photoPath,
-                            contentMode: .fill
-                        )
+                    Color.clear
                         .frame(maxWidth: .infinity)
-                        .frame(height: 290)
-                        .clipped()
+                        .frame(height: 280)
+                        .overlay {
+                            GeometryReader { geo in
+                                ZStack {
+                                    MealMediaImage(
+                                        localFileName: currentMeal.photoFileName,
+                                        remotePath: currentMeal.photoPath,
+                                        contentMode: .fill
+                                    )
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
 
-                        if showOverlay && (currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil) {
-                            MealMediaImage(
-                                localFileName: currentMeal.overlayFileName,
-                                remotePath: currentMeal.overlayPath,
-                                contentMode: .fill
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 290)
-                            .clipped()
-                            .opacity(0.65)
-                        }
-
-                        if currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    showOverlay.toggle()
+                                    if showOverlay && (currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil) {
+                                        MealMediaImage(
+                                            localFileName: currentMeal.overlayFileName,
+                                            remotePath: currentMeal.overlayPath,
+                                            contentMode: .fill
+                                        )
+                                        .frame(width: geo.size.width, height: geo.size.height)
+                                        .clipped()
+                                        .opacity(0.65)
+                                    }
                                 }
-                            } label: {
-                                Label(showOverlay ? "ซ่อนสีแยกส่วน" : "แสดงสีแยกส่วน", systemImage: "square.stack.3d.up")
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Capsule().fill(.ultraThinMaterial))
-                                    .foregroundStyle(.white)
                             }
-                            .padding(14)
                         }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .stroke(Color.white.opacity(0.85), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 6)
+                        .overlay(alignment: .bottomTrailing) {
+                            if currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil {
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        showOverlay.toggle()
+                                    }
+                                } label: {
+                                    Label(showOverlay ? "ซ่อนสีแยกส่วน" : "แสดงสีแยกส่วน", systemImage: "square.stack.3d.up")
+                                        .font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Capsule().fill(.ultraThinMaterial))
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(14)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 6)
 
                     if currentMeal.status == .analyzing {
                         HStack(spacing: 12) {
@@ -107,7 +108,7 @@ struct MealDetailView: View {
                             HStack(spacing: 14) {
                                 PlateChartView(ratio: currentMeal.ratio, size: 64)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(score.map { NutritionEngine.scoreWord($0) } ?? "ผลไม้ / เครื่องดื่ม")
+                                    Text(currentMeal.hasRatio ? NutritionEngine.plateSummaryTitle(currentMeal.ratio) : "ผลไม้ / เครื่องดื่ม")
                                         .font(.title3.weight(.bold))
                                         .foregroundStyle(KinWhyTheme.foreground)
                                     Text("โปรไฟล์ \(profile.code) · \(currentMeal.via == .local ? "ออฟไลน์ (ในเครื่อง)" : "Cloud AI")")
@@ -115,9 +116,6 @@ struct MealDetailView: View {
                                         .foregroundStyle(KinWhyTheme.mutedForeground)
                                 }
                                 Spacer()
-                                if let score {
-                                    ScoreRingView(score: score, size: 54)
-                                }
                             }
 
                             ShareBarsView(ratio: currentMeal.ratio, target: profile.target)
