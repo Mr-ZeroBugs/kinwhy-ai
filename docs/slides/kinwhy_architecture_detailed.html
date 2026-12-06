@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>KinWhy AI — Full System Architecture &amp; Layered Workflow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --bg: #F6F2EB;
+    --card: #FFFFFF;
+    --card-tint: #FAF8F3;
+    --ink: #1C1B17;
+    --muted: #5A574F;
+    --faint: #848076;
+    --line: #DDD8CD;
+    --emerald: #1D7F4E;
+    --emerald-soft: #EAF5EE;
+    --emerald-line: #B8DFC7;
+    --blue: #235E96;
+    --blue-soft: #ECF4FB;
+    --blue-line: #BBD4EA;
+    --amber: #C47606;
+    --amber-soft: #FFF7E6;
+    --amber-line: #ECCB82;
+    --red: #D94348;
+    --purple: #6B46C1;
+    --purple-soft: #F3EEFC;
+    --purple-line: #D2C1F3;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    width: 1600px;
+    height: 900px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: radial-gradient(1200px 680px at 85% 12%, #FCFBF8 0%, var(--bg) 68%, #EFE9DE 100%);
+    color: var(--ink);
+    font-family: "IBM Plex Sans Thai", "Leelawadee UI", "Segoe UI", Tahoma, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "IBM Plex Mono", Consolas, monospace; }
+
+  .canvas {
+    width: 1600px;
+    height: 900px;
+    padding: 22px 34px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1.5px solid #DCD6CA;
+  }
+  .brand-wrap { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .title-block h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    line-height: 1.18;
+  }
+  .title-block p {
+    margin: 3px 0 0;
+    font-size: 12.1px;
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .kpis { display: flex; gap: 7px; flex-wrap: nowrap; shrink: 0; }
+  .kpi {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 11.4px;
+    font-weight: 600;
+    color: var(--ink);
+    box-shadow: 0 2px 6px rgba(28, 27, 23, 0.04);
+    white-space: nowrap;
+  }
+  .kpi b { color: var(--emerald); }
+  .kpi.blue b { color: var(--blue); }
+  .kpi.amber b { color: var(--amber); }
+
+  /* Main Diagram Stage */
+  .stage {
+    position: relative;
+    width: 1532px;
+    height: 760px;
+    margin-top: 10px;
+  }
+
+  .arrows-svg {
+    position: absolute;
+    inset: 0;
+    width: 1532px;
+    height: 760px;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  /* Precision-aligned 5 columns with clear breathing gaps for arrows/pills:
+     c1: 0..290 (290) | gap1: 52 | c2: 342..562 (220) | gap2: 56 | c3: 618..982 (364) | gap3: 46 | c4: 1028..1262 (234) | gap4: 40 | c5: 1302..1532 (230)
+  */
+  .col {
+    position: absolute;
+    top: 0;
+    height: 682px;
+    display: flex;
+    flex-direction: column;
+    z-index: 2;
+  }
+  .c1 { left: 0px; width: 290px; }
+  .c2 { left: 342px; width: 220px; }
+  .c3 { left: 618px; width: 364px; }
+  .c4 { left: 1028px; width: 234px; }
+  .c5 { left: 1302px; width: 230px; }
+
+  .layer-tag {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    margin-bottom: 8px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    height: 28px;
+  }
+  .lt-green { background: var(--emerald-soft); color: var(--emerald); border-color: var(--emerald-line); }
+  .lt-slate { background: #ECEAE3; color: #3A3832; border-color: #D2CFC4; }
+  .lt-blue  { background: var(--blue-soft); color: var(--blue); border-color: var(--blue-line); }
+  .lt-purple{ background: var(--purple-soft); color: var(--purple); border-color: var(--purple-line); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px 13px;
+    box-shadow: 0 6px 18px rgba(28, 27, 23, 0.055);
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  .card-title {
+    font-size: 14.2px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+  .card-sub {
+    font-size: 11.2px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .hero-art {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .step-box {
+    background: var(--card-tint);
+    border: 1px solid #E5E0D5;
+    border-radius: 9px;
+    padding: 7px 9px;
+    margin-top: 7px;
+  }
+  .step-box h4 {
+    margin: 0;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .step-box p, .step-box ul {
+    margin: 3px 0 0;
+    font-size: 10.8px;
+    line-height: 1.42;
+    color: var(--muted);
+  }
+  .step-box ul { padding-left: 14px; }
+  .step-box li { margin: 1.5px 0; }
+
+  .badge {
+    display: inline-block;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    font-size: 9.8px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .b-green { background: var(--emerald-soft); color: var(--emerald); }
+  .b-blue  { background: var(--blue-soft); color: var(--blue); }
+  .b-amber { background: var(--amber-soft); color: var(--amber); }
+  .b-slate { background: #ECEAE3; color: #4A473F; }
+  .b-purple{ background: var(--purple-soft); color: var(--purple); }
+
+  /* Mini GATT Byte Layout inside Column 1 */
+  .gatt-box {
+    background: #F4FAF6;
+    border: 1px solid var(--emerald-line);
+    border-radius: 10px;
+    padding: 8px 9px;
+    margin-top: 7px;
+  }
+  .gatt-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--emerald);
+    margin-bottom: 4px;
+  }
+  .uuid-line {
+    font-size: 9.4px;
+    color: var(--muted);
+    margin-bottom: 5px;
+    line-height: 1.38;
+  }
+  .byte-row {
+    display: flex;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid #C6D8CC;
+    font-size: 9.1px;
+    margin-top: 4px;
+    text-align: center;
+    font-weight: 600;
+  }
+  .br-seq { width: 28%; background: #D7EFE0; color: #135936; padding: 3px 2px; border-right: 1px solid #B3D5BF; }
+  .br-pay { width: 72%; background: #FFFFFF; color: var(--ink); padding: 3px 4px; }
+  .br-eof { width: 22%; background: #DCEBF8; color: #1A4B7A; padding: 3px 2px; border-right: 1px solid #B5CEE5; }
+  .br-len { width: 38%; background: #FFFFFF; color: #1A4B7A; padding: 3px 2px; border-right: 1px solid #B5CEE5; }
+  .br-crc { width: 40%; background: #FFF2D6; color: #8A5A00; padding: 3px 2px; }
+
+  .foot-pill {
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 10px;
+    color: var(--muted);
+    border-top: 1px dashed #DFDAD0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Column 3: Hybrid Decoupled AI Zone */
+  .hybrid-wrap {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    flex: 1;
+  }
+  .online-zone {
+    background: #F9FCFA;
+    border: 1.5px solid var(--emerald-line);
+    border-radius: 14px;
+    padding: 11px 12px;
+    box-shadow: 0 6px 18px rgba(28, 27, 23, 0.05);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex: 1;
+  }
+  .zone-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .zone-top .zt-title { font-size: 12.2px; font-weight: 700; color: var(--emerald); }
+  .zone-top .zt-lat { font-size: 9.8px; font-weight: 600; color: var(--muted); background: #FFFFFF; border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px; }
+
+  .sub-ai {
+    background: #FFFFFF;
+    border-radius: 11px;
+    padding: 10px 11px;
+    border: 1px solid var(--blue-line);
+    border-left: 4px solid var(--blue);
+    box-shadow: 0 2px 8px rgba(35, 94, 150, 0.06);
+  }
+  .sub-ai.seg {
+    border-color: var(--emerald-line);
+    border-left: 4px solid var(--emerald);
+    box-shadow: 0 2px 8px rgba(29, 127, 78, 0.06);
+  }
+  .sub-ai .sa-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .sub-ai h4 { margin: 0; font-size: 12.8px; font-weight: 700; color: var(--ink); }
+  .sub-ai ul { margin: 5px 0 6px; padding-left: 15px; font-size: 11px; line-height: 1.44; color: var(--muted); }
+  .sub-ai li strong { color: var(--ink); }
+  .role-bar {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 3.5px 7px;
+    border-radius: 6px;
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+  .role-bar.seg { background: var(--emerald-soft); color: var(--emerald); }
+
+  .parallel-sep {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0;
+    font-size: 10.1px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .parallel-sep::before, .parallel-sep::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: repeating-linear-gradient(90deg, #C6C1B5 0, #C6C1B5 4px, transparent 4px, transparent 8px);
+  }
+  .parallel-pill {
+    background: #FFFFFF;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2.5px 10px;
+    color: var(--ink);
+  }
+
+  .offline-card {
+    background: var(--amber-soft);
+    border: 1.5px solid var(--amber-line);
+    border-left: 4px solid var(--amber);
+    border-radius: 13px;
+    padding: 10px 12px;
+    box-shadow: 0 4px 12px rgba(196, 118, 6, 0.07);
+  }
+  .offline-card .sa-head { display: flex; justify-content: space-between; align-items: center; }
+  .offline-card h4 { margin: 0; font-size: 12.6px; font-weight: 700; color: #704200; }
+  .offline-card ul { margin: 4px 0 0; padding-left: 15px; font-size: 10.8px; line-height: 1.44; color: #5C4724; }
+
+  /* Column 4 & 5 helpers */
+  .col-stack { display: flex; flex-direction: column; flex: 1; }
+  .c4 .col-stack { gap: 0px; }
+  .c5 .col-stack { gap: 12px; }
+  .mini-card {
+    background: #FFFFFF;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 10px 11px;
+    box-shadow: 0 5px 15px rgba(28, 27, 23, 0.05);
+  }
+  .mini-card.fill { flex: 1; display: flex; flex-direction: column; }
+
+  .profile-chips { display: flex; gap: 4px; margin-top: 5px; }
+  .pchip {
+    flex: 1;
+    text-align: center;
+    background: var(--card-tint);
+    border: 1px solid #DFDAD0;
+    border-radius: 7px;
+    padding: 4px 2px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .pchip span { display: block; font-size: 8.8px; font-weight: 500; color: var(--muted); }
+
+  .plate-mini-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="brand-wrap">
+      <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
+        <circle cx="21" cy="21" r="20" fill="#FFFFFF" stroke="#DCD6CA" stroke-width="1.4"/>
+        <path d="M21 5 A16 16 0 0 1 21 37 Z" fill="#1D7F4E"/>
+        <path d="M21 37 A16 16 0 0 1 5 21 L21 21 Z" fill="#E09A00"/>
+        <path d="M5 21 A16 16 0 0 1 21 5 L21 21 Z" fill="#D94348"/>
+        <path d="M21 4.5V37.5M4.5 21H21" stroke="#FFFFFF" stroke-width="1.8"/>
+      </svg>
+      <div class="title-block">
+        <h1>KinWhy AI — Full System Architecture &amp; Layered Workflow</h1>
+        <p>สถาปัตยกรรม 5 ชั้นแยกหน้าที่ชัดเจน: Thin Hardware → BLE GATT Chunking → Decision (Jev) ∥ Perception (SegFormer) → Pure Rules → Cloud</p>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><b>55.7 MB</b> SegFormer-B2 v7_fp16</div>
+      <div class="kpi"><b>2.63 pp</b> Thai Daily 2:1:1 Err</div>
+      <div class="kpi amber"><b>$0/photo</b> On-Device Offline</div>
+      <div class="kpi blue"><b>1–2s</b> BLE VGA Transfer</div>
+    </div>
+  </header>
+
+  <!-- DIAGRAM STAGE -->
+  <div class="stage">
+
+    <!-- COLUMN 1: LAYER 1 HARDWARE CAPTURE & BLE GATT CHUNKING -->
+    <div class="col c1">
+      <div class="layer-tag lt-green">
+        <span>LAYER 1 · THIN CAPTURE NODE</span>
+        <span>Firmware</span>
+      </div>
+      <div class="card">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <div>
+            <div class="card-title">ESP32-S3-CAM Pendant</div>
+            <div class="card-sub mono">kinwhy_cam_ble.ino</div>
+          </div>
+          <svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M16 4 L22 14 M32 4 L26 14" stroke="#848076" stroke-width="2.2" stroke-linecap="round"/>
+            <rect x="11" y="13" width="26" height="28" rx="7" fill="#FAF8F3" stroke="#1C1B17" stroke-width="1.5"/>
+            <circle cx="24" cy="25" r="7" fill="#2A2924" stroke="#5A574F" stroke-width="1.2"/>
+            <circle cx="24" cy="25" r="3" fill="#4C7D63"/>
+            <circle cx="24" cy="36" r="2" fill="#1D7F4E"/>
+          </svg>
+        </div>
+
+        <div class="step-box">
+          <h4><span>1. Capture Trigger</span><span class="badge b-green">PSRAM</span></h4>
+          <p>กดปุ่ม <code>PIN_BTN</code> (Active LOW) หรือรับคำสั่ง <code>CAP</code> → <b>Flush stale frame</b> → ถ่าย VGA <code>640×480</code> JPEG (Q=12, <b>~25–55 KB</b>)</p>
+        </div>
+
+        <div class="step-box">
+          <h4><span>2. Frame &amp; Checksum Prep</span><span class="badge b-slate">CRC32</span></h4>
+          <p>คำนวณขนาดรวม <span class="mono">totalLen</span> + <b>IEEE 802.3 CRC32</b> (<span class="mono">0xEDB88320</span>) ป้องกันภาพพังก่อนส่ง</p>
+        </div>
+
+        <div class="gatt-box">
+          <div class="gatt-head">
+            <span>3. BLE 5.0 GATT Chunking</span>
+            <span class="badge b-green">MTU 517</span>
+          </div>
+          <div class="uuid-line mono">
+            Name: <b>KinWhy-Cam-XXXX</b><br>
+            Svc: 9a520001-... · Photo: 9a520002-...
+          </div>
+          <div style="font-size:9.8px; font-weight:700; color:#135936;">A) Data Chunks (0x0000..0xFFFE · ~8ms pacing)</div>
+          <div class="byte-row">
+            <div class="br-seq">2B seq<br>(BE)</div>
+            <div class="br-pay">JPEG Bytes [2..N]<br>max min(MTU−5, 500B)</div>
+          </div>
+          <div style="font-size:9.8px; font-weight:700; color:#1A4B7A; margin-top:5px;">B) EOF Marker Packet (10 Bytes Fixed)</div>
+          <div class="byte-row">
+            <div class="br-eof">0xFFFF</div>
+            <div class="br-len">4B totalLen<br>(BE)</div>
+            <div class="br-crc">4B CRC32<br>(BE)</div>
+          </div>
+        </div>
+
+        <div class="foot-pill">
+          <span>Pitch Backup: <code>kinwhy_cam.ino</code> (Wi-Fi)</span>
+          <span class="badge b-slate">2.4GHz</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMN 2: LAYER 2 MOBILE COMPANION GATEWAY -->
+    <div class="col c2">
+      <div class="layer-tag lt-slate">
+        <span>LAYER 2 · COMPANION</span>
+        <span>iOS / Web</span>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-title">KinWhy Mobile App</div>
+          <div class="card-sub">Capacitor iOS CoreBluetooth</div>
+        </div>
+
+        <div class="hero-art" style="padding: 8px 0 4px;">
+          <svg width="74" height="118" viewBox="0 0 80 128" aria-hidden="true">
+            <rect x="6" y="4" width="68" height="120" rx="14" fill="#1C1B17"/>
+            <rect x="10" y="8" width="60" height="112" rx="11" fill="#FBF9F4"/>
+            <rect x="29" y="12" width="22" height="5" rx="2.5" fill="#1C1B17"/>
+            <circle cx="40" cy="57" r="21" fill="#FFFFFF" stroke="#DCD6CA" stroke-width="1.4"/>
+            <path d="M40 39 A18 18 0 0 1 40 75 Z" fill="#1D7F4E" opacity="0.88"/>
+            <path d="M40 75 A18 18 0 0 1 22 57 L40 57 Z" fill="#E09A00" opacity="0.88"/>
+            <path d="M22 57 A18 18 0 0 1 40 39 L40 57 Z" fill="#D94348" opacity="0.88"/>
+            <rect x="18" y="86" width="44" height="7" rx="3.5" fill="#1D7F4E"/>
+            <rect x="22" y="97" width="36" height="5" rx="2.5" fill="#DFDAD0"/>
+            <rect x="26" y="106" width="28" height="5" rx="2.5" fill="#DFDAD0"/>
+          </svg>
+        </div>
+
+        <div class="step-box">
+          <h4><span>Reassemble &amp; Verify</span><span class="badge b-blue">ble.ts</span></h4>
+          <ul>
+            <li>ตรวจ <code>seq</code> ต่อเนื่อง 0, 1, 2...</li>
+            <li>ตรวจ JPEG <code>FF D8 .. FF D9</code></li>
+            <li>เทียบขนาด + <b>CRC32</b> ตรง EOF</li>
+          </ul>
+        </div>
+
+        <div class="step-box">
+          <h4><span>Smart Hybrid Router</span><span class="badge b-green">Context</span></h4>
+          <p><code>MealCaptureContext</code> เรียก <code>captureBlob({ source: "wearable" })</code> แล้วสลับ Online หรือ Local อัตโนมัติ</p>
+        </div>
+
+        <div class="foot-pill">
+          <span>Web BT Fallback (Chrome)</span>
+          <span class="badge b-slate">PWA</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMN 3: LAYER 3 DECOUPLED HYBRID AI ENGINE -->
+    <div class="col c3">
+      <div class="layer-tag lt-green">
+        <span>LAYER 3 · DECOUPLED AI ENGINE</span>
+        <span>Decision ∥ Model</span>
+      </div>
+
+      <div class="hybrid-wrap">
+        <div class="online-zone">
+          <div class="zone-top">
+            <span class="zt-title">ONLINE MAIN MODE · FastAPI (Railway)</span>
+            <span class="zt-lat mono">max(T_seg, 1.2s)</span>
+          </div>
+
+          <div class="sub-ai">
+            <div class="sa-head">
+              <h4>3A. Decision Layer (<code>Jev</code> / Flash-Lite)</h4>
+              <span class="badge b-blue">timeout 1.2s</span>
+            </div>
+            <ul>
+              <li><strong>OOD Food Guard:</strong> คัดภาพไม่ใช่จานอาหารออก (โต๊ะ, มือ, จานเปล่า, แก้วเดี่ยว)</li>
+              <li><strong>Meal Context:</strong> จำแนก <b>Main Meal (1.0×)</b> vs <b>Snack (0.35×)</b></li>
+            </ul>
+            <div class="role-bar">
+              หน้าที่: Context Gatekeeper เท่านั้น · ไม่วัดพื้นที่ · ไม่คิดคะแนน 2:1:1
+            </div>
+          </div>
+
+          <div class="parallel-sep">
+            <span class="parallel-pill mono">asyncio.gather() · แยกหน้าที่ขาดจากกัน</span>
+          </div>
+
+          <div class="sub-ai seg">
+            <div class="sa-head">
+              <h4>3B. Perception Model (<code>SegFormer-B2 v7</code>)</h4>
+              <span class="badge b-green">ONNX fp16</span>
+            </div>
+            <ul>
+              <li><strong>Pixel Segmentation:</strong> แยกพิกเซลอาหารไทย <b>11 คลาส</b> (<span class="mono">128×128</span>) + Food Gate</li>
+              <li><strong>No LLM Token Cost:</strong> รัน ONNX บน Railway (~750 ms CPU) ไม่เสียค่า token รายรูป</li>
+            </ul>
+            <div class="role-bar seg">
+              หน้าที่: Pixel Perception เท่านั้น · ได้ Mask สีจริงให้ผู้ใช้ตรวจย้อนกลับได้
+            </div>
+          </div>
+        </div>
+
+        <div class="offline-card">
+          <div class="sa-head">
+            <h4>3C. Offline / Timeout Graceful Fallback</h4>
+            <span class="badge b-amber">$0 / photo</span>
+          </div>
+          <ul>
+            <li>เมื่อไม่มีเน็ตหรือ Jev เกิน <code>1.2s</code> → ข้าม Jev อัตโนมัติ</li>
+            <li>รัน <b>SegFormer-B2 v7_fp16 (55.7 MB)</b> ในเครื่อง <b>100% (Web Worker / WASM)</b></li>
+            <li>สลับ <code>มื้อหลัก 1.0× / ของว่าง 0.35×</code> ด้วยมือใน <b>1 แตะ</b> + เก็บในเครื่องรอซิงก์</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMN 4: LAYER 4 DETERMINISTIC NUTRITION RULES -->
+    <div class="col c4">
+      <div class="layer-tag lt-blue">
+        <span>LAYER 4 · PURE RULES</span>
+        <span>Auditable</span>
+      </div>
+      <div class="col-stack">
+        <div class="mini-card">
+          <div class="card-title">Fused Decision + Pixels</div>
+          <div class="card-sub">รวมผลแบบตรวจสอบได้ 100%</div>
+          <div class="step-box" style="margin-top:8px;">
+            <h4><span>1. Merge &amp; Mask Overlay</span><span class="badge b-blue">No AI</span></h4>
+            <p>OOD Gate จาก Jev + แปลงพื้นที่พิกเซล 11 คลาส → <b>อาหารหลัก 5 หมู่</b> (ผัก · แป้ง · โปรตีน · ผลไม้) + Mask สี</p>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:center; align-items:center; height:24px; flex-shrink:0;">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="12" y1="2" x2="12" y2="17" stroke="#235E96" stroke-width="2.4"/>
+            <polygon points="7,15 17,15 12,22" fill="#235E96"/>
+          </svg>
+        </div>
+
+        <div class="mini-card fill">
+          <div class="card-title">Deterministic Nutrition</div>
+          <div class="card-sub mono">plate.ts ↔ nutrition.py</div>
+
+          <div class="step-box" style="margin-top:8px;">
+            <h4><span>2. 3 Evidence Profiles</span><span class="badge b-green">100% Parity</span></h4>
+            <div class="profile-chips">
+              <div class="pchip" style="color:#1D7F4E;">2:1:1<span>Standard</span></div>
+              <div class="pchip" style="color:#235E96;">1.5:1.5:1<span>Active</span></div>
+              <div class="pchip" style="color:#C47606;">1:2:1<span>Hard Day</span></div>
+            </div>
+          </div>
+
+          <div class="step-box">
+            <h4><span>3. Weighted Daily Balance</span></h4>
+            <p>รวมสัดส่วนทั้งวันแบบถ่วงน้ำหนัก (<b>Main = 1.0</b> / <b>Snack = 0.35</b>) กันของว่างชิ้นเล็กดึงกราฟเพี้ยน</p>
+          </div>
+
+          <div class="step-box">
+            <h4><span>4. Next-Meal Tip</span></h4>
+            <p>คำนวณส่วนที่ยังขาดจากเป้าหมายทั้งวัน → แนะนำมื้อถัดไปทันที</p>
+          </div>
+
+          <div class="foot-pill">
+            <span>Verified: <code>15/15 pytest</code></span>
+            <span class="badge b-blue">195 cases</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMN 5: LAYER 5 ACCOUNT CLOUD & CAREGIVER LOOP -->
+    <div class="col c5">
+      <div class="layer-tag lt-purple">
+        <span>LAYER 5 · CLOUD</span>
+        <span>Account-First</span>
+      </div>
+      <div class="col-stack">
+        <div class="mini-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="card-title">Private Cloud Vault</div>
+            <span class="badge b-purple">Supabase</span>
+          </div>
+          <div class="card-sub">Cross-Device Account Storage</div>
+          <div class="step-box" style="margin-top:7px;">
+            <h4><span>Postgres + Storage RLS</span></h4>
+            <ul>
+              <li>Tables: <code>meals</code>, <code>profiles</code>, <code>caregiver_links</code></li>
+              <li>Private Bucket <code>meal-photos</code> (Signed URLs เข้าได้เฉพาะเจ้าของ &amp; ผู้ดูแล)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="mini-card fill">
+          <div class="card-title">User &amp; Caregiver App</div>
+          <div class="card-sub">Next.js 15 Mobile-First UI</div>
+
+          <div class="plate-mini-row">
+            <svg width="52" height="52" viewBox="0 0 54 54" aria-hidden="true">
+              <circle cx="27" cy="27" r="25" fill="#FAF8F3" stroke="#DCD6CA" stroke-width="1.4"/>
+              <path d="M27 5 A22 22 0 0 1 27 49 Z" fill="#1D7F4E"/>
+              <path d="M27 49 A22 22 0 0 1 5 27 L27 27 Z" fill="#E09A00"/>
+              <path d="M5 27 A22 22 0 0 1 27 5 L27 27 Z" fill="#D94348"/>
+              <path d="M27 4.5V49.5M4.5 27H27" stroke="#FFFFFF" stroke-width="2"/>
+              <text x="38" y="30" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="700">50%</text>
+              <text x="17" y="38" text-anchor="middle" fill="#FFFFFF" font-size="8.5" font-weight="700">25%</text>
+              <text x="17" y="20" text-anchor="middle" fill="#FFFFFF" font-size="8.5" font-weight="700">25%</text>
+            </svg>
+            <div style="font-size:10.8px; line-height:1.4; color:var(--muted);">
+              <b style="color:var(--ink); display:block; font-size:11.8px;">Today 2:1:1 Balance</b>
+              สะสมรายวัน · เช้า กลางวัน เย็น
+            </div>
+          </div>
+
+          <div class="step-box" style="margin-top:8px;">
+            <h4><span>History Calendar</span></h4>
+            <p>เลือกวันบนปฏิทินเพื่อย้อนดูรูปอาหารจริง, Mask สี, และคะแนนทุกเครื่อง</p>
+          </div>
+
+          <div class="step-box">
+            <h4><span>Caregiver Loop</span><span class="badge b-green">LINE</span></h4>
+            <p>เชื่อมรหัส 6 หลักดูมื้อผู้สูงอายุ + ปุ่มคัดลอกสรุปส่ง LINE ใน 1 แตะ</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vector Connectors Overlay (Drawn cleanly in gaps and above background cards where needed) -->
+    <svg class="arrows-svg" viewBox="0 0 1532 760" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="m-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#1D7F4E"/>
+        </marker>
+        <marker id="m-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#235E96"/>
+        </marker>
+        <marker id="m-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#C47606"/>
+        </marker>
+        <marker id="m-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#6B46C1"/>
+        </marker>
+        <marker id="m-gray" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#6A665C"/>
+        </marker>
+      </defs>
+
+      <!-- Gap 1 (Col 1 290 -> Col 2 342): BLE 5.0 Notify -->
+      <path d="M290 365 L339 365" stroke="#1D7F4E" stroke-width="2.4" fill="none" marker-end="url(#m-green)"/>
+      <rect x="293" y="324" width="46" height="30" rx="6" fill="#EAF5EE" stroke="#1D7F4E" stroke-width="1"/>
+      <text x="316" y="337" text-anchor="middle" font-size="9" font-weight="700" fill="#1D7F4E">BLE 5.0</text>
+      <text x="316" y="349" text-anchor="middle" font-size="8.4" font-weight="600" fill="#1D7F4E">Notify</text>
+
+      <!-- Gap 2 (Col 2 562 -> Col 3 618): Online / Offline Branch -->
+      <path d="M562 325 C590 325, 590 250, 615 250" stroke="#1D7F4E" stroke-width="2.4" fill="none" marker-end="url(#m-green)"/>
+      <path d="M562 405 C590 405, 590 605, 615 605" stroke="#C47606" stroke-width="2.2" stroke-dasharray="5,3" fill="none" marker-end="url(#m-amber)"/>
+      <rect x="566" y="218" width="48" height="18" rx="9" fill="#FFFFFF" stroke="#B8DFC7"/>
+      <text x="590" y="230.5" text-anchor="middle" font-size="9" font-weight="700" fill="#1D7F4E">Online</text>
+      <rect x="566" y="574" width="48" height="18" rx="9" fill="#FFF7E6" stroke="#ECCB82"/>
+      <text x="590" y="586.5" text-anchor="middle" font-size="9" font-weight="700" fill="#C47606">Offline</text>
+
+      <!-- Gap 3 (Col 3 982 -> Col 4 Top Card "Fused Decision + Pixels" y=36..226):
+           3A (Jev y=165), 3B (SegFormer y=375), 3C (Offline y=605) all converge into Fused Decision + Pixels! -->
+      <path d="M982 145 C1004 145, 1004 108, 1025 108" stroke="#235E96" stroke-width="2.1" fill="none" marker-end="url(#m-blue)"/>
+      <path d="M982 370 C1006 370, 1004 142, 1025 142" stroke="#1D7F4E" stroke-width="2.4" fill="none" marker-end="url(#m-green)"/>
+      <path d="M982 605 C1012 605, 1008 176, 1025 176" stroke="#C47606" stroke-width="2" stroke-dasharray="5,3" fill="none" marker-end="url(#m-amber)"/>
+
+      <!-- Gap 4 (Col 4 Deterministic Nutrition 1262 -> Col 5 Private Cloud Vault & User/Caregiver App 1302) -->
+      <path d="M1262 385 C1282 385, 1282 150, 1299 150" stroke="#6B46C1" stroke-width="2.2" fill="none" marker-end="url(#m-purple)"/>
+      <path d="M1262 470 C1282 470, 1282 470, 1299 470" stroke="#1D7F4E" stroke-width="2.2" fill="none" marker-end="url(#m-green)"/>
+
+      <!-- Bottom Return Feedback Loop (Col 4 bottom 1145,682 -> rail y=724 -> Col 1 bottom 145,685) -->
+      <path d="M1145 682 L1145 724 L145 724 L145 685" stroke="#6A665C" stroke-width="1.8" stroke-dasharray="6,4" fill="none" marker-end="url(#m-gray)"/>
+      <rect x="336" y="709" width="618" height="30" rx="15" fill="#FFFFFF" stroke="#D2CFC4" stroke-width="1.2"/>
+      <text x="645" y="728" text-anchor="middle" font-size="11.2" font-weight="600" fill="#3A3832">
+        Optional Return Loop · CTRL_CHAR_UUID (WRITE): LED:OK (สมดุล ≥70) · LED:WARN (&lt;70) · LED:NOFOOD
+      </text>
+    </svg>
+
+  </div>
+</div>
+</body>
+</html>

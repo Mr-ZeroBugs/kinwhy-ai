@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>KinWhy AI — ESP32-S3-CAM BLE 5.0 Hardware &amp; Chunking Protocol Spec</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  @page { size: A4; margin: 15mm 16mm 17mm 16mm; }
+  @page :first { margin: 0; }
+  :root {
+    --ink: #1C1B17;
+    --muted: #5E5C55;
+    --faint: #8A877E;
+    --line: #DCD9CF;
+    --ground: #F5F4EE;
+    --tint: #1D7F4E;
+    --tint-soft: #EAF5EE;
+    --amber: #8A5A00;
+    --amber-soft: #FFF8E6;
+    --amber-line: #E6C775;
+    --blue: #235E96;
+    --blue-soft: #ECF4FB;
+    --red: #B42318;
+    --red-soft: #FEF2F2;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font: 9.7pt/1.55 "IBM Plex Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
+  }
+  code, pre, .mono {
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  }
+  code {
+    background: #EFECE3;
+    color: var(--ink);
+    padding: 0.5pt 3.5pt;
+    border-radius: 3pt;
+    font-size: 8.5pt;
+  }
+  pre {
+    background: #F6F5EF;
+    color: var(--ink);
+    border: 0.8pt solid var(--line);
+    border-left: 3pt solid var(--tint);
+    border-radius: 6pt;
+    padding: 7.5pt 9.5pt;
+    margin: 4pt 0 8pt;
+    font-size: 7.9pt;
+    line-height: 1.44;
+    white-space: pre-wrap;
+    word-break: break-word;
+    break-inside: avoid;
+  }
+  pre code {
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    border-radius: 0;
+    font-size: inherit;
+  }
+  pre.prompt {
+    border-left-color: var(--blue);
+    background: #F7FAFD;
+    font-family: "IBM Plex Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
+    font-size: 8.8pt;
+    line-height: 1.5;
+  }
+  h1, h2, h3, h4 { line-height: 1.28; margin: 0; }
+  h2 {
+    font-size: 13.8pt;
+    margin: 0 0 6pt;
+    padding-bottom: 3pt;
+    border-bottom: 1.2pt solid var(--ink);
+    break-after: avoid;
+  }
+  h2 .n { color: var(--tint); margin-right: 6pt; }
+  h3 {
+    font-size: 10.8pt;
+    margin: 10pt 0 3.5pt;
+    color: var(--ink);
+    break-after: avoid;
+  }
+  h4 {
+    font-size: 9.8pt;
+    margin: 7pt 0 3pt;
+    break-after: avoid;
+  }
+  p { margin: 0 0 5pt; }
+  ul, ol { margin: 0 0 5.5pt; padding-left: 16pt; }
+  li { margin: 1.5pt 0; }
+  section { margin-top: 14pt; }
+  section.first { margin-top: 0; }
+  section.pagebreak { break-before: page; margin-top: 0; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4pt 0 8pt;
+    font-size: 8.7pt;
+  }
+  tr { break-inside: avoid; }
+  table.keep { break-inside: avoid; }
+  th, td {
+    text-align: left;
+    padding: 3.2pt 5.5pt;
+    border-bottom: 0.6pt solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 1pt solid var(--ink);
+    font-size: 8.2pt;
+    background: #FAF9F4;
+  }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .note {
+    border: 0.8pt solid var(--line);
+    background: #FAF9F5;
+    border-radius: 6pt;
+    padding: 6pt 9pt;
+    margin: 5pt 0 8pt;
+    font-size: 8.9pt;
+    break-inside: avoid;
+  }
+  .note b { color: var(--tint); }
+  .warn { border-color: var(--amber-line); background: var(--amber-soft); }
+  .warn b { color: var(--amber); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 9pt; break-inside: avoid; margin-bottom: 6pt; }
+  .card {
+    border: 0.8pt solid var(--line);
+    border-radius: 6pt;
+    padding: 6.5pt 8.5pt;
+    background: #FFFFFF;
+  }
+  .card h4 { margin-top: 0; color: var(--tint); }
+
+  figure { margin: 4pt 0 8pt; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 8.1pt; color: var(--muted); margin-top: 3pt; }
+
+  .pill {
+    display: inline-block;
+    padding: 0.5pt 5pt;
+    border-radius: 999px;
+    font-size: 7.6pt;
+    font-weight: 600;
+    background: var(--tint-soft);
+    color: var(--tint);
+    white-space: nowrap;
+  }
+  .pill.blue { background: var(--blue-soft); color: var(--blue); }
+  .nowrap { white-space: nowrap; }
+
+  /* Cover */
+  .cover {
+    height: 100vh;
+    padding: 22mm 20mm 18mm;
+    display: flex;
+    flex-direction: column;
+    break-after: page;
+    border-top: 3.5mm solid var(--tint);
+    background: #FFFFFF;
+  }
+  .cover .brand {
+    display: flex;
+    align-items: center;
+    gap: 9pt;
+    font-weight: 700;
+    font-size: 12.5pt;
+  }
+  .cover .kicker {
+    margin-top: 32mm;
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: var(--tint);
+    letter-spacing: 0.4pt;
+    text-transform: uppercase;
+  }
+  .cover h1 {
+    font-size: 25pt;
+    line-height: 1.2;
+    margin-top: 6pt;
+    letter-spacing: -0.2pt;
+  }
+  .cover .sub {
+    font-size: 11.4pt;
+    color: var(--muted);
+    margin-top: 9pt;
+    max-width: 158mm;
+  }
+  .cover .scope-box {
+    margin-top: 16pt;
+    border: 0.8pt solid var(--line);
+    border-radius: 7pt;
+    padding: 9pt 11pt;
+    background: var(--ground);
+    font-size: 9.2pt;
+  }
+  .cover .facts {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10pt;
+    border-top: 1pt solid var(--ink);
+    padding-top: 10pt;
+  }
+  .cover .facts div { font-size: 8.6pt; color: var(--muted); }
+  .cover .facts strong {
+    display: block;
+    font-size: 13pt;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 1pt;
+  }
+  .cover .meta { font-size: 8.5pt; color: var(--muted); margin-top: 10pt; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER PAGE ============ -->
+<div class="cover">
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="17" r="16" fill="#fff" stroke="#DCD9CF" stroke-width="1"/>
+      <path d="M17 4 A13 13 0 0 1 17 30 Z" fill="#22A05A"/>
+      <path d="M17 30 A13 13 0 0 1 4 17 L17 17 Z" fill="#E09A00"/>
+      <path d="M4 17 A13 13 0 0 1 17 4 L17 17 Z" fill="#E5484D"/>
+      <path d="M17 3.5V30.5M3.5 17H17" stroke="#fff" stroke-width="1.4"/>
+    </svg>
+    KinWhy AI — Hardware Engineering Specification
+  </div>
+
+  <div class="kicker">ESP32-S3-CAM ↔ iOS Capacitor App · Phase 2.5</div>
+  <h1>คู่มือเชื่อมบอร์ด ESP32-S3-CAM<br>ผ่าน BLE Chunking เข้าแอปมือถือ</h1>
+  <p class="sub">
+    ข้อกำหนดทางเทคนิคฉบับสมบูรณ์สำหรับทีม Hardware และ AI ของเพื่อน เพื่อสร้างเฟิร์มแวร์กล้องห้อยคอ
+    (Thin Capture Node) ที่ถ่ายภาพ JPEG และหั่นส่งผ่าน Bluetooth LE 5.0 GATT Notify เข้าแอป KinWhy AI บน iPhone 15 ได้ตรงสเปก 100%
+  </p>
+
+  <div class="scope-box">
+    <b>จุดประสงค์ของเอกสารนี้:</b> ทำให้ทีม Hardware เขียนไฟล์เฟิร์มแวร์ใหม่ชื่อ
+    <code>hardware/esp32_s3_cam/kinwhy_cam_ble.ino</code> ได้เลยทันทีโดยไม่ต้องเดาโปรโตคอล —
+    เพราะ Service UUID, Characteristic UUID, Packet Framing และ CRC32 ในเอกสารนี้ถูกล็อกตรงกันกับฝั่งแอปมือถือ
+    (<code>web/src/lib/ble.ts</code>) แล้ว
+  </div>
+
+  <div class="facts">
+    <div><strong>BLE 5.0 (NimBLE)</strong>GATT Notify Chunking · เป้า <span class="nowrap">1–2 วินาที/ภาพ VGA</span></div>
+    <div><strong>640×480 JPEG</strong><code>FRAMESIZE_VGA</code> · Q=12 · ขนาด <span class="nowrap">~25–55 KB</span></div>
+    <div><strong>CRC32 + 0xFFFF EOF</strong>ตรวจความครบทุกไบต์ก่อนส่งเข้า AI วิเคราะห์จาน</div>
+  </div>
+  <p class="meta">
+    อัปเดต 6 ธันวาคม 2026 (เตรียม Pitch 17 ธ.ค. 2026) · อ้างอิง:
+    <code>docs/MACBOOK_IOS_HANDOFF.md</code>, <code>docs/WEARABLE_BLE_ARCHITECTURE.md</code>,
+    <code>hardware/esp32_s3_cam/kinwhy_cam.ino</code>
+  </p>
+</div>
+
+<!-- ============ SECTION 1 & 2 ============ -->
+<section class="first">
+  <h2><span class="n">1</span>แนวคิดสถาปัตยกรรมและการแบ่งหน้าที่ (Thin Capture Node)</h2>
+  <p>
+    กล้องห้อยคอ <b>ESP32-S3-CAM</b> ถูกออกแบบเป็น <b>Thin Capture Node</b>: ทำหน้าที่เพียง <i>กดถ่ายภาพ JPEG → หั่นส่งเข้ามือถือผ่าน Bluetooth LE</i>
+    โดยไม่รัน AI และไม่ต้องต่อ Wi-Fi/TLS ที่ตัวบอร์ด เพื่อให้ตัวกล้องเบา ประหยัดแบต ไม่ต้องตั้งค่า Hotspot และใช้งานได้แม้ไม่มีอินเทอร์เน็ต
+  </p>
+
+  <div class="two">
+    <div class="card">
+      <h4>สิ่งที่ฝั่ง Hardware (เพื่อน) ต้องทำ</h4>
+      <ul>
+        <li>ตั้งค่ากล้อง <code>ESP32-S3-CAM</code> ถ่าย <b>VGA JPEG (~25–55 KB)</b> ใน PSRAM</li>
+        <li>เปิด <b>NimBLE GATT Server</b> โฆษณาชื่อ <code>KinWhy-Cam-XXXX</code> + Service UUID ที่กำหนด</li>
+        <li>คำนวณ <b>IEEE 802.3 CRC32</b> แล้วหั่น JPEG เป็นก้อนเล็กส่งผ่าน <code>PHOTO_CHAR_UUID (NOTIFY)</code></li>
+        <li>ปิดท้ายทุกภาพด้วย <b>EOF Packet (10 bytes)</b> เพื่อแจ้งขนาดรวมและ CRC32</li>
+        <li>ควบคุมไฟ LED แจ้งสถานะ และคงไฟล์ Wi-Fi เดิม (<code>kinwhy_cam.ino</code>) ไว้เป็น Backup</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>สิ่งที่ฝั่ง Mobile + Cloud (ทีมซอฟต์แวร์) จัดการให้</h4>
+      <ul>
+        <li>แอป iPhone 15 (Capacitor + <code>CoreBluetooth</code>) สแกน เชื่อมต่อ และขยาย MTU</li>
+        <li>ประกอบ chunks กลับเป็น <code>Blob (image/jpeg)</code> + ตรวจสอบ Byte Length และ CRC32</li>
+        <li><b>Online Main Mode:</b> ส่งเข้า <code>Jev Decision Layer</code> (กันภาพไม่ใช่จานอาหาร + แยกมื้อหลัก/ของว่าง) ขนานกับ <code>SegFormer-B2 v7_fp16</code></li>
+        <li><b>Offline Fallback:</b> รัน <code>SegFormer v7_fp16</code> ในเครื่อง <b>0 บาท/รูป</b></li>
+        <li>บันทึกลง <b>Supabase Private Bucket (<code>meal-photos</code>)</b> &amp; History Calendar</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="note warn">
+    <b>สำคัญ — ห้ามลบไฟล์ Wi-Fi เดิม:</b> ให้สร้างไฟล์ใหม่ชื่อ <code>hardware/esp32_s3_cam/kinwhy_cam_ble.ino</code> โดยลอก pinout กล้องมาจาก
+    <code>hardware/esp32_s3_cam/kinwhy_cam.ino</code> และเก็บ <code>kinwhy_cam.ino</code> ไว้คงเดิมเพื่อใช้เป็นแผนสำรอง (Wi-Fi Hotspot + SSE) บนเวที Pitch
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">2</span>End-to-End System Workflow (ตั้งแต่กดปุ่มจนขึ้นหน้าจอมือถือ)</h2>
+  <figure>
+    <svg viewBox="0 0 740 318" xmlns="http://www.w3.org/2000/svg" font-family="IBM Plex Sans Thai, Leelawadee UI, Tahoma, sans-serif" font-size="10.5">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#1C1B17"/>
+        </marker>
+        <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#1D7F4E"/>
+        </marker>
+        <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#235E96"/>
+        </marker>
+      </defs>
+
+      <!-- Swimlane backgrounds -->
+      <rect x="4" y="6" width="732" height="106" rx="8" fill="#FAF9F4" stroke="#DCD9CF" stroke-width="0.9"/>
+      <text x="14" y="22" font-size="9.2" font-weight="700" fill="#1D7F4E">LAYER 1: ESP32-S3-CAM HARDWARE (สิ่งที่ทีมเพื่อนเขียนใน kinwhy_cam_ble.ino)</text>
+
+      <rect x="4" y="120" width="732" height="192" rx="8" fill="#F4F8FC" stroke="#C9DAEA" stroke-width="0.9"/>
+      <text x="14" y="136" font-size="9.2" font-weight="700" fill="#235E96">LAYER 2: MOBILE APP (iPhone 15 Capacitor BLE) → AI ANALYSIS → SUPABASE</text>
+
+      <!-- Row 1: Hardware nodes -->
+      <g fill="#FFFFFF" stroke="#1C1B17" stroke-width="1.1">
+        <rect x="14" y="34" width="126" height="64" rx="7"/>
+        <rect x="162" y="34" width="138" height="64" rx="7"/>
+        <rect x="322" y="34" width="136" height="64" rx="7"/>
+        <rect x="480" y="34" width="122" height="64" rx="7" fill="#EAF5EE" stroke="#1D7F4E"/>
+        <rect x="622" y="34" width="104" height="64" rx="7" fill="#FFF8E6" stroke="#8A5A00"/>
+      </g>
+      <g fill="#1C1B17" font-weight="600" text-anchor="middle">
+        <text x="77" y="53">1. กดปุ่ม / คำสั่ง CAP</text>
+        <text x="231" y="53">2. Flush &amp; Capture</text>
+        <text x="390" y="53">3. เตรียมเฟรม + CRC32</text>
+        <text x="541" y="53" fill="#1D7F4E">4. BLE Chunk Notify</text>
+        <text x="674" y="53" fill="#8A5A00">ไม่มีมือถือใกล้</text>
+      </g>
+      <g fill="#5E5C55" font-size="8.8" text-anchor="middle">
+        <text x="77" y="69">PIN_BTN (Active LOW)</text>
+        <text x="77" y="83">หรือ CTRL_CHAR "CAP"</text>
+        <text x="231" y="69">ทิ้งเฟรมค้าง 1 ภาพ</text>
+        <text x="231" y="83">ถ่าย VGA JPEG ใน PSRAM</text>
+        <text x="390" y="69">คำนวณ len + CRC32</text>
+        <text x="390" y="83">ขนาด payload = MTU - 5</text>
+        <text x="541" y="69">ส่งก้อน 0x0000..0xFFFE</text>
+        <text x="541" y="83">ปิดท้าย EOF 0xFFFF (10B)</text>
+        <text x="674" y="69">กระพริบ LED เตือน</text>
+        <text x="674" y="83">(Post-Pitch: ลง microSD)</text>
+      </g>
+
+      <!-- Row 1 arrows -->
+      <g stroke="#1C1B17" stroke-width="1.2" marker-end="url(#arr)">
+        <line x1="140" y1="66" x2="160" y2="66"/>
+        <line x1="300" y1="66" x2="320" y2="66"/>
+        <line x1="458" y1="66" x2="478" y2="66"/>
+        <line x1="602" y1="66" x2="620" y2="66" stroke-dasharray="3,2"/>
+      </g>
+
+      <!-- Cross-layer BLE arrow -->
+      <line x1="541" y1="98" x2="541" y2="146" stroke="#1D7F4E" stroke-width="1.8" marker-end="url(#arrG)"/>
+      <rect x="462" y="106" width="158" height="16" rx="4" fill="#EAF5EE" stroke="#1D7F4E" stroke-width="0.8"/>
+      <text x="541" y="117.5" text-anchor="middle" font-size="8.4" font-weight="600" fill="#1D7F4E">GATT Notify ~20–40 KB/s (1–2s)</text>
+
+      <!-- Row 2: Mobile / AI nodes -->
+      <g fill="#FFFFFF" stroke="#235E96" stroke-width="1.1">
+        <rect x="470" y="148" width="142" height="62" rx="7"/>
+        <rect x="308" y="148" width="142" height="62" rx="7"/>
+        <rect x="148" y="148" width="140" height="62" rx="7"/>
+        <rect x="14" y="148" width="114" height="62" rx="7" fill="#EAF5EE" stroke="#1D7F4E"/>
+      </g>
+      <g fill="#1C1B17" font-weight="600" text-anchor="middle">
+        <text x="541" y="167">5. ประกอบไฟล์ &amp; ตรวจ CRC</text>
+        <text x="379" y="167">6. MealCaptureContext</text>
+        <text x="218" y="167">7. Hybrid AI Engine</text>
+        <text x="71" y="167" fill="#1D7F4E">8. บันทึก &amp; แสดงผล</text>
+      </g>
+      <g fill="#5E5C55" font-size="8.8" text-anchor="middle">
+        <text x="541" y="182">ต่อ buffer ตาม seq 0x0000..</text>
+        <text x="541" y="196">เช็ก len &amp; CRC32 กับ 0xFFFF</text>
+        <text x="379" y="182">ได้ JPEG Blob ที่สมบูรณ์</text>
+        <text x="379" y="196">captureBlob({source:"wearable"})</text>
+        <text x="218" y="182">มีเน็ต: Jev || SegFormer</text>
+        <text x="218" y="196">ไม่มีเน็ต: SegFormer ในเครื่อง</text>
+        <text x="71" y="182">Supabase Private Bucket</text>
+        <text x="71" y="196">หน้า วันนี้ + History Calendar</text>
+      </g>
+
+      <!-- Row 2 main arrows -->
+      <g stroke="#235E96" stroke-width="1.2" marker-end="url(#arrB)">
+        <line x1="470" y1="179" x2="452" y2="179"/>
+        <line x1="308" y1="179" x2="290" y2="179"/>
+        <line x1="148" y1="179" x2="130" y2="179"/>
+      </g>
+
+      <!-- Row 3 boxes -->
+      <rect x="14" y="232" width="274" height="68" rx="6" fill="#FFFFFF" stroke="#DCD9CF"/>
+      <text x="24" y="249" font-size="9.2" font-weight="600" fill="#1D7F4E">Optional Feedback Loop (ผ่าน CTRL_CHAR_UUID WRITE):</text>
+      <text x="24" y="264" font-size="8.6" fill="#5E5C55">หลัง AI วิเคราะห์เสร็จ มือถือเขียนคำสั่งสั้นๆ กลับไปที่บอร์ดได้:</text>
+      <text x="24" y="279" font-size="8.6" fill="#1C1B17">• LED:OK (สมดุล ≥70)   • LED:WARN (&lt;70)   • LED:NOFOOD</text>
+      <text x="24" y="293" font-size="8.3" fill="#5E5C55">*หากไม่ใช้ในรอบแรก บอร์ดแค่กระพริบ LED เองเมื่อส่ง 0xFFFF สำเร็จ</text>
+
+      <rect x="308" y="232" width="418" height="68" rx="6" fill="#FFFFFF" stroke="#DCD9CF"/>
+      <text x="318" y="249" font-size="9.2" font-weight="600" fill="#235E96">กติกา Error Recovery ระหว่างส่ง BLE:</text>
+      <text x="318" y="264" font-size="8.6" fill="#5E5C55">• ฝั่งบอร์ด: ต้องเรียก esp_camera_fb_return(fb) เสมอ แม้หลุดกลางคัน (ป้องกัน PSRAM รั่ว)</text>
+      <text x="318" y="279" font-size="8.6" fill="#5E5C55">• ฝั่งบอร์ด: เมื่อ Client หลุด ให้สั่ง NimBLEDevice::startAdvertising() ทันทีใน onDisconnect()</text>
+      <text x="318" y="293" font-size="8.6" fill="#5E5C55">• ฝั่งมือถือ: ถ้า seq ข้าม หรือ length/CRC32 ไม่ตรงกับ EOF ให้ทิ้ง buffer (ไม่ส่งภาพพังเข้า AI)</text>
+    </svg>
+    <figcaption>รูปที่ 1 Flow การทำงานทั้งหมดตั้งแต่กดปุ่มบนบอร์ด ESP32-S3-CAM จนผลโภชนาการและรูปอาหารถูกบันทึกลงบัญชีผู้ใช้</figcaption>
+  </figure>
+
+  <table class="keep">
+    <tr><th style="width:6%;">ขั้น</th><th style="width:22%;">ผู้รับผิดชอบ</th><th>รายละเอียดการทำงานจริง</th></tr>
+    <tr><td class="num">1</td><td>Hardware (ESP32-S3)</td><td>ตรวจจับกดปุ่ม <code>PIN_BTN</code> (Active LOW + debounce 40ms) หรือได้รับข้อความ <code>"CAP"</code> ผ่าน <code>CTRL_CHAR_UUID</code></td></tr>
+    <tr><td class="num">2</td><td>Hardware (ESP32-S3)</td><td><b>Flush stale frame 1 ครั้ง</b> แล้วถ่ายภาพใหม่เป็น JPEG (<code>640×480</code>, quality 12) เก็บใน PSRAM framebuffer</td></tr>
+    <tr><td class="num">3</td><td>Hardware (ESP32-S3)</td><td>ถ้ายังไม่เชื่อม BLE ให้กระพริบไฟเตือนแล้วคืน <code>fb</code> ทันที; ถ้าเชื่อมแล้วให้คำนวณ <code>totalLen</code> และ <code>CRC32</code></td></tr>
+    <tr><td class="num">4</td><td>Hardware (ESP32-S3)</td><td>หั่น <code>fb-&gt;buf</code> เป็นก้อนขนาด <code>mtu - 5</code> ไบต์ แปะหัว 2-byte big-endian <code>seq</code> แล้วยิง Notify ทีละก้อน (pacing ~8 ms)</td></tr>
+    <tr><td class="num">5</td><td>Hardware (ESP32-S3)</td><td>ส่งก้อนปิดท้าย <b>EOF 10 bytes</b> (<code>0xFFFF + uint32 len + uint32 crc32</code>) แล้วคืนหน่วยความจำ <code>esp_camera_fb_return(fb)</code></td></tr>
+    <tr><td class="num">6</td><td>Mobile App (iPhone)</td><td>ตรวจสอบความต่อเนื่องของ <code>seq</code>, เช็ก JPEG header/footer (<code>FF D8 .. FF D9</code>), ความยาว, และ CRC32 ให้ตรง 100%</td></tr>
+    <tr><td class="num">7</td><td>Mobile / Cloud AI</td><td>เรียก <code>captureBlob(jpegBlob, { source: "wearable" })</code> รัน <code>Jev ∥ SegFormer</code> (หรือ Local Fallback) และอัปโหลดลง Supabase Private Storage</td></tr>
+  </table>
+</section>
+
+<!-- ============ SECTION 3 ============ -->
+<section class="pagebreak">
+  <h2><span class="n">3</span>การตั้งค่าฮาร์ดแวร์, Arduino IDE และ Camera Pinout</h2>
+
+  <h3>3.1 Arduino IDE &amp; Library Requirements</h3>
+  <table class="keep">
+    <tr><th>รายการ</th><th>ค่าที่ต้องตั้ง</th><th>เหตุผลทางเทคนิค</th></tr>
+    <tr><td><b>BLE Library</b></td><td><code>NimBLE-Arduino</code> (ติดตั้งผ่าน Library Manager)</td><td>ใช้ RAM และ Flash น้อยกว่า Bluedroid มาตรฐาน ~50% (เหลือ Heap/PSRAM ให้กล้องและเฟรมบัฟเฟอร์เต็มที่)</td></tr>
+    <tr><td><b>Board &amp; PSRAM</b></td><td><code>XIAO_ESP32S3</code> หรือ <code>ESP32S3 Dev Module</code> + <b>OPI PSRAM = Enabled</b></td><td>จำเป็นสำหรับ double framebuffer <code>CAMERA_FB_IN_PSRAM</code> (<code>fb_count = 2</code>) และลดอาการภาพขาดเวลาถ่ายติดกัน</td></tr>
+    <tr><td><b>Partition Scheme</b></td><td><code>Default 4MB/8MB with spiffs</code> หรือ <code>Huge APP</code></td><td>เพียงพอสำหรับ <code>esp_camera</code> + <code>NimBLE-Arduino</code></td></tr>
+    <tr><td><b>Camera Format</b></td><td><code>PIXFORMAT_JPEG</code>, <code>FRAMESIZE_VGA (640×480)</code>, <code>jpeg_quality = 12</code></td><td>ได้ขนาดภาพ <b>~25–55 KB</b> ชัดพอให้ <code>SegFormer-B2</code> (ย่อเป็น 512px) และส่ง BLE จบใน ~1–2 วินาที</td></tr>
+    <tr><td><b>Grab Mode</b></td><td><code>CAMERA_GRAB_LATEST</code></td><td>ร่วมกับการ flush stale frame 1 ครั้ง ทำให้ได้ภาพ ณ ปัจจุบันจริงๆ ไม่ติดภาพค้างก่อนหน้า</td></tr>
+  </table>
+
+  <h3>3.2 Pinout มาตรฐาน (ดึงตรงจาก <code>hardware/esp32_s3_cam/kinwhy_cam.ino</code>)</h3>
+  <p>ถ้าเพื่อนต่อสายปุ่มกดและ LED บนพินต่างจากค่าเริ่มต้น ให้ปรับเฉพาะค่าคงที่ <code>PIN_BTN</code> และ <code>PIN_LED</code> ด้านบนไฟล์ได้เลย</p>
+
+  <table class="keep">
+    <tr>
+      <th>สัญญาณ / ฟังก์ชัน</th>
+      <th>Seeed XIAO ESP32S3 Sense</th>
+      <th>Freenove ESP32-S3 WROOM</th>
+      <th>หมายเหตุ</th>
+    </tr>
+    <tr><td><code>PIN_BTN</code> (ปุ่มถ่ายภาพ)</td><td><code>GPIO 1</code></td><td><code>GPIO 1</code></td><td>Active-LOW (<code>INPUT_PULLUP</code> กดแล้วลง GND)</td></tr>
+    <tr><td><code>PIN_LED</code> (ไฟสถานะ)</td><td><code>GPIO 21</code> (LED เหลืองบนบอร์ด)</td><td>ปรับตามบอร์ด (เช่น GPIO 2)</td><td>แจ้งสถานะการเชื่อมต่อ/การส่งภาพ</td></tr>
+    <tr><td><code>PWDN / RESET</code></td><td><code>-1 / -1</code></td><td><code>-1 / -1</code></td><td>ไม่ใช้พินแยก</td></tr>
+    <tr><td><code>XCLK / PCLK</code></td><td><code>10 / 13</code></td><td><code>15 / 13</code></td><td>Clock กล้อง (20 MHz)</td></tr>
+    <tr><td><code>SIOD / SIOC</code> (I2C)</td><td><code>40 / 39</code></td><td><code>4 / 5</code></td><td>SCCB สำหรับตั้งค่าเซนเซอร์ OV2640/OV3660</td></tr>
+    <tr><td><code>VSYNC / HREF</code></td><td><code>38 / 47</code></td><td><code>6 / 7</code></td><td>Frame &amp; Line Sync</td></tr>
+    <tr><td><code>Y9 .. Y2</code> (D7 .. D0)</td><td><code>48, 11, 12, 14, 16, 18, 17, 15</code></td><td><code>16, 17, 18, 12, 10, 8, 9, 11</code></td><td>Parallel 8-bit camera data bus</td></tr>
+  </table>
+</section>
+
+<!-- ============ SECTION 4 ============ -->
+<section class="pagebreak">
+  <h2><span class="n">4</span>Locked BLE GATT Contract (ต้องตรงกัน 100%)</h2>
+  <p>
+    ฝั่งแอปมือถือ (<code>CoreBluetooth</code> บน iPhone 15 และ <code>Web Bluetooth</code> บน Chrome)
+    จะสแกนหาอุปกรณ์ด้วย <b>Service UUID</b> และ <b>Name Prefix</b> ด้านล่างนี้ ห้ามเปลี่ยนตัวเลขแม้แต่ตัวเดียว
+  </p>
+
+  <table class="keep">
+    <tr><th style="width:26%;">พารามิเตอร์</th><th style="width:42%;">ค่าที่ล็อกไว้</th><th>บทบาทและข้อกำหนด</th></tr>
+    <tr>
+      <td><b>Device Name Prefix</b></td>
+      <td><code>KinWhy-Cam-XXXX</code> (เช่น <code>KinWhy-Cam-A1B2</code>)</td>
+      <td>ต่อท้ายด้วย HEX 2 ไบต์สุดท้ายของ BLE MAC/Chip ID เพื่อแยกบอร์ดแต่ละตัวในห้องเดโม</td>
+    </tr>
+    <tr>
+      <td><b>KINWHY_SERVICE_UUID</b></td>
+      <td><code>9a520001-7c3d-4e92-b1a0-8f4d2e6c0001</code></td>
+      <td><b>ต้องใส่ UUID นี้ลงใน Primary Advertising Packet</b> (<code>pAdvertising-&gt;addServiceUUID(...)</code>) เพื่อให้ iOS สแกนเจอตั้งแต่ก่อนเชื่อมต่อ</td>
+    </tr>
+    <tr>
+      <td><b>PHOTO_CHAR_UUID</b></td>
+      <td><code>9a520002-7c3d-4e92-b1a0-8f4d2e6c0001</code></td>
+      <td>Properties: <code>NOTIFY</code> — ท่อส่งข้อมูล JPEG แบบแบ่งก้อน + EOF Packet</td>
+    </tr>
+    <tr>
+      <td><b>CTRL_CHAR_UUID</b></td>
+      <td><code>9a520003-7c3d-4e92-b1a0-8f4d2e6c0001</code></td>
+      <td>Properties: <code>WRITE | WRITE_NR | NOTIFY</code> — ช่องรับคำสั่งจากมือถือ / ส่งสถานะแบตเตอรี่</td>
+    </tr>
+  </table>
+
+  <h3>4.1 กติกาคำสั่งบน <code>CTRL_CHAR_UUID</code> (Optional แต่แนะนำให้ใส่)</h3>
+  <table class="keep">
+    <tr><th style="width:17%;">ทิศทาง</th><th style="width:25%;">ข้อความ ASCII (UTF-8)</th><th>ความหมาย / การตอบสนองของบอร์ด</th></tr>
+    <tr><td><span class="pill blue">App → Board</span></td><td><code>CAP</code></td><td>สั่งชัตเตอร์จากแอปมือถือ (ทำงานเหมือนกดปุ่ม <code>PIN_BTN</code> ที่บอร์ด)</td></tr>
+    <tr><td><span class="pill blue">App → Board</span></td><td><code>LED:OK</code> / <code>LED:WARN</code> / <code>LED:NOFOOD</code></td><td>กระพริบ LED แจ้งผลวิเคราะห์จาก AI (ติดยาว 1 ครั้ง / กระพริบ 2 ครั้ง / กระพริบ 3 ครั้งเร็ว)</td></tr>
+    <tr><td><span class="pill">Board → App</span></td><td><code>ERR:CAM</code> / <code>BAT:85</code></td><td>แจ้งแอปกรณีกล้องผิดพลาด หรือรายงาน % แบตเตอรี่ (ถ้ามีวงจรวัดแรงดันแบต)</td></tr>
+  </table>
+</section>
+
+<!-- ============ SECTION 5 & 6 ============ -->
+<section class="pagebreak">
+  <h2><span class="n">5</span>Binary Packet Framing, MTU และ CRC32 Protocol</h2>
+  <p>
+    มาตรฐาน BLE ไม่สามารถส่งไฟล์ขนาด 35 KB ในแพ็กเก็ตเดียวได้ (ลิมิตต่อ 1 ATT Notification เท่ากับ <code>ATT_MTU - 3</code> ไบต์)
+    โปรโตคอลของ KinWhy AI จึงกำหนดโครงสร้างแพ็กเก็ต Binary ขนาดกะทัดรัด (Big-Endian) ดังนี้:
+  </p>
+
+  <figure>
+    <svg viewBox="0 0 720 218" xmlns="http://www.w3.org/2000/svg" font-family="IBM Plex Sans Thai, Leelawadee UI, Tahoma, sans-serif" font-size="10">
+      <text x="6" y="18" font-size="10.5" font-weight="700" fill="#1C1B17">A) Data Chunk Packet (ส่งซ้ำจาก seq = 0x0000 จนครบทั้งไฟล์, สูงสุด 0xFFFE)</text>
+      <rect x="6" y="28" width="144" height="54" rx="5" fill="#EAF5EE" stroke="#1D7F4E" stroke-width="1.2"/>
+      <rect x="150" y="28" width="564" height="54" rx="5" fill="#FFFFFF" stroke="#1C1B17" stroke-width="1.2"/>
+
+      <text x="78" y="47" text-anchor="middle" font-weight="700" fill="#1D7F4E">Bytes [0..1] · 2 Bytes</text>
+      <text x="78" y="63" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="9.5">uint16_t seq (BE)</text>
+      <text x="78" y="76" text-anchor="middle" font-size="8.5" fill="#5E5C55">0x0000, 0x0001, ...</text>
+
+      <text x="432" y="47" text-anchor="middle" font-weight="700" fill="#1C1B17">Bytes [2..N] · Raw JPEG Payload (สูงสุด min(ATT_MTU - 5, 500) bytes)</text>
+      <text x="432" y="63" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="9.5">fb-&gt;buf[offset .. offset + chunkLen - 1]</text>
+      <text x="432" y="76" text-anchor="middle" font-size="8.5" fill="#5E5C55">ก้อน seq = 0x0000 ต้องขึ้นต้นด้วย JPEG SOI (0xFF 0xD8)</text>
+
+      <text x="6" y="114" font-size="10.5" font-weight="700" fill="#235E96">B) End-of-Frame (EOF) Marker Packet (ส่ง 1 ครั้งปิดท้าย, ความยาวตายตัว 10 Bytes)</text>
+      <rect x="6" y="124" width="144" height="58" rx="5" fill="#ECF4FB" stroke="#235E96" stroke-width="1.2"/>
+      <rect x="150" y="124" width="276" height="58" rx="5" fill="#FFFFFF" stroke="#235E96" stroke-width="1.2"/>
+      <rect x="426" y="124" width="288" height="58" rx="5" fill="#FFF8E6" stroke="#8A5A00" stroke-width="1.2"/>
+
+      <text x="78" y="143" text-anchor="middle" font-weight="700" fill="#235E96">Bytes [0..1] · 2B</text>
+      <text x="78" y="159" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="10" font-weight="700">0xFF 0xFF</text>
+      <text x="78" y="174" text-anchor="middle" font-size="8.4" fill="#5E5C55">EOF Flag (0xFFFF)</text>
+
+      <text x="288" y="143" text-anchor="middle" font-weight="700" fill="#235E96">Bytes [2..5] · 4 Bytes (Big-Endian)</text>
+      <text x="288" y="159" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="9.5">uint32_t totalJpegLength</text>
+      <text x="288" y="174" text-anchor="middle" font-size="8.4" fill="#5E5C55">ขนาดไฟล์ fb-&gt;len ทั้งหมด (ไบต์)</text>
+
+      <text x="570" y="143" text-anchor="middle" font-weight="700" fill="#8A5A00">Bytes [6..9] · 4 Bytes (Big-Endian)</text>
+      <text x="570" y="159" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="9.5">uint32_t crc32_ieee</text>
+      <text x="570" y="174" text-anchor="middle" font-size="8.4" fill="#5E5C55">Poly 0xEDB88320 · Init 0xFFFFFFFF · ~crc</text>
+
+      <text x="6" y="206" font-size="8.8" fill="#5E5C55">หมายเหตุ: Byte Order เป็น Big-Endian (MSB ก่อน LSB) เสมอ เช่น ไฟล์ 35,000 ไบต์ (0x000088B8) → [00, 00, 88, B8]</text>
+    </svg>
+    <figcaption>รูปที่ 2 โครงสร้างไบต์ของ Data Chunk Packet และ 10-byte End-of-Frame Marker</figcaption>
+  </figure>
+
+  <h3>5.1 กฎการคำนวณ MTU และ Chunk Size</h3>
+  <ul>
+    <li><b>ตั้งค่าฝั่ง ESP32-S3:</b> เรียก <code>NimBLEDevice::setMTU(517);</code> ก่อนเริ่ม Advertising</li>
+    <li><b>ฝั่ง iOS (iPhone 15):</b> CoreBluetooth จะ negotiate MTU ให้อัตโนมัติตอนเชื่อมต่อ (โดยทั่วไปจะได้ <code>ATT_MTU ≈ 185–512</code> ไบต์)</li>
+    <li><b>ขนาด Payload ต่อ 1 Notification:</b> <code>chunkPayload = min(connMTU - 5, 500)</code> (กันพื้นที่ 3 bytes สำหรับ ATT header + 2 bytes สำหรับ <code>seq</code>; หากยังไม่ได้ค่า MTU (ค่าเริ่มต้น BLE = 23 bytes) ให้ถอยไปที่ค่าปลอดภัย <code>18 bytes (23 - 5)</code>)</li>
+    <li><b>ความเร็วเป้าหมาย:</b> ภาพ JPEG ขนาด ~35 KB ที่ chunk ละ ~240–500 bytes จะใช้ประมาณ 70–150 packets (ใช้เวลาราว <b>0.9–1.6 วินาที</b> ที่ Pacing 8 ms)</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">6</span>กติกาความเสถียรสำหรับ iOS CoreBluetooth (ต้องทำทุกข้อ)</h2>
+
+  <table class="keep">
+    <tr><th style="width:27%;">หัวข้อ</th><th>ข้อกำหนดที่ทีม Hardware ต้องปฏิบัติตาม</th></tr>
+    <tr>
+      <td><b>1. TX Queue Pacing &amp; Retry</b></td>
+      <td>ห้ามยิง <code>notify()</code> ติดกันโดยไม่หน่วงเวลา เพราะ BLE TX mbuf บน ESP32 จะเต็มและทำ packet หายกลางทาง — ให้หน่วง <code>delay(6–10)</code> ms ต่อก้อน และถ้า <code>notify()</code> คืนค่า <code>false</code> ให้รอ <code>delay(15)</code> แล้วลองส่งซ้ำสูงสุด 3–5 ครั้ง</td>
+    </tr>
+    <tr>
+      <td><b>2. Restart Advertising ทันที</b></td>
+      <td>ใน <code>onDisconnect(...)</code> ต้องเรียก <code>NimBLEDevice::startAdvertising()</code> เสมอ เพื่อให้ iPhone 15 สแกนเจอและต่อใหม่ได้ทันทีโดยไม่ต้องกด Reset บอร์ด</td>
+    </tr>
+    <tr>
+      <td><b>3. คืน Camera Buffer ทุกเส้นทาง</b></td>
+      <td>ต้องเรียก <code>esp_camera_fb_return(fb)</code> เสมอแม้ BLE หลุดกลางคัน มิฉะนั้น PSRAM จะเต็มหลังจากถ่าย 2 ภาพ</td>
+    </tr>
+    <tr>
+      <td><b>4. Flush Stale Frame</b></td>
+      <td>ก่อนถ่ายจริงให้เรียก <code>esp_camera_fb_get()</code> ทิ้ง 1 ครั้งแล้วตามด้วย <code>esp_camera_fb_get()</code> อีกรอบ เพื่อไม่ให้ได้ภาพเก่าที่ค้างอยู่ใน DMA ring buffer</td>
+    </tr>
+    <tr>
+      <td><b>5. NimBLE Version Check</b></td>
+      <td>ไลบรารี <code>NimBLE-Arduino</code> รุ่น <b>1.4.x</b> กับ <b>2.x</b> ใช้ signature ของ <code>onConnect / onDisconnect / setMTU</code> ต่างกันเล็กน้อย (เช่น <code>ble_gap_conn_desc*</code> vs <code>NimBLEConnInfo&amp;</code>) ให้ตรวจรุ่นที่ติดตั้งใน Arduino IDE ก่อนคอมไพล์</td>
+    </tr>
+    <tr>
+      <td><b>6. รูปแบบไฟ LED แนะนำ</b></td>
+      <td>
+        • รอเชื่อมต่อ (Advertising): กระพริบสั้นทุก 2 วินาที · กำลังส่งภาพ BLE: ไฟติดค้าง · ส่ง EOF สำเร็จ: กระพริบ 1 ครั้ง (หรือรอรับ <code>LED:OK/WARN/NOFOOD</code> จากแอป)
+      </td>
+    </tr>
+  </table>
+</section>
+
+<!-- ============ SECTION 7 ============ -->
+<section class="pagebreak">
+  <h2><span class="n">7</span>Reference C++ Code (<code>crc32_ieee</code> &amp; <code>sendPhotoViaBLE</code>)</h2>
+  <p>โค้ดอ้างอิงด้านล่างใช้เป็นแกนกลางสำหรับ <code>hardware/esp32_s3_cam/kinwhy_cam_ble.ino</code> เพื่อรับประกันว่า Byte Order และ CRC32 ตรงกับฝั่ง TypeScript ใน <code>web/src/lib/ble.ts</code> ทุกประการ</p>
+
+  <h4>ส่วนที่ 1: ค่าคงที่ UUIDs, ฟังก์ชันคำนวณ <code>crc32_ieee</code> และ <code>notifyWithRetry</code></h4>
+  <pre><code>// 1. UUIDs (ห้ามแก้ไข)
+#define DEVICE_NAME_PREFIX  "KinWhy-Cam-"
+#define KINWHY_SERVICE_UUID "9a520001-7c3d-4e92-b1a0-8f4d2e6c0001"
+#define PHOTO_CHAR_UUID     "9a520002-7c3d-4e92-b1a0-8f4d2e6c0001"
+#define CTRL_CHAR_UUID      "9a520003-7c3d-4e92-b1a0-8f4d2e6c0001"
+#define USE_NIMBLE_V2       1 // เปลี่ยนเป็น 0 หากใช้ NimBLE-Arduino v1.4.x
+
+// 2. IEEE 802.3 CRC32 (Poly 0xEDB88320, Init 0xFFFFFFFF, XorOut 0xFFFFFFFF)
+static uint32_t crc32_ieee(const uint8_t* data, size_t len) {
+  uint32_t crc = 0xFFFFFFFFu;
+  for (size_t i = 0; i &lt; len; i++) {
+    crc ^= data[i];
+    for (int b = 0; b &lt; 8; b++) {
+      if (crc &amp; 1u) crc = (crc &gt;&gt; 1) ^ 0xEDB88320u;
+      else          crc &gt;&gt;= 1;
+    }
+  }
+  return ~crc;
+}
+
+// 3. Helper ส่ง notification รองรับทั้ง NimBLE v2.x (bool) และ v1.4.x (void)
+static bool notifyWithRetry(NimBLECharacteristic* ch, const uint8_t* buf, size_t len) {
+  ch-&gt;setValue(buf, len);
+#if USE_NIMBLE_V2
+  for (int attempt = 0; attempt &lt; 5; attempt++) {
+    if (ch-&gt;notify()) return true;
+    delay(15);
+  }
+  return false;
+#else
+  ch-&gt;notify(); // NimBLE v1.4.x คืนค่า void
+  return true;
+#endif
+}</code></pre>
+
+  <h4>ส่วนที่ 2: ฟังก์ชันหั่นไฟล์และส่งภาพผ่าน BLE GATT Chunking (<code>sendPhotoViaBLE</code>)</h4>
+  <pre><code>// 4. ส่งภาพ JPEG ผ่าน GATT Chunking + 10-byte EOF Packet
+//    (ให้ผู้เรียกจัดการ esp_camera_fb_return(fb) หลังฟังก์ชันนี้จบเสมอ)
+static bool sendPhotoViaBLE(
+  camera_fb_t* fb,
+  NimBLECharacteristic* pPhotoChar,
+  const volatile bool&amp; bleConnected,
+  uint16_t negotiatedMtu
+) {
+  if (!fb || !fb-&gt;buf || fb-&gt;len == 0 || !bleConnected) return false;
+
+  // ATT_MTU - 3 (ATT Notify overhead) - 2 (seq header) = mtu - 5 (ค่าเริ่ม 23 -&gt; 18)
+  size_t maxPayload = (negotiatedMtu &gt;= 23) ? (size_t)(negotiatedMtu - 5) : 18;
+  if (maxPayload &gt; 500) maxPayload = 500;
+
+  uint32_t totalLen = (uint32_t)fb-&gt;len;
+  uint32_t crc = crc32_ieee(fb-&gt;buf, fb-&gt;len);
+  uint8_t pkt[502]; // max 2 + 500 bytes
+
+  size_t offset = 0;
+  uint16_t seq = 0;
+  while (offset &lt; fb-&gt;len) {
+    if (!bleConnected || seq == 0xFFFF) return false; // 0xFFFF สงวนไว้สำหรับ EOF
+
+    size_t chunkLen = fb-&gt;len - offset;
+    if (chunkLen &gt; maxPayload) chunkLen = maxPayload;
+
+    pkt[0] = (uint8_t)((seq &gt;&gt; 8) &amp; 0xFF);
+    pkt[1] = (uint8_t)(seq &amp; 0xFF);
+    memcpy(pkt + 2, fb-&gt;buf + offset, chunkLen);
+
+    if (!notifyWithRetry(pPhotoChar, pkt, 2 + chunkLen)) {
+      Serial.printf("BLE notify failed at seq=%u\n", seq);
+      return false;
+    }
+
+    seq++;
+    offset += chunkLen;
+    delay(8); // pacing กัน NimBLE TX mbuf queue เต็ม
+  }
+
+  // ส่ง End-of-Frame Marker (10 bytes: 0xFFFF + uint32 len BE + uint32 crc32 BE)
+  uint8_t eof[10];
+  eof[0] = 0xFF;  eof[1] = 0xFF;
+  eof[2] = (uint8_t)((totalLen &gt;&gt; 24) &amp; 0xFF);
+  eof[3] = (uint8_t)((totalLen &gt;&gt; 16) &amp; 0xFF);
+  eof[4] = (uint8_t)((totalLen &gt;&gt; 8) &amp; 0xFF);
+  eof[5] = (uint8_t)(totalLen &amp; 0xFF);
+  eof[6] = (uint8_t)((crc &gt;&gt; 24) &amp; 0xFF);
+  eof[7] = (uint8_t)((crc &gt;&gt; 16) &amp; 0xFF);
+  eof[8] = (uint8_t)((crc &gt;&gt; 8) &amp; 0xFF);
+  eof[9] = (uint8_t)(crc &amp; 0xFF);
+
+  delay(10);
+  if (!notifyWithRetry(pPhotoChar, eof, sizeof(eof))) return false;
+
+  Serial.printf("BLE sent %u bytes in %u chunks (CRC32=0x%08lX)\n",
+                (unsigned int)totalLen, seq, (unsigned long)crc);
+  return true;
+}</code></pre>
+</section>
+
+<!-- ============ SECTION 8 ============ -->
+<section class="pagebreak">
+  <h2><span class="n">8</span>วิธีทดสอบเดี่ยวด้วย nRF Connect + Prompt สำหรับ AI ของเพื่อน</h2>
+
+  <h3>8.1 Checklist ทดสอบฝั่ง Hardware (ก่อนต่อเข้าแอป KinWhy AI)</h3>
+  <p>เพื่อนสามารถโหลดแอปฟรี <b>nRF Connect for Mobile</b> (iOS/Android) มาเทสต์บอร์ดได้ทันทีด้วยขั้นตอนดังนี้:</p>
+  <ol>
+    <li>เปิดสแกนใน <b>nRF Connect</b> → ต้องเห็นอุปกรณ์ชื่อ <code>KinWhy-Cam-XXXX</code> และเห็น UUID <code>9a520001-...</code></li>
+    <li>กด <b>Connect</b> → เปิดดู Characteristic <code>9a520002-...</code> แล้วกดไอคอนลูกศรลงหลายเส้น (<b>Enable Notifications / Subscribe</b>)</li>
+    <li>กดปุ่ม <code>PIN_BTN</code> บนบอร์ด ESP32-S3-CAM → ตรวจใน Log ของ nRF Connect:
+      <ul>
+        <li>แพ็กเก็ตแรก (<code>seq = 0</code>) ต้องขึ้นต้นด้วย <b><code>00 00 FF D8 FF</code></b> (เลขก้อน 0 ตามด้วย JPEG Header)</li>
+        <li>เลขลำดับ 2 ไบต์หน้าต้องเรียงต่อเนื่อง (<code>00 00</code>, <code>00 01</code>, <code>00 02</code>, ...) ไม่มีกระโดดข้าม</li>
+        <li>แพ็กเก็ตสุดท้ายต้องมีขนาด <b>10 bytes</b> และขึ้นต้นด้วย <b><code>FF FF</code></b></li>
+        <li>กดปุ่มถ่ายติดกัน 5–10 ครั้ง บอร์ดต้องไม่แฮงก์ ไม่ค้าง และ Free PSRAM/Heap ต้องไม่ลดลงเรื่อยๆ</li>
+      </ul>
+    </li>
+  </ol>
+
+  <h3>8.2 ข้อความพร้อมคัดลอกส่งให้ AI ของเพื่อนที่ทำ Hardware</h3>
+  <pre class="prompt">ช่วยเขียนเฟิร์มแวร์ ESP32-S3-CAM ไฟล์ hardware/esp32_s3_cam/kinwhy_cam_ble.ino ตามสเปกในเอกสาร PDF "KinWhy-ESP32-BLE-Hardware-Spec" โดยใช้ hardware/esp32_s3_cam/kinwhy_cam.ino เป็นต้นแบบส่วน Camera Pinout, OPI PSRAM, ปุ่ม PIN_BTN และ PIN_LED (ห้ามลบหรือแก้ไขไฟล์เดิม)
+
+เงื่อนไขที่ต้องตรง 100%:
+1. ใช้ไลบรารี NimBLE-Arduino ตั้งชื่อโฆษณา KinWhy-Cam-XXXX (2 ไบต์ท้ายของ MAC) และ advertise SERVICE_UUID = 9a520001-7c3d-4e92-b1a0-8f4d2e6c0001 ใน advertising packet หลัก
+2. Characteristics:
+   - PHOTO_CHAR_UUID (NOTIFY): 9a520002-7c3d-4e92-b1a0-8f4d2e6c0001
+   - CTRL_CHAR_UUID (WRITE | WRITE_NR | NOTIFY): 9a520003-7c3d-4e92-b1a0-8f4d2e6c0001 (รองรับคำสั่ง CAP และ LED:OK / LED:WARN / LED:NOFOOD)
+3. ถ่ายภาพ VGA 640x480 JPEG (quality=12, flush stale frame 1 ครั้งก่อนถ่าย), คำนวณ IEEE 802.3 CRC32 (poly 0xEDB88320, init 0xFFFFFFFF, xorout 0xFFFFFFFF) แล้วส่ง Chunk ขนาด min(MTU-5, 500) ไบต์ พร้อม 2-byte big-endian seq (0x0000..0xFFFE) ปิดท้ายด้วย EOF Packet 10 bytes (0xFFFF + uint32 totalLen BE + uint32 crc32 BE)
+4. ใส่ TX pacing (~8 ms + notify retry), restart advertising ทันทีใน onDisconnect(), และคืน esp_camera_fb_return(fb) เสมอทุกกรณี
+5. ระบุเวอร์ชัน NimBLE-Arduino ที่ใช้และวิธีเปิด OPI PSRAM ในคอมเมนต์หัวไฟล์ด้วย</pre>
+</section>
+
+</body>
+</html>
