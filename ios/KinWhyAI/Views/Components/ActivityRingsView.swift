@@ -84,6 +84,7 @@ struct ActivityRingsView: View {
 struct WeekStripView: View {
     @EnvironmentObject private var store: AppStore
     var selectedDay: Date? = nil
+    var precomputedDayScores: [Date: Int]? = nil
     var onSelectDay: ((Date) -> Void)? = nil
 
     private struct Day: Identifiable {
@@ -101,16 +102,22 @@ struct WeekStripView: View {
         let today = cal.startOfDay(for: Date())
         return (0..<7).reversed().compactMap { offset -> Day? in
             guard let day = cal.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let meals = store.meals.filter {
-                cal.isDate($0.createdAt, inSameDayAs: day) && $0.status == .done && $0.isFood && $0.hasRatio
+            let score: Int?
+            if let precomputedDayScores {
+                score = precomputedDayScores[day]
+            } else {
+                let meals = store.meals.filter {
+                    cal.isDate($0.createdAt, inSameDayAs: day) && $0.status == .done && $0.isFood && $0.hasRatio
+                }
+                let bal = NutritionEngine.dailyBalance(
+                    meals: meals.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
+                    profile: store.profileId
+                )
+                score = bal?.score
             }
-            let bal = NutritionEngine.dailyBalance(
-                meals: meals.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-                profile: store.profileId
-            )
             let wd = cal.component(.weekday, from: day) - 1
             let dayNum = cal.component(.day, from: day)
-            return Day(id: day, label: Self.weekdayTh[wd], dayNumber: dayNum, score: bal?.score, isToday: offset == 0)
+            return Day(id: day, label: Self.weekdayTh[wd], dayNumber: dayNum, score: score, isToday: offset == 0)
         }
     }
 

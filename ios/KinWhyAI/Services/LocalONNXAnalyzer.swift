@@ -40,11 +40,41 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
         "liquid": (80, 150, 210),
     ]
 
+    private struct NormTables {
+        let r: [Float]
+        let g: [Float]
+        let b: [Float]
+
+        init(mean: [Float], std: [Float]) {
+            let mr = mean.count > 0 ? mean[0] : 0.485
+            let mg = mean.count > 1 ? mean[1] : 0.456
+            let mb = mean.count > 2 ? mean[2] : 0.406
+            let sr = std.count > 0 ? std[0] : 0.229
+            let sg = std.count > 1 ? std[1] : 0.224
+            let sb = std.count > 2 ? std[2] : 0.225
+            self.r = (0..<256).map { (Float($0) / 255.0 - mr) / sr }
+            self.g = (0..<256).map { (Float($0) / 255.0 - mg) / sg }
+            self.b = (0..<256).map { (Float($0) / 255.0 - mb) / sb }
+        }
+    }
+
     private let queue = DispatchQueue(label: "ai.kinwhy.onnx.inference", qos: .userInitiated)
     private var runner: KinWhyONNXRunner?
     private var meta: ModelMeta?
+    private var normTables: NormTables?
 
-    private init() {}
+    private init() {
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async {
+                self.runner = nil
+            }
+        }
+    }
 
     func analyze(jpegData: Data, profileId: ProfileId) async throws -> AnalyzeResult {
         try await withCheckedThrowingContinuation { continuation in
@@ -59,9 +89,9 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
         }
     }
 
-    private func loadIfNeeded() throws -> (KinWhyONNXRunner, ModelMeta) {
-        if let runner, let meta {
-            return (runner, meta)
+    private func loadIfNeeded() throws -> (KinWhyONNXRunner, ModelMeta, NormTables) {
+        if let runner, let meta, let normTables {
+            return (runner, meta, normTables)
         }
         guard let metaURL = Bundle.main.url(forResource: "model", withExtension: "json"),
               let metaData = try? Data(contentsOf: metaURL),
@@ -70,14 +100,16 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
             throw LocalONNXError.modelMissing
         }
         let created = try KinWhyONNXRunner(modelPath: onnxPath)
+        let tables = self.normTables ?? NormTables(mean: decoded.mean, std: decoded.std)
         self.runner = created
         self.meta = decoded
-        return (created, decoded)
+        self.normTables = tables
+        return (created, decoded, tables)
     }
 
     private func runSync(jpegData: Data, profileId: ProfileId) throws -> AnalyzeResult {
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let (runner, meta) = try loadIfNeeded()
+        let (runner, meta, tables) = try loadIfNeeded()
 
         guard let image = UIImage(data: jpegData), image.size.width > 0, image.size.height > 0 else {
             throw LocalONNXError.invalidImage
@@ -91,16 +123,21 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
         let nw = max(16, Int((Double(origW) * scale).rounded()))
         let nh = max(16, Int((Double(origH) * scale).rounded()))
 
-        // Render upright resized image at exact pixel dimensions (nw x nh)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1.0
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: nw, height: nh), format: format)
-        let resized = renderer.image { _ in
-            image.draw(in: CGRect(x: 0, y: 0, width: nw, height: nh))
-        }
-        guard let cg = resized.cgImage else {
-            throw LocalONNXError.invalidImage
+        let cg: CGImage
+        if image.imageOrientation == .up, let directCG = image.cgImage {
+            cg = directCG
+        } else {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: nw, height: nh), format: format)
+            let resized = renderer.image { _ in
+                image.draw(in: CGRect(x: 0, y: 0, width: nw, height: nh))
+            }
+            guard let renderedCG = resized.cgImage else {
+                throw LocalONNXError.invalidImage
+            }
+            cg = renderedCG
         }
 
         var rgba = [UInt8](repeating: 0, count: nw * nh * 4)
@@ -116,13 +153,13 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
         ) else {
             throw LocalONNXError.invalidImage
         }
+        ctx.interpolationQuality = .high
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: nw, height: nh))
 
-        // Normalize RGB and edge-pad to 512x512 in CHW Float32 layout
+        // Normalize RGB using precomputed LUT and edge-pad to 512x512 in CHW Float32 layout
         let planeSize = S * S
         var chw = [Float](repeating: 0, count: 3 * planeSize)
-        let meanR = meta.mean[0], meanG = meta.mean[1], meanB = meta.mean[2]
-        let stdR = meta.std[0], stdG = meta.std[1], stdB = meta.std[2]
+        let lutR = tables.r, lutG = tables.g, lutB = tables.b
 
         for y in 0..<S {
             let sy = min(y, nh - 1)
@@ -131,20 +168,22 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
             for x in 0..<S {
                 let sx = min(x, nw - 1)
                 let px = (srcRowOff + sx) * 4
-                let r = (Float(rgba[px]) / 255.0 - meanR) / stdR
-                let g = (Float(rgba[px + 1]) / 255.0 - meanG) / stdG
-                let b = (Float(rgba[px + 2]) / 255.0 - meanB) / stdB
                 let dst = rowOff + x
-                chw[dst] = r
-                chw[planeSize + dst] = g
-                chw[2 * planeSize + dst] = b
+                chw[dst] = lutR[Int(rgba[px])]
+                chw[planeSize + dst] = lutG[Int(rgba[px + 1])]
+                chw[2 * planeSize + dst] = lutB[Int(rgba[px + 2])]
             }
         }
 
-        let inputData = chw.withUnsafeBytes { Data($0) }
         var segDataOpt: NSData?
         var foodLogit: Float = 0
-        try runner.runPixelValues(inputData, outSegLogits: &segDataOpt, outFoodLogit: &foodLogit)
+        try chw.withUnsafeMutableBytes { ptr in
+            guard let base = ptr.baseAddress else {
+                throw LocalONNXError.invalidImage
+            }
+            let inputData = NSData(bytesNoCopy: base, length: ptr.count, freeWhenDone: false) as Data
+            try runner.runPixelValues(inputData, outSegLogits: &segDataOpt, outFoodLogit: &foodLogit)
+        }
         guard let segData = segDataOpt as Data? else {
             throw LocalONNXError.invalidOutput
         }

@@ -6,14 +6,16 @@ struct MealDetailView: View {
 
     let meal: StoredMeal
     var isReadOnly: Bool = false
+    var targetProfileId: ProfileId? = nil
     @State private var showOverlay = true
+    @State private var confirmDelete = false
 
     private var currentMeal: StoredMeal {
         store.meals.first(where: { $0.id == meal.id }) ?? meal
     }
 
     private var profile: PlateProfile {
-        NutritionEngine.getProfile(store.profileId)
+        NutritionEngine.getProfile(targetProfileId ?? store.profileId)
     }
 
     var body: some View {
@@ -171,10 +173,7 @@ struct MealDetailView: View {
 
                     if !isReadOnly {
                         Button(role: .destructive) {
-                            Task {
-                                await store.deleteMeal(currentMeal)
-                                dismiss()
-                            }
+                            confirmDelete = true
                         } label: {
                             Text("ลบมื้อนี้")
                                 .font(.subheadline.weight(.semibold))
@@ -190,6 +189,17 @@ struct MealDetailView: View {
             .background(KinWhyBackdrop())
             .navigationTitle("ผลวิเคราะห์")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("ลบมื้ออาหารนี้?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("ลบมื้อนี้", role: .destructive) {
+                    Task {
+                        await store.deleteMeal(currentMeal)
+                        dismiss()
+                    }
+                }
+                Button("ยกเลิก", role: .cancel) {}
+            } message: {
+                Text("รูปและผลวิเคราะห์ของมื้อนี้จะถูกลบออกจากเครื่องและคลาวด์")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("เสร็จ") {

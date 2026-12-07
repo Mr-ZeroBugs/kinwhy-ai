@@ -7,13 +7,13 @@
 ## 0. ขอบเขตงานและสิ่งที่ "พักไว้หลัง Pitch"
 
 ### ทำก่อนวันที่ 17 ธ.ค.
-1. เชื่อมต่อ **ESP32-S3-CAM ↔ แอป iPhone 15 (Capacitor BLE) ↔ Cloud Server (`Jev` + `SegFormer`)** แบบ End-to-End ผ่าน **BLE 5.0 GATT Chunking** (พร้อมโหมด Wi-Fi Hotspot + SSE เดิมเป็น Backup)
-2. อัปเกรดเว็บโปรดักชัน **Next.js (`web/`) + Supabase Auth / Private Cloud Storage** ให้ตรงกับ Pitch Deck: **3 Plate Profiles**, **Weighted Daily Cumulative Balance**, **History Calendar พร้อมรูปอาหาร**, **คำแนะนำมื้อถัดไป**, และ **Caregiver Summary**
-3. Deploy เว็บ (`web/`) บน Vercel และ Backend (`backend/`) บน Railway พร้อมโมเดล **`SegFormer-B2 v7_fp16`** (`55.7 MB`, Thai Daily 2:1:1 median error **2.63 pp**)
+1. เชื่อมต่อ **ESP32-S3-CAM (`kinwhy_cam_ble.ino`, OPI PSRAM ไม่ต้องใช้ SD Card) ↔ แอป Native SwiftUI บน iPhone 15 (`ios/KinWhyAI`, CoreBluetooth) ↔ Cloud Server (`TypeSafe Jev` ∥ `SegFormer`)** แบบ End-to-End ผ่าน **BLE 5.0 GATT Chunking + CRC32** (พร้อมคง `kinwhy_cam.ino` Wi-Fi Hotspot + SSE เป็น Backup)
+2. ใช้งานฟีเจอร์หลักครบใน **Native SwiftUI iOS App (`ios/KinWhyAI`)** + **Supabase Private Storage (`meal-photos`)**: **3 Plate Profiles**, **Weighted Daily Balance (`1.0 / 0.35`)**, **1 บัญชีต่อ 1 คน + รหัสครอบครัว/ผู้ดูแล 6 หลัก**, **ปฏิทินย้อนดูรูปข้ามเครื่อง**, **คำแนะนำมื้อถัดไป**, **Caregiver LINE Summary**, และ **On-Device Offline ONNX Fallback (`0 บาท/รูป`)** *(หมายเหตุ: `web/` และ `public/` ถูกพักเป็นโค้ดอ้างอิง/Archive)*
+3. Deploy Backend (`backend/`) บน Railway พร้อม **`SegFormer-B2 v7_fp16`** (`55.7 MB`, Thai Daily 2:1:1 median error **2.63 pp**) + **TypeSafe `Jev`** (`TYPESAFE_API_KEY`)
 4. *(เสริมแบบ Low-Risk)* อัปเกรดโมเดลสู่ **`v8`** ด้วยข้อมูลอาหารไทยประจำวันเพิ่ม + Knowledge Distillation บน Vast.ai
 
 ### สิ่งที่ "พักไว้ก่อน" จนพ้นวันที่ 17 ธ.ค.
-- **การขึ้น App Store / Google Play + Background BLE Sync 100%:** ช่วงก่อน Pitch ใช้ **Capacitor iOS App** (ห่อ `web/` เดิม + `@capacitor-community/bluetooth-le`) ติดตั้งลง **iPhone 15** ผ่าน **MacBook + Xcode (Free Apple ID)** สำหรับทดสอบและเดโมจริงกับบอร์ด ESP32-S3 ส่วนการแพ็ก Offline Bundle 100%, Background BLE Sync, microSD Queue เต็มระบบ และการขึ้น Store วางไว้ใน **Phase 5 หลังวันที่ 17** ([รายละเอียดสถาปัตยกรรม BLE](WEARABLE_BLE_ARCHITECTURE.md))
+- **การขึ้น App Store (\$99/ปี), microSD Queue, Background BLE และแอป Android:** ช่วงก่อน Pitch ใช้ **Native SwiftUI iOS App (`ios/KinWhyAI`)** ติดตั้งลง **iPhone 15** ผ่าน **MacBook + Xcode (Free Apple ID)** สำหรับเดโมกับบอร์ด ESP32-S3-CAM (PSRAM ไม่ใช้ SD Card) ส่วนการขึ้น Store, microSD Store-and-Forward Queue (กรณีผู้สูงอายุเดินไปกินข้าวโดยไม่พกมือถือ), Background BLE Auto-Drain, แอป Android และ Senior Simple Mode (ตัวเลือกพื้นสว่างฟอนต์ใหญ่) วางไว้ใน **Phase 5 หลังวันที่ 17** ([รายละเอียดสถาปัตยกรรม BLE](WEARABLE_BLE_ARCHITECTURE.md))
 - **การเปิดใช้ VLM ตัวใหญ่ (`backend/vlm.py`) ใน Production:** ใช้เฉพาะงานประเมินน้ำมัน/ปริมาณขั้นสูง ส่วนการวิเคราะห์หลักใช้ **SegFormer-B2 (ไม่เสีย token รายรูป)** คู่กับ **Decision Layer ขนาดเบา (`backend/decision.py`)** ตอนออนไลน์ และรันในเครื่อง 100% (`0 บาท`) เมื่อออฟไลน์
 
 ---
@@ -133,24 +133,24 @@
 
 1. **14 ธ.ค. — Code Freeze:** หยุดแก้โค้ดหลักและโมเดล ล็อกเวอร์ชันที่จะใช้บนเวที
 2. **15 ธ.ค. — Full Dress Rehearsal:**
-   - ซ้อมโฟลว์หลักแบบ BLE Companion: **ESP32-S3-CAM → แอป Capacitor บน iPhone 15 (BLE 5.0) → Cloud (`Jev` + `SegFormer`) → Supabase** จนผลและรูปอาหารเด้งขึ้นหน้าจอพรีเซนต์จริง
+   - ซ้อมโฟลว์หลักแบบ BLE Companion: **ESP32-S3-CAM → แอป Native SwiftUI บน iPhone 15 (`ios/KinWhyAI`, BLE 5.0) → Cloud (`TypeSafe Jev` ∥ `SegFormer`) → Supabase** จนผลและรูปอาหารเด้งขึ้นหน้าจอพรีเซนต์จริง (พร้อมซ้อมสลับดูผลข้ามบัญชีผ่านรหัสครอบครัว 6 หลัก)
    - **Re-sign Xcode Build บน MacBook (15–16 ธ.ค.):** เสียบ iPhone 15 กด Run ใหม่อีกครั้งเพื่อให้ใบรับรอง Free Apple ID (อายุ 7 วัน) ครอบคลุมวัน Pitch 17 ธ.ค.
-   - เตรียม **โหมด Wi-Fi Hotspot + Live SSE** และอัด **คลิปวิดีโอเดโมการใช้งานจริง (Fallback Video)** ไว้เป็นแผนสำรองเผื่อสถานที่จัดงานมีสัญญาณมือถืออับหรือฮาร์ดแวร์ขัดข้องฉุกเฉิน
+   - เตรียม **โหมด Wi-Fi Hotspot + Live SSE (`kinwhy_cam.ino`)** และอัด **คลิปวิดีโอเดโมการใช้งานจริง (Fallback Video)** ไว้เป็นแผนสำรองเผื่อสถานที่จัดงานมีสัญญาณมือถืออับหรือฮาร์ดแวร์ขัดข้องฉุกเฉิน
 3. **16 ธ.ค. — Pitch & Q&A Final Check:**
    - เตรียมตัวเลขหลักขึ้นสไลด์: `v7_fp16` **55.7 MB**, ออฟไลน์บนเครื่อง **0 บาท/รูป**, Food Gate **100%**, Thai Daily 2:1:1 median error **2.63 pp**
-   - ซ้อมตอบคำถามกรรมการ: *Honest Precision vs Calorie Apps*, *Hybrid Online + On-Device Fallback & Account Storage*, *ESP32-S3 BLE Companion Rationale*, *Daily Cumulative Balance + 3 Medical Plate Profiles*, *Unit Economics*
+   - ซ้อมตอบคำถามกรรมการ: *Wearable for Parents · Premium App for Caregivers*, *Honest Precision vs Calorie Apps*, *1 Account/Person + 6-Digit Caregiver Link*, *ESP32-S3 BLE Companion Rationale (PSRAM → Post-Pitch microSD)*, *Daily Cumulative Balance + 3 Medical Plate Profiles*, *Unit Economics*
 
 ---
 
-## Phase 5 (หลัง Pitch 17 ธ.ค.) — Production Native App & Store Release
+## Phase 5 (หลัง Pitch 17 ธ.ค.) — Production Store Release, microSD Queue & Expansion
 
 ### เป้าหมาย
-ยกระดับจาก Capacitor Prototype (ชี้ Vercel + Free Apple ID 7 วัน) ไปสู่แอปพลิเคชันมือถือระดับ Production บน **App Store (iOS)** และ **Google Play (Android)** ที่ทำงานอัตโนมัติแม้อยู่ในพื้นหลัง (Background Sync) และทนทานต่อสภาพไร้สัญญาณ
+ยกระดับจากรุ่นทดสอบ Pitch (Xcode Free Apple ID 7 วัน + PSRAM real-time BLE) ไปสู่ผลิตภัณฑ์เชิงพาณิชย์บน **App Store (iOS)** และขยายสู่ **Android** รวมถึงโหมดทนทานต่อสภาพไร้สัญญาณเมื่อผู้สูงอายุไม่ได้พกมือถือ
 
 ### งานที่ต้องทำ
-1. **Offline Bundle 100% & Native Auth:**
-   - แพ็ก Static/Local assets + โมเดล ONNX ไว้ในตัวแอป (ไม่ต้องพึ่ง `server.url` ตลอดเวลา) พร้อม **Native OAuth Deep Link** สำหรับล็อกอิน Google/Supabase แล้วเด้งกลับเข้าแอป
-2. **Background BLE Sync + microSD Queue Auto-Drain:**
-   - รองรับ Background BLE / Reconnect เพื่อดูดภาพที่ค้างใน microSD ของ ESP32-S3 อัตโนมัติเมื่อกลับมาอยู่ในระยะมือถือ โดยทำงานสอดคล้องกับ [WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md)
-3. **Store Release & Codebase Evolution:**
-   - เตรียมบัญชี **Apple Developer** / **Google Play Console** และเผยแพร่รุ่นแรกด้วย **Capacitor** (ดูแลโค้ดเบสเดียวกับ `web/`) หรือพิจารณาแยกทำ **`mobile/` (React Native / Expo + `react-native-ble-plx` + `onnxruntime-react-native`)** เมื่อขยายทีมและต้องการควบคุม CoreBluetooth/Background Service ในระดับ Native ลึกขึ้น
+1. **Background BLE Sync + microSD Store-and-Forward Queue:**
+   - เพิ่ม microSD card บนบอร์ด ESP32-S3-CAM เพื่อเก็บคิวรูปตอนผู้สูงอายุเดินไปกินข้าวห่างจากมือถือ (>10 เมตร) แล้วดูดส่งเข้า `BLECameraManager.swift` อัตโนมัติในพื้นหลังเมื่อกลับมาใกล้กัน ([WEARABLE_BLE_ARCHITECTURE.md](WEARABLE_BLE_ARCHITECTURE.md))
+2. **App Store Release (\$99/ปี) & Android Native Port:**
+   - สมัคร **Apple Developer** เพื่อปล่อย **KinWhy AI Native iOS (`ios/KinWhyAI`)** บน App Store อย่างเป็นทางการ (ไม่ต้อง re-sign ทุก 7 วัน) และพอร์ตแอป **Android Native / Kotlin** พร้อม Core BLE + On-Device ONNX (\$25 Google Play)
+3. **Senior Simple Light Mode (Optional) & Clinical Pilot:**
+   - เพิ่มตัวเลือกโหมดพื้นสว่างฟอนต์ใหญ่แบบ LINE สำหรับผู้สูงอายุที่อยากกดดูจานเอง และนำร่องกับคลินิก/โรงพยาบาลกลุ่มผู้ป่วย NCDs ระยะเริ่มต้น

@@ -272,7 +272,7 @@ struct TodayView: View {
                     .frame(width: 64, height: 64)
 
                 if let latest {
-                    MealMediaImage(localFileName: latest.photoFileName, remotePath: latest.photoPath)
+                    MealMediaImage(localFileName: latest.photoFileName, remotePath: latest.photoPath, thumbnailSize: 140)
                         .frame(width: 60, height: 60)
                         .clipShape(Circle())
                 } else {
@@ -381,7 +381,7 @@ struct TodayView: View {
                         .frame(width: 64, height: 64)
 
                     if let latestPhotoMeal {
-                        MealMediaImage(localFileName: latestPhotoMeal.photoFileName, remotePath: latestPhotoMeal.photoPath)
+                        MealMediaImage(localFileName: latestPhotoMeal.photoFileName, remotePath: latestPhotoMeal.photoPath, thumbnailSize: 140)
                             .frame(width: 60, height: 60)
                             .clipShape(Circle())
                     } else {
@@ -394,7 +394,7 @@ struct TodayView: View {
 
                     if let bal = todayBalance {
                         Text("\(bal.score)")
-                            .font(.system(size: 9.5, weight: .bold, design: .default).monospacedDigit())
+                            .font(.system(size: 10.5, weight: .bold, design: .default).monospacedDigit())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
@@ -787,7 +787,7 @@ struct TodayView: View {
                             }
                         }
                         Text(day.label)
-                            .font(.system(size: 8.5, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(KinWhyTheme.mutedForeground)
                     }
                     .frame(maxWidth: .infinity)
@@ -865,7 +865,7 @@ struct TodayView: View {
                         }
                     }
                     Text(item.label)
-                        .font(.system(size: 8.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                 }
                 .frame(maxWidth: .infinity)
@@ -875,17 +875,20 @@ struct TodayView: View {
 
     // MARK: - Thai Date Formatters
 
+    private static let buddhistCalendar = Calendar(identifier: .buddhist)
+    private static let shortMonthsTh = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+    private static let fullMonthsTh = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
+
     static func shortDateTh(_ date: Date) -> String {
-        let months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
         let comps = Calendar.current.dateComponents([.day, .month], from: date)
-        return "\(comps.day ?? 1) \(months[(comps.month ?? 1) - 1])"
+        let idx = max(0, min(11, (comps.month ?? 1) - 1))
+        return "\(comps.day ?? 1) \(shortMonthsTh[idx])"
     }
 
     static func fullDateTh(_ date: Date) -> String {
-        let months = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
-        let cal = Calendar(identifier: .buddhist)
-        let comps = cal.dateComponents([.day, .month, .year], from: date)
-        return "\(comps.day ?? 1) \(months[max(0, min(11, (comps.month ?? 1) - 1))]) \(comps.year ?? 2569)"
+        let comps = buddhistCalendar.dateComponents([.day, .month, .year], from: date)
+        let idx = max(0, min(11, (comps.month ?? 1) - 1))
+        return "\(comps.day ?? 1) \(fullMonthsTh[idx]) \(comps.year ?? 2569)"
     }
 }
 
@@ -1037,7 +1040,11 @@ private struct MealStoryViewer: View {
             }
         }
         .sheet(item: $detailMeal) { selected in
-            MealDetailView(meal: selected, isReadOnly: ownerPatientId != nil)
+            MealDetailView(
+                meal: selected,
+                isReadOnly: ownerPatientId != nil,
+                targetProfileId: ownerPatientId.map { store.patientProfileId(for: $0) }
+            )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(store.themeMode.colorScheme)

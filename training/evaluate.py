@@ -36,7 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from backend.nutrition import MIN_FOOD_COVERAGE, plate_area  # noqa: E402
-from backend.taxonomy import CLASSES_V3, CLASS_TO_GROUP_SPLIT, FOODSEG103_TO_V3  # noqa: E402
+from backend.taxonomy import CLASSES_V3, CLASSES_V8, CLASS_TO_GROUP_SPLIT, FOODSEG103_TO_V3, V3_TO_V8  # noqa: E402
 
 CACHE = os.path.join(ROOT, "datasets_cache")
 EVAL_GROUPS = ["background", "protein", "carb", "veg", "fruit"]
@@ -57,6 +57,10 @@ DAILY_THAI_DISHES = {
 FS_LUT = np.zeros(256, dtype=np.uint8)
 for _k, _v in FOODSEG103_TO_V3.items():
     FS_LUT[_k] = _v
+
+V3_TO_V8_LUT = np.full(256, IGNORE, dtype=np.uint8)
+for _i, _v in enumerate(V3_TO_V8):
+    V3_TO_V8_LUT[_i] = _v
 
 
 def class_to_eval_group(name: str) -> int:
@@ -135,9 +139,11 @@ def _iou(cm: np.ndarray) -> np.ndarray:
 
 def eval_foodseg(m: Model, limit: int | None) -> Dict[str, object]:
     cm = np.zeros((5, 6), dtype=np.int64)
-    ncls = len(CLASSES_V3)
+    is_v8 = m.classes == CLASSES_V8
+    use_cls = (m.classes == CLASSES_V3) or is_v8
+    cls_names = m.classes if use_cls else CLASSES_V3
+    ncls = len(cls_names)
     cm_cls = np.zeros((ncls, ncls), dtype=np.int64)
-    use_cls = m.classes == CLASSES_V3
     maes: List[float] = []
     n = 0
     for batch in pq.ParquetFile(os.path.join(CACHE, "foodseg103_val.parquet")).iter_batches(batch_size=32, columns=["image", "label"]):
@@ -159,10 +165,12 @@ def eval_foodseg(m: Model, limit: int | None) -> Dict[str, object]:
             p = np.where(p == IGNORE, 5, p)
             cm += np.bincount(g[keep] * 6 + p[keep], minlength=30).reshape(5, 6)
             if use_cls:
-                gg, pp = gt_v3.ravel().astype(np.int64), lab.ravel().astype(np.int64)
+                gt_cls = V3_TO_V8_LUT[gt_v3] if is_v8 else gt_v3
+                valid_cls = gt_cls != IGNORE
+                gg, pp = gt_cls.ravel()[valid_cls.ravel()].astype(np.int64), lab.ravel()[valid_cls.ravel()].astype(np.int64)
                 cm_cls += np.bincount(gg * ncls + pp, minlength=ncls * ncls).reshape(ncls, ncls)
 
-            gt_area = {CLASSES_V3[i]: float(v) for i, v in enumerate(np.bincount(gt_v3.ravel(), minlength=ncls) / gt_v3.size) if v > 0}
+            gt_area = {CLASSES_V3[i]: float(v) for i, v in enumerate(np.bincount(gt_v3.ravel(), minlength=len(CLASSES_V3)) / gt_v3.size) if v > 0}
             a_gt = plate_area(gt_area)["plate_211"]
             a_pr = plate_area(m.class_areas(lab))["plate_211"]
             if a_gt["score"] is not None:
@@ -186,7 +194,7 @@ def eval_foodseg(m: Model, limit: int | None) -> Dict[str, object]:
     if use_cls:
         ci = _iou(cm_cls)
         out["class_mIoU"] = round(float(np.nanmean(ci)) * 100, 2)
-        out["class_IoU"] = {CLASSES_V3[i]: (None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2)) for i in range(ncls)}
+        out["class_IoU"] = {cls_names[i]: (None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2)) for i in range(ncls)}
     return out
 
 
@@ -200,10 +208,12 @@ def eval_masked_parquet(
     Pixels marked uncertain (255) are ignored."""
     if not os.path.exists(path):
         return {}
-    ncls = len(CLASSES_V3)
+    is_v8 = m.classes == CLASSES_V8
+    use_cls = (m.classes == CLASSES_V3) or is_v8
+    cls_names = m.classes if use_cls else CLASSES_V3
+    ncls = len(cls_names)
     cm = np.zeros((5, 6), dtype=np.int64)
     cm_cls = np.zeros((ncls, ncls), dtype=np.int64)
-    use_cls = m.classes == CLASSES_V3
     maes: List[float] = []
     per_dish: Dict[str, List[float]] = {}
     n_rows = 0
@@ -232,10 +242,12 @@ def eval_masked_parquet(
         p = np.where(p == IGNORE, 5, p)
         cm += np.bincount(g[keep] * 6 + p[keep], minlength=30).reshape(5, 6)
         if use_cls:
-            gg, pp = gt.ravel()[valid.ravel()].astype(np.int64), lab.ravel()[valid.ravel()].astype(np.int64)
+            gt_cls = V3_TO_V8_LUT[np.minimum(gt, 255)] if is_v8 else gt
+            valid_cls = gt_cls != IGNORE
+            gg, pp = gt_cls.ravel()[valid_cls.ravel()].astype(np.int64), lab.ravel()[valid_cls.ravel()].astype(np.int64)
             cm_cls += np.bincount(gg * ncls + pp, minlength=ncls * ncls).reshape(ncls, ncls)
         # 2:1:1 on the reviewed pixels only (uncertain pixels removed from both sides).
-        gt_area = {CLASSES_V3[i]: float(v) for i, v in enumerate(np.bincount(gt[valid], minlength=ncls) / max(valid.sum(), 1)) if v > 0}
+        gt_area = {CLASSES_V3[i]: float(v) for i, v in enumerate(np.bincount(gt[valid], minlength=len(CLASSES_V3)) / max(valid.sum(), 1)) if v > 0}
         pl = lab[valid]
         pr_area = {m.classes[i]: float(v) for i, v in enumerate(np.bincount(pl, minlength=len(m.classes)) / max(pl.size, 1)) if v > 0}
         a_gt, a_pr = plate_area(gt_area)["plate_211"], plate_area(pr_area)["plate_211"]
@@ -257,7 +269,7 @@ def eval_masked_parquet(
     if use_cls:
         ci = _iou(cm_cls)
         out["class_mIoU"] = round(float(np.nanmean(ci)) * 100, 2)
-        out["class_IoU"] = {CLASSES_V3[i]: (None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2)) for i in range(ncls)}
+        out["class_IoU"] = {cls_names[i]: (None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2)) for i in range(ncls)}
     return out
 
 

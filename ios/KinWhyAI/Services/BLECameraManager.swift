@@ -7,6 +7,7 @@ enum KinWhyBLEContract {
     static let photoCharUUID = CBUUID(string: "9a520002-7c3d-4e92-b1a0-8f4d2e6c0001")
     static let ctrlCharUUID = CBUUID(string: "9a520003-7c3d-4e92-b1a0-8f4d2e6c0001")
     static let eofSequence: UInt16 = 0xFFFF
+    static let maxFrameBytes = 512 * 1024
 }
 
 enum BLEConnectionState: Equatable {
@@ -68,8 +69,15 @@ final class BLECameraManager: NSObject, ObservableObject {
     private var expectedSeq: UInt16 = 0
     private var isReceivingFrame = false
 
+    private let lastPeripheralKey = "kinwhy.ble.lastPeripheralUUID"
+    private var userInitiatedDisconnect = false
+    private var reconnectTask: Task<Void, Never>?
+
     override init() {
         super.init()
+        if UserDefaults.standard.string(forKey: lastPeripheralKey) != nil {
+            _ = ensureCentral()
+        }
     }
 
     private func ensureCentral() -> CBCentralManager {
@@ -120,6 +128,8 @@ final class BLECameraManager: NSObject, ObservableObject {
 
     func connect(to camera: DiscoveredCamera) {
         stopScan()
+        reconnectTask?.cancel()
+        userInitiatedDisconnect = false
         lastError = nil
         resetFrameBuffer()
         state = .connecting
@@ -130,6 +140,9 @@ final class BLECameraManager: NSObject, ObservableObject {
 
     func disconnect() {
         stopScan()
+        reconnectTask?.cancel()
+        userInitiatedDisconnect = true
+        UserDefaults.standard.removeObject(forKey: lastPeripheralKey)
         if let peripheral = activePeripheral {
             if let photoChar {
                 peripheral.setNotifyValue(false, for: photoChar)
@@ -140,6 +153,23 @@ final class BLECameraManager: NSObject, ObservableObject {
             central?.cancelPeripheralConnection(peripheral)
         }
         cleanupConnection()
+    }
+
+    private func attemptAutoReconnectIfNeeded() {
+        guard !userInitiatedDisconnect,
+              state == .disconnected,
+              let central, central.state == .poweredOn,
+              let uuidStr = UserDefaults.standard.string(forKey: lastPeripheralKey),
+              let uuid = UUID(uuidString: uuidStr),
+              let peripheral = central.retrievePeripherals(withIdentifiers: [uuid]).first else {
+            return
+        }
+        lastError = nil
+        resetFrameBuffer()
+        state = .connecting
+        activePeripheral = peripheral
+        peripheral.delegate = self
+        central.connect(peripheral, options: nil)
     }
 
     func triggerRemoteCapture() {
@@ -252,6 +282,12 @@ final class BLECameraManager: NSObject, ObservableObject {
         }
 
         let payload = data.subdata(in: 2..<data.count)
+        if frameBuffer.count + payload.count > KinWhyBLEContract.maxFrameBytes {
+            resetFrameBuffer()
+            state = .connected
+            lastError = "ขนาดภาพเกินขีดจำกัด (>\(KinWhyBLEContract.maxFrameBytes / 1024) KB)"
+            return
+        }
         frameBuffer.append(payload)
         expectedSeq &+= 1
         receivedBytes = frameBuffer.count
@@ -275,8 +311,11 @@ extension BLECameraManager: CBCentralManagerDelegate {
                 if self.pendingScan {
                     self.pendingScan = false
                     self.startScan()
-                } else if self.state == .bluetoothOff || self.state == .unauthorized {
-                    self.state = .disconnected
+                } else {
+                    if self.state == .bluetoothOff || self.state == .unauthorized {
+                        self.state = .disconnected
+                    }
+                    self.attemptAutoReconnectIfNeeded()
                 }
             case .poweredOff:
                 self.pendingScan = false
@@ -322,6 +361,8 @@ extension BLECameraManager: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            self.userInitiatedDisconnect = false
+            UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: self.lastPeripheralKey)
             self.connectedDeviceName = peripheral.name ?? "KinWhy-Cam"
             self.state = .connected
             peripheral.discoverServices([KinWhyBLEContract.serviceUUID])
@@ -350,6 +391,15 @@ extension BLECameraManager: CBCentralManagerDelegate {
             self.cleanupConnection()
             if let error {
                 self.lastError = "การเชื่อมต่อหลุด: \(error.localizedDescription)"
+            }
+            if !self.userInitiatedDisconnect,
+               UserDefaults.standard.string(forKey: self.lastPeripheralKey) != nil {
+                self.reconnectTask?.cancel()
+                self.reconnectTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { return }
+                    self?.attemptAutoReconnectIfNeeded()
+                }
             }
         }
     }

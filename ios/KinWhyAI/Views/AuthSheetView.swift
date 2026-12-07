@@ -351,7 +351,7 @@ struct AuthSheetView: View {
                     .font(.subheadline)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
-            .padding(.top, 72)
+            .padding(.top, 28)
 
             if store.supabaseURL.isEmpty || store.supabaseAnonKey.isEmpty {
                 bannerRow(
@@ -473,32 +473,33 @@ struct AuthSheetView: View {
                 Rectangle().fill(KinWhyTheme.border).frame(height: 1)
             }
 
-            HStack {
-                Spacer()
-                Button {
-                    Task { await signInGoogle() }
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Circle().fill(KinWhyTheme.pillSurface))
-                            .frame(width: 56, height: 56)
-                            .overlay(Circle().stroke(KinWhyTheme.border, lineWidth: 1))
-
-                        if isGoogleLoading {
-                            ProgressView()
-                                .tint(KinWhyTheme.foreground)
-                        } else {
-                            GoogleGMark()
-                                .frame(width: 22, height: 22)
-                        }
+            Button {
+                Task { await signInGoogle() }
+            } label: {
+                HStack(spacing: 10) {
+                    if isGoogleLoading {
+                        ProgressView()
+                            .tint(KinWhyTheme.foreground)
+                    } else {
+                        GoogleGMark()
+                            .frame(width: 20, height: 20)
+                        Text("ดำเนินการต่อด้วย Google")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(KinWhyTheme.foreground)
                     }
                 }
-                .buttonStyle(PressableStyle(scale: 0.94))
-                .disabled(isGoogleLoading || isLoading)
-                .accessibilityLabel("เข้าสู่ระบบด้วย Google")
-                Spacer()
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
+                )
+                .overlay(Capsule(style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
             }
+            .buttonStyle(PressableStyle(scale: 0.97))
+            .disabled(isGoogleLoading || isLoading)
+            .accessibilityLabel("เข้าสู่ระบบด้วย Google")
 
             HStack(spacing: 5) {
                 Spacer()

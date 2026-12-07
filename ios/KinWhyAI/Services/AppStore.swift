@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import ImageIO
 import Network
 import SwiftUI
 
@@ -8,6 +9,7 @@ final class AppStore: ObservableObject {
     @Published var meals: [StoredMeal] = []
     @Published var profileId: ProfileId = NutritionEngine.defaultProfile
     @Published var themeMode: AppThemeMode = .system
+    @Published var preferOnDeviceOnly: Bool = false
     @Published var cloudURL: String
     @Published var cloudAccessCode: String
     @Published var supabaseURL: String
@@ -41,12 +43,14 @@ final class AppStore: ObservableObject {
     private let imageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 60
+        c.totalCostLimit = 60 * 1024 * 1024
         return c
     }()
 
     private enum PrefKeys {
         static let profileIdPrefix = "kinwhy.profileId."
         static let themeMode = "kinwhy.themeMode"
+        static let preferOnDeviceOnly = "kinwhy.preferOnDeviceOnly"
         static let patientLabelsPrefix = "kinwhy.patientLabels."
         static let myDisplayNamePrefix = "kinwhy.myDisplayName."
         static let myUsernamePrefix = "kinwhy.myUsername."
@@ -90,6 +94,7 @@ final class AppStore: ObservableObject {
         profileId = ProfileId(rawValue: ud.string(forKey: Self.profileIdKey(for: initialUid)) ?? "")
             ?? NutritionEngine.defaultProfile
         themeMode = AppThemeMode(rawValue: ud.string(forKey: PrefKeys.themeMode) ?? "") ?? .system
+        preferOnDeviceOnly = ud.bool(forKey: PrefKeys.preferOnDeviceOnly)
         myDisplayName = ud.string(forKey: Self.myDisplayNameKey(for: initialUid)) ?? ""
         myUsername = ud.string(forKey: Self.myUsernameKey(for: initialUid)) ?? ""
         patientLabels = (ud.dictionary(forKey: Self.patientLabelsKey(for: initialUid)) as? [String: String]) ?? [:]
@@ -278,6 +283,12 @@ final class AppStore: ObservableObject {
         applyThemeToWindows()
     }
 
+    func setPreferOnDeviceOnly(_ enabled: Bool) {
+        preferOnDeviceOnly = enabled
+        UserDefaults.standard.set(enabled, forKey: PrefKeys.preferOnDeviceOnly)
+        notify(enabled ? "เปิดโหมดวิเคราะห์ในเครื่อง 100% แล้ว" : "เปิดใช้ Cloud AI เมื่อออนไลน์แล้ว")
+    }
+
     func applyThemeToWindows() {
         let style: UIUserInterfaceStyle
         switch themeMode {
@@ -380,7 +391,11 @@ final class AppStore: ObservableObject {
         do {
             let result: AnalyzeResult
             let usedLocal: Bool
-            if isOnline && !cloudURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let canUseCloud = supabase.session != nil
+                && !preferOnDeviceOnly
+                && isOnline
+                && !cloudURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if canUseCloud {
                 do {
                     result = try await CloudAnalyzerService.analyze(
                         jpegData: jpegData,
@@ -427,7 +442,8 @@ final class AppStore: ObservableObject {
                 selectedMealForDetail = completed
             }
             if usedLocal {
-                notify("โหมดออฟไลน์ · วิเคราะห์ในเครื่อง (0 บาท)")
+                let privacyMode = supabase.session == nil || preferOnDeviceOnly
+                notify(privacyMode ? "วิเคราะห์ในเครื่อง 100% (รูปไม่ออกจากเครื่อง)" : "โหมดออฟไลน์ · วิเคราะห์ในเครื่อง (0 บาท)")
             }
 
             if supabase.session != nil && completed.isFood && isOnline {
@@ -611,29 +627,64 @@ final class AppStore: ObservableObject {
     }
 
     func clearLocalMeals() {
-        localStore.clearAll()
-        localMeals = []
+        let currentUid = supabase.session?.userId
+        let toRemove = localMeals.filter { $0.ownerUserId == currentUid }
+        for item in toRemove {
+            localStore.deleteMedia(fileName: item.photoFileName)
+            localStore.deleteMedia(fileName: item.overlayFileName)
+        }
+        localMeals.removeAll { $0.ownerUserId == currentUid }
         imageCache.removeAllObjects()
         meals = []
         selectedMealForDetail = nil
-        notify("ลบข้อมูลในเครื่องทั้งหมดแล้ว")
+        persistLocal()
+        notify("ลบข้อมูลในเครื่องของบัญชีนี้แล้ว")
     }
 
-    func cachedImage(fileName: String?) -> UIImage? {
-        guard let fileName, !fileName.isEmpty else { return nil }
-        return imageCache.object(forKey: fileName as NSString)
+    private static func cacheKey(fileName: String, maxPixelSize: CGFloat?) -> NSString {
+        if let maxPixelSize, maxPixelSize > 0 {
+            return "\(fileName)@\(Int(maxPixelSize.rounded()))" as NSString
+        }
+        return fileName as NSString
     }
 
-    /// Loads and pre-decodes a local image off the main thread, with an in-memory cache.
-    func loadImage(fileName: String?) async -> UIImage? {
+    private static func imageCost(_ image: UIImage) -> Int {
+        if let cg = image.cgImage {
+            return cg.bytesPerRow * cg.height
+        }
+        return Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+    }
+
+    func cachedImage(fileName: String?, maxPixelSize: CGFloat? = nil) -> UIImage? {
         guard let fileName, !fileName.isEmpty else { return nil }
-        if let hit = imageCache.object(forKey: fileName as NSString) { return hit }
+        return imageCache.object(forKey: Self.cacheKey(fileName: fileName, maxPixelSize: maxPixelSize))
+    }
+
+    /// Loads and pre-decodes a local image off the main thread, with a byte-bounded in-memory cache.
+    func loadImage(fileName: String?, maxPixelSize: CGFloat? = nil) async -> UIImage? {
+        guard let fileName, !fileName.isEmpty else { return nil }
+        let key = Self.cacheKey(fileName: fileName, maxPixelSize: maxPixelSize)
+        if let hit = imageCache.object(forKey: key) { return hit }
         guard let url = localStore.mediaURL(fileName: fileName) else { return nil }
         let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            if let maxPixelSize, maxPixelSize > 0 {
+                let sourceOpts = [kCGImageSourceShouldCache: false] as CFDictionary
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOpts) else { return nil }
+                let thumbOpts: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSize.rounded())
+                ]
+                guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) else { return nil }
+                return UIImage(cgImage: cg)
+            }
             guard let data = try? Data(contentsOf: url), let ui = UIImage(data: data) else { return nil }
             return ui.preparingForDisplay() ?? ui
         }.value
-        if let img { imageCache.setObject(img, forKey: fileName as NSString) }
+        if let img {
+            imageCache.setObject(img, forKey: key, cost: Self.imageCost(img))
+        }
         return img
     }
 
@@ -750,14 +801,23 @@ final class AppStore: ObservableObject {
         async let patientProfilesTask = supabase.fetchProfiles(userIds: patientIds, url: supabaseURL, anonKey: supabaseAnonKey)
         async let caregiverProfilesTask = supabase.fetchProfiles(userIds: outgoingCaregiverIds, url: supabaseURL, anonKey: supabaseAnonKey)
 
-        var byPatient: [String: [StoredMeal]] = [:]
-        for link in activeAsCaregiver {
-            let list = await supabase.listCloudMeals(
-                forUserId: link.patientId,
-                url: supabaseURL,
-                anonKey: supabaseAnonKey
-            )
-            byPatient[link.patientId] = list
+        let byPatient = await withTaskGroup(of: (String, [StoredMeal]).self) { group in
+            for link in activeAsCaregiver {
+                let pid = link.patientId
+                group.addTask { [supabase, supabaseURL, supabaseAnonKey] in
+                    let list = await supabase.listCloudMeals(
+                        forUserId: pid,
+                        url: supabaseURL,
+                        anonKey: supabaseAnonKey
+                    )
+                    return (pid, list)
+                }
+            }
+            var dict: [String: [StoredMeal]] = [:]
+            for await (pid, list) in group {
+                dict[pid] = list
+            }
+            return dict
         }
 
         let pProfiles = await patientProfilesTask

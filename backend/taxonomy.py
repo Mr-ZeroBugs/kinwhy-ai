@@ -57,6 +57,11 @@ CLASSES_V3: List[str] = [
     "liquid",            # soup, broth, drinks
 ]
 
+# v8 classes (10 classes): drops ambiguous mixed_dish so every region maps to a concrete group.
+CLASSES_V8: List[str] = [c for c in CLASSES_V3 if c != "mixed_dish"]
+V3_KEEP_INDICES_FOR_V8: List[int] = [i for i, c in enumerate(CLASSES_V3) if c != "mixed_dish"]
+V3_TO_V8: List[int] = [CLASSES_V8.index(c) if c != "mixed_dish" else 255 for c in CLASSES_V3]
+
 # Legacy v2 model classes, kept so the old model keeps working until v3 is trained.
 CLASSES_V2: List[str] = [
     "background", "rice", "noodles", "meat_cooked", "egg_fried", "egg_boiled",
@@ -139,6 +144,13 @@ FOODSEG103_TO_V3: Dict[int, int] = {}
 for _name, _ids in _FS.items():
     for _i in _ids:
         FOODSEG103_TO_V3[_i] = CLASSES_V3.index(_name)
+
+# FoodSeg103 class id -> v8 class id (mixed_dish ids map to 255 ignore so they are not treated as background).
+FOODSEG103_TO_V8: Dict[int, int] = {}
+for _name, _ids in _FS.items():
+    _val = 255 if _name == "mixed_dish" else CLASSES_V8.index(_name)
+    for _i in _ids:
+        FOODSEG103_TO_V8[_i] = _val
 
 # v2 (10-class) pseudo-label masks -> v3 ids. Used for the THFOOD-50 / Nutrition5k rows whose
 # masks were produced by the earlier teacher model.

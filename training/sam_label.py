@@ -35,13 +35,14 @@ SHEETS = os.path.join(WORK, "sheets")
 LABELS = os.environ.get("LABELS_FILE", os.path.join(ROOT, "training", "thai_labels.json"))
 # Batch 2 is labelled by a second reviewer (Gemini in Antigravity, see training/LABELING.md).
 LABELS_2 = os.path.join(ROOT, "training", "thai_labels_gemini.json")
-LIST_FILES = ("list.json", "list2.json", "list3.json", "list4.json")  # list3 = FoodCal (training/foodcal_import.py)
+LABELS_TEAM = os.path.join(ROOT, "training", "thai_labels_team.json")
+LIST_FILES = ("list.json", "list2.json", "list3.json", "list4.json", "list5.json", "list6.json")  # list3 = FoodCal, list5/6 = weak/targeted Thai dishes
 CALIB_MAP = os.path.join(WORK, "calib_map.json")
 
 
 def sheet_title(it: dict) -> str:
     # Batch-2 sheets never show the split, so calibration copies look like any other photo.
-    return f"{it['id']}  {it['dish']}" if it["id"].startswith(("g2_", "fc_", "g4_")) else f"{it['id']}  {it['dish']}  ({it['split']})"
+    return f"{it['id']}  {it['dish']}" if it["id"].startswith(("g2_", "fc_", "g4_", "g5_", "g6_")) else f"{it['id']}  {it['dish']}  ({it['split']})"
 
 
 def all_items() -> Dict[str, dict]:
@@ -374,7 +375,7 @@ def final_mask(item_id: str, review: Dict[str, str]) -> np.ndarray:
     return lab
 
 
-def build() -> None:
+def build(train_only: bool = False) -> None:
     """Final masks -> datasets_cache/thai_sam_{test,train}.parquet.
     Batch 1 comes from thai_labels.json; batch 2 from thai_labels_gemini.json (calibration copies excluded)."""
     import train_segformer_v3 as T
@@ -383,12 +384,16 @@ def build() -> None:
     labels = dict(json.load(open(LABELS, encoding="utf-8")))
     calib = set(json.load(open(CALIB_MAP, encoding="utf-8"))) if os.path.exists(CALIB_MAP) else set()
     # A second Gemini window writes thai_labels_gemini_b.json; both are merged (mine win).
-    for extra in (LABELS_2, LABELS_2.replace(".json", "_b.json")):
+    for extra in (LABELS_2, LABELS_2.replace(".json", "_b.json"), LABELS_TEAM):
         if not os.path.exists(extra):
             continue
         for iid, rev in json.load(open(extra, encoding="utf-8")).items():
-            if iid in items and iid not in calib and iid not in labels:
-                labels[iid] = rev
+            if iid in items and iid not in calib:
+                if extra == LABELS_TEAM:
+                    if items[iid].get("split") != "test" and iid not in labels:
+                        labels[iid] = rev
+                elif iid not in labels:
+                    labels[iid] = rev
     rows = {"test": [], "train": [], "foodcal_test": []}
     # FoodCal training photos are used with their polygon-derived labels unless reviewed.
     for iid, it in items.items():
@@ -398,11 +403,13 @@ def build() -> None:
         it = items.get(iid)
         if rev.get("skip") or it is None or it["split"] not in rows:
             continue
+        split = "foodcal_test" if iid.startswith("fc_") and it["split"] == "test" else it["split"]
+        if train_only and split != "train":
+            continue
         im = Image.open(os.path.join(WORK, f"{iid}.jpg")).convert("RGB")
         lab = final_mask(iid, rev)
         jb, pb = T._encode(im, lab)
         # FoodCal test photos are a separate everyday-dish test set, so the Thai test stays comparable.
-        split = "foodcal_test" if iid.startswith("fc_") and it["split"] == "test" else it["split"]
         rows[split].append({"image_bytes": jb, "mask_bytes": pb, "is_food": 1.0,
                             "source": "foodcal" if iid.startswith("fc_") else "thai_sam",
                                   "id": iid, "dish": it["dish"]})
@@ -444,7 +451,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2])
     elif sys.argv[1] == "build":
-        build()
+        build(train_only="--train-only" in sys.argv[2:])
     elif sys.argv[1] == "check":
         check(sys.argv[2:])
     elif sys.argv[1] == "repropose":

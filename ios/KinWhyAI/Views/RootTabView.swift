@@ -10,25 +10,35 @@ struct RootTabView: View {
     @State private var showPhotoPicker = false
     @State private var pickedPhotoItem: PhotosPickerItem?
     @State private var openDeviceRequested = false
+    @State private var openCameraSheetRequested = false
 
     @Namespace private var dockNamespace
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch selectedTab {
-                case 0:
-                    TodayView(
-                        openSettingsRequested: $openDeviceRequested,
-                        onTriggerCapture: { showCaptureSourceDialog = true }
-                    )
-                case 1:
-                    HistoryView()
-                case 2:
-                    DeviceView()
-                default:
-                    SettingsView(onTriggerCapture: { showCaptureSourceDialog = true })
-                }
+            ZStack {
+                TodayView(
+                    openSettingsRequested: $openDeviceRequested,
+                    onTriggerCapture: { showCaptureSourceDialog = true }
+                )
+                .opacity(selectedTab == 0 ? 1 : 0)
+                .allowsHitTesting(selectedTab == 0)
+                .accessibilityHidden(selectedTab != 0)
+
+                HistoryView()
+                    .opacity(selectedTab == 1 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 1)
+                    .accessibilityHidden(selectedTab != 1)
+
+                DeviceView(openCameraSheetRequested: $openCameraSheetRequested)
+                    .opacity(selectedTab == 2 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 2)
+                    .accessibilityHidden(selectedTab != 2)
+
+                SettingsView(onTriggerCapture: { showCaptureSourceDialog = true })
+                    .opacity(selectedTab == 3 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 3)
+                    .accessibilityHidden(selectedTab != 3)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -46,7 +56,7 @@ struct RootTabView: View {
                 floatingDock
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, -10)
+            .padding(.bottom, 4)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: store.toastMessage)
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -56,6 +66,7 @@ struct RootTabView: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                     selectedTab = 2
                 }
+                openCameraSheetRequested = true
                 openDeviceRequested = false
             }
         }
@@ -132,28 +143,35 @@ struct RootTabView: View {
                 selectedTab = 3
             }
         } label: {
-            ZStack {
-                if store.supabase.session != nil {
-                    Text(store.currentUserAvatarInitial)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(KinWhyTheme.primaryButtonForeground)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(KinWhyTheme.primary))
-                } else {
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(KinWhyTheme.pillSurface))
+            VStack(spacing: 2) {
+                ZStack {
+                    if store.supabase.session != nil {
+                        Text(store.currentUserAvatarInitial)
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(KinWhyTheme.primary))
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(KinWhyTheme.pillSurface))
+                    }
                 }
+                .padding(1)
+                .overlay(
+                    Circle()
+                        .stroke(active ? KinWhyTheme.foreground : Color.clear, lineWidth: 1.4)
+                )
+
+                Text("โปรไฟล์")
+                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                    .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
+                    .lineLimit(1)
             }
-            .padding(2)
-            .overlay(
-                Circle()
-                    .stroke(active ? KinWhyTheme.foreground : Color.clear, lineWidth: 1.6)
-            )
             .frame(maxWidth: .infinity)
-            .frame(height: 44)
+            .frame(height: 48)
             .background {
                 if active {
                     Capsule(style: .continuous)
@@ -174,18 +192,23 @@ struct RootTabView: View {
                 selectedTab = index
             }
         } label: {
-            LucideIcon(icon, size: 21)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background {
-                    if active {
-                        Capsule(style: .continuous)
-                            .fill(KinWhyTheme.selectedPillSurface)
-                            .matchedGeometryEffect(id: "activeDockTab", in: dockNamespace)
-                    }
+            VStack(spacing: 2) {
+                LucideIcon(icon, size: 19)
+                Text(title)
+                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background {
+                if active {
+                    Capsule(style: .continuous)
+                        .fill(KinWhyTheme.selectedPillSurface)
+                        .matchedGeometryEffect(id: "activeDockTab", in: dockNamespace)
                 }
-                .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
-                .contentShape(Rectangle())
+            }
+            .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

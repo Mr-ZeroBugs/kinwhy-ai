@@ -21,6 +21,7 @@ struct HistoryView: View {
         let monthLoggedDays: Int
     }
 
+    private static let buddhistCalendar = Calendar(identifier: .buddhist)
     private static let weekdayTh = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"]
     private static let monthNamesTh = [
         "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
@@ -73,7 +74,7 @@ struct HistoryView: View {
 
                     kpiStrip(snap)
 
-                    weekCard
+                    weekCard(snap)
 
                     if showCalendar {
                         calendarCard(snap)
@@ -198,8 +199,9 @@ struct HistoryView: View {
 
     // MARK: - Interactive 7-Day Strip
 
-    private var weekCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func weekCard(_ snap: HistorySnapshot) -> some View {
+        let dayScores = snap.dayMap.compactMapValues { $0.balance?.score }
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("7 วันล่าสุด")
                     .font(.caption.weight(.semibold))
@@ -216,7 +218,7 @@ struct HistoryView: View {
                 }
             }
 
-            WeekStripView(selectedDay: selectedDay) { tappedDay in
+            WeekStripView(selectedDay: selectedDay, precomputedDayScores: dayScores) { tappedDay in
                 let cal = Calendar.current
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                     if let current = selectedDay, cal.isDate(current, inSameDayAs: tappedDay) {
@@ -353,7 +355,7 @@ struct HistoryView: View {
                     Text("\(dayNum)")
                         .font(.system(size: 13, weight: (isSelected || isToday || score != nil) ? .bold : .medium, design: .default).monospacedDigit())
                         .foregroundStyle(
-                            isSelected ? .white :
+                            isSelected ? KinWhyTheme.primaryButtonForeground :
                             isFuture ? KinWhyTheme.mutedForeground.opacity(0.35) :
                             isToday ? KinWhyTheme.primary : KinWhyTheme.foreground
                         )
@@ -556,8 +558,7 @@ struct HistoryView: View {
     }
 
     private func monthYearTh(_ date: Date) -> String {
-        let cal = Calendar(identifier: .buddhist)
-        let comps = cal.dateComponents([.month, .year], from: date)
+        let comps = Self.buddhistCalendar.dateComponents([.month, .year], from: date)
         let monthIdx = max(0, min(11, (comps.month ?? 1) - 1))
         return "\(Self.monthNamesTh[monthIdx]) \(comps.year ?? 2569)"
     }

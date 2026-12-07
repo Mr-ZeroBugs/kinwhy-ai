@@ -1,5 +1,8 @@
 #import "ORTBridge.h"
 #import <onnxruntime/onnxruntime_c_api.h>
+#if __has_include(<onnxruntime/coreml_provider_factory.h>)
+#import <onnxruntime/coreml_provider_factory.h>
+#endif
 
 static NSError *MakeORTError(const OrtApi *api, OrtStatus *status, NSString *fallback) {
     NSString *msg = fallback;
@@ -62,6 +65,16 @@ static NSError *MakeORTError(const OrtApi *api, OrtStatus *status, NSString *fal
 
     (void)_api->SetIntraOpNumThreads(opts, 4);
     (void)_api->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL);
+
+#if __has_include(<onnxruntime/coreml_provider_factory.h>)
+    OrtStatus *coremlStatus = OrtSessionOptionsAppendExecutionProvider_CoreML(
+        opts,
+        COREML_FLAG_ONLY_ENABLE_DEVICE_WITH_ANE | COREML_FLAG_ENABLE_ON_SUBGRAPH
+    );
+    if (coremlStatus != NULL) {
+        _api->ReleaseStatus(coremlStatus);
+    }
+#endif
 
     OrtSession *session = NULL;
     status = _api->CreateSession(_env, modelPath.UTF8String, opts, &session);

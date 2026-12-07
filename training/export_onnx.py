@@ -41,7 +41,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import evaluate as E  # noqa: E402
-from backend.taxonomy import CLASSES_V3  # noqa: E402
+from backend.taxonomy import CLASSES_V3, CLASSES_V8  # noqa: E402
 
 CACHE = os.path.join(ROOT, "datasets_cache")
 MODELS = os.path.join(ROOT, "models")
@@ -201,8 +201,17 @@ def export_model(ckpt_path: str, tag: str, fmt: str = "fp16") -> None:
 
     os.makedirs(MODELS, exist_ok=True)
     os.makedirs(WEB_MODELS, exist_ok=True)
-    model = T.build_model()
-    model.load_state_dict(torch.load(ckpt_path, map_location="cpu", weights_only=True))
+    sd = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+    cls_w = next((v for k, v in sd.items() if k.endswith("classifier.weight")), None)
+    n_cls = int(cls_w.shape[0]) if cls_w is not None else len(CLASSES_V3)
+    classes = CLASSES_V8 if n_cls == len(CLASSES_V8) else CLASSES_V3
+    orig_n = T.NUM_CLASSES
+    T.NUM_CLASSES = n_cls
+    try:
+        model = T.build_model()
+    finally:
+        T.NUM_CLASSES = orig_n
+    model.load_state_dict(sd)
     model.eval()
     fp32_path = os.path.join(MODELS, f"segformer_{tag}_fp32.onnx")
     torch.onnx.export(
@@ -238,7 +247,7 @@ def export_model(ckpt_path: str, tag: str, fmt: str = "fp16") -> None:
     meta = {
         "file": web_name,
         "version": tag,
-        "classes": CLASSES_V3,
+        "classes": classes,
         "input": INPUT,
         "output_stride": 4,
         "mean": MEAN.tolist(),

@@ -25,6 +25,17 @@ final class LocalMealStore: @unchecked Sendable {
         if !fm.fileExists(atPath: mediaDirURL.path) {
             try? fm.createDirectory(at: mediaDirURL, withIntermediateDirectories: true)
         }
+        excludeFromBackup(mediaDirURL)
+        if fm.fileExists(atPath: indexURL.path) {
+            excludeFromBackup(indexURL)
+        }
+    }
+
+    private func excludeFromBackup(_ url: URL) {
+        var target = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? target.setResourceValues(values)
     }
 
     func loadMeals() -> [StoredMeal] {
@@ -38,12 +49,13 @@ final class LocalMealStore: @unchecked Sendable {
     func saveMeals(_ meals: [StoredMeal]) {
         let sorted = meals.sorted { $0.createdAt > $1.createdAt }
         guard let data = try? encoder.encode(sorted) else { return }
-        try? data.write(to: indexURL, options: .atomic)
+        try? data.write(to: indexURL, options: [.atomic, .completeFileProtectionUnlessOpen])
+        excludeFromBackup(indexURL)
     }
 
     func saveMediaData(_ data: Data, fileName: String) {
         let url = mediaDirURL.appendingPathComponent(fileName)
-        try? data.write(to: url, options: .atomic)
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
     }
 
     func loadMediaData(fileName: String?) -> Data? {
@@ -68,5 +80,6 @@ final class LocalMealStore: @unchecked Sendable {
         try? fm.removeItem(at: indexURL)
         try? fm.removeItem(at: mediaDirURL)
         try? fm.createDirectory(at: mediaDirURL, withIntermediateDirectories: true)
+        excludeFromBackup(mediaDirURL)
     }
 }

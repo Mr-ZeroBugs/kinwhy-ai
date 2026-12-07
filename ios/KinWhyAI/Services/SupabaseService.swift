@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import Foundation
 import Security
 import UIKit
@@ -44,10 +45,12 @@ final class SupabaseService: ObservableObject {
     @Published private(set) var session: SupabaseSession?
     @Published private(set) var savedSessions: [SupabaseSession] = []
 
+    private let keychainService = "ai.kinwhy.app"
     private let keychainAccount = "ai.kinwhy.supabase.session"
     private let savedAccountsKeychainAccount = "ai.kinwhy.supabase.saved_sessions"
     private var signedUrlCache: [String: (url: URL, exp: Date)] = [:]
     private var activeAuthSession: ASWebAuthenticationSession?
+    private var inFlightRefreshTask: Task<SupabaseSession, Error>?
     private let authAnchor = WebAuthPresentationAnchor()
 
     private let isoFormatter: ISO8601DateFormatter = {
@@ -107,11 +110,15 @@ final class SupabaseService: ObservableObject {
 
     func signInWithGoogle(url: String, anonKey: String) async throws {
         let cfg = try validateConfig(url: url, anonKey: anonKey)
+        let codeVerifier = Self.generateCodeVerifier()
+        let codeChallenge = Self.pkceChallenge(from: codeVerifier)
         var comps = URLComponents(url: cfg.baseURL.appendingPathComponent("auth/v1/authorize"), resolvingAgainstBaseURL: false)!
         comps.queryItems = [
             URLQueryItem(name: "provider", value: "google"),
             URLQueryItem(name: "redirect_to", value: "kinwhy://auth-callback"),
-            URLQueryItem(name: "prompt", value: "select_account")
+            URLQueryItem(name: "prompt", value: "select_account"),
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "s256")
         ]
         guard let authURL = comps.url else {
             throw SupabaseError.authFailed("ไม่สามารถสร้างลิงก์ Google Login ได้")
@@ -152,6 +159,23 @@ final class SupabaseService: ObservableObject {
         if let errDesc = params["error_description"] ?? params["error"] {
             throw SupabaseError.authFailed(errDesc.removingPercentEncoding ?? errDesc)
         }
+        if let code = params["code"], !code.isEmpty {
+            let tokenEndpoint = cfg.baseURL.appendingPathComponent("auth/v1/token")
+            var tokenComps = URLComponents(url: tokenEndpoint, resolvingAgainstBaseURL: false)!
+            tokenComps.queryItems = [URLQueryItem(name: "grant_type", value: "pkce")]
+
+            var req = URLRequest(url: tokenComps.url!)
+            req.httpMethod = "POST"
+            req.setValue(cfg.key, forHTTPHeaderField: "apikey")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: [
+                "auth_code": code,
+                "code_verifier": codeVerifier
+            ])
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try handleAuthResponse(data: data, resp: resp)
+            return
+        }
         guard let accessToken = params["access_token"], !accessToken.isEmpty else {
             throw SupabaseError.authFailed("ไม่พบ access token จาก Google (กรุณาเพิ่ม kinwhy://auth-callback ใน Supabase Redirect URLs)")
         }
@@ -178,6 +202,28 @@ final class SupabaseService: ObservableObject {
             email: email
         )
         persistActiveSession(newSession)
+    }
+
+    private static func generateCodeVerifier() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if status != errSecSuccess {
+            let fallback = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "")
+            return base64URLEncode(Data(fallback.utf8))
+        }
+        return base64URLEncode(Data(bytes))
+    }
+
+    private static func pkceChallenge(from verifier: String) -> String {
+        let digest = SHA256.hash(data: Data(verifier.utf8))
+        return base64URLEncode(Data(digest))
+    }
+
+    private static func base64URLEncode(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 
     private static func parseCallbackParams(from url: URL) -> [String: String] {
@@ -228,6 +274,8 @@ final class SupabaseService: ObservableObject {
         guard let target = savedSessions.first(where: { $0.userId == userId }) else {
             return false
         }
+        inFlightRefreshTask?.cancel()
+        inFlightRefreshTask = nil
         session = target
         saveSessionToKeychain(target)
         signedUrlCache.removeAll()
@@ -242,6 +290,8 @@ final class SupabaseService: ObservableObject {
     }
 
     func signOut(url: String, anonKey: String) async {
+        inFlightRefreshTask?.cancel()
+        inFlightRefreshTask = nil
         let signedOutUserId = session?.userId
         if let current = session, let cfg = try? validateConfig(url: url, anonKey: anonKey) {
             var req = URLRequest(url: cfg.baseURL.appendingPathComponent("auth/v1/logout"))
@@ -309,21 +359,41 @@ final class SupabaseService: ObservableObject {
             throw SupabaseError.authFailed("ยังไม่ได้เข้าสู่ระบบ")
         }
         if Date().timeIntervalSince1970 >= current.expiresAt - 60 {
-            let endpoint = cfg.baseURL.appendingPathComponent("auth/v1/token")
-            var comps = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
-            comps.queryItems = [URLQueryItem(name: "grant_type", value: "refresh_token")]
+            let refreshTask: Task<SupabaseSession, Error>
+            if let existing = inFlightRefreshTask {
+                refreshTask = existing
+            } else {
+                let refreshToken = current.refreshToken
+                let task = Task<SupabaseSession, Error> { [weak self] in
+                    guard let self else {
+                        throw SupabaseError.authFailed("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่")
+                    }
+                    let endpoint = cfg.baseURL.appendingPathComponent("auth/v1/token")
+                    var comps = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+                    comps.queryItems = [URLQueryItem(name: "grant_type", value: "refresh_token")]
 
-            var req = URLRequest(url: comps.url!)
-            req.httpMethod = "POST"
-            req.setValue(cfg.key, forHTTPHeaderField: "apikey")
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": current.refreshToken])
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            try handleAuthResponse(data: data, resp: resp)
-            guard let refreshed = session else {
-                throw SupabaseError.authFailed("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่")
+                    var req = URLRequest(url: comps.url!)
+                    req.httpMethod = "POST"
+                    req.setValue(cfg.key, forHTTPHeaderField: "apikey")
+                    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    req.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    try Task.checkCancellation()
+                    try self.handleAuthResponse(data: data, resp: resp)
+                    guard let refreshed = self.session else {
+                        throw SupabaseError.authFailed("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่")
+                    }
+                    return refreshed
+                }
+                inFlightRefreshTask = task
+                refreshTask = task
             }
-            current = refreshed
+            defer {
+                if inFlightRefreshTask == refreshTask {
+                    inFlightRefreshTask = nil
+                }
+            }
+            current = try await refreshTask.value
         }
         return (cfg.baseURL, cfg.key, current.accessToken, current.userId)
     }
@@ -541,6 +611,7 @@ final class SupabaseService: ObservableObject {
             "advice": meal.advice ?? [],
             "photo_path": media.photoPath as Any,
             "overlay_path": media.overlayPath as Any,
+            // web/supabase/schema.sql enforces check (source in ('web', 'wearable'))
             "source": meal.source == .wearable ? "wearable" : "web",
             "model_version": meal.modelVersion ?? "v7"
         ]
@@ -775,61 +846,113 @@ final class SupabaseService: ObservableObject {
         guard let data = try? JSONEncoder().encode(session) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: keychainAccount
         ]
         SecItemDelete(query as CFDictionary)
         var attrs = query
         attrs[kSecValueData as String] = data
+        attrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
     private func loadSessionFromKeychain() -> SupabaseSession? {
-        let query: [String: Any] = [
+        let scopedQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: keychainAccount,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return try? JSONDecoder().decode(SupabaseSession.self, from: data)
-    }
+        if SecItemCopyMatching(scopedQuery as CFDictionary, &result) == errSecSuccess,
+           let data = result as? Data,
+           let decoded = try? JSONDecoder().decode(SupabaseSession.self, from: data) {
+            return decoded
+        }
 
-    private func deleteSessionFromKeychain() {
-        let query: [String: Any] = [
+        let legacyQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var legacyResult: AnyObject?
+        guard SecItemCopyMatching(legacyQuery as CFDictionary, &legacyResult) == errSecSuccess,
+              let data = legacyResult as? Data,
+              let decoded = try? JSONDecoder().decode(SupabaseSession.self, from: data) else {
+            return nil
+        }
+        let legacyDelete: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: keychainAccount
         ]
-        SecItemDelete(query as CFDictionary)
+        SecItemDelete(legacyDelete as CFDictionary)
+        saveSessionToKeychain(decoded)
+        return decoded
+    }
+
+    private func deleteSessionFromKeychain() {
+        let scopedQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(scopedQuery as CFDictionary)
+        let legacyQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(legacyQuery as CFDictionary)
     }
 
     private func saveSavedSessionsToKeychain(_ list: [SupabaseSession]) {
         guard let data = try? JSONEncoder().encode(list) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: savedAccountsKeychainAccount
         ]
         SecItemDelete(query as CFDictionary)
         var attrs = query
         attrs[kSecValueData as String] = data
+        attrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
     private func loadSavedSessionsFromKeychain() -> [SupabaseSession] {
-        let query: [String: Any] = [
+        let scopedQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: savedAccountsKeychainAccount,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess,
-              let data = result as? Data,
+        if SecItemCopyMatching(scopedQuery as CFDictionary, &result) == errSecSuccess,
+           let data = result as? Data,
+           let decoded = try? JSONDecoder().decode([SupabaseSession].self, from: data) {
+            return decoded
+        }
+
+        let legacyQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: savedAccountsKeychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var legacyResult: AnyObject?
+        guard SecItemCopyMatching(legacyQuery as CFDictionary, &legacyResult) == errSecSuccess,
+              let data = legacyResult as? Data,
               let decoded = try? JSONDecoder().decode([SupabaseSession].self, from: data) else {
             return []
         }
+        let legacyDelete: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: savedAccountsKeychainAccount
+        ]
+        SecItemDelete(legacyDelete as CFDictionary)
+        saveSavedSessionsToKeychain(decoded)
         return decoded
     }
 }

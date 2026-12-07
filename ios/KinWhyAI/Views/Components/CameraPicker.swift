@@ -50,6 +50,7 @@ struct MealMediaImage: View {
     let localFileName: String?
     let remotePath: String?
     var contentMode: ContentMode = .fill
+    var thumbnailSize: CGFloat? = nil
 
     @State private var local: UIImage?
     @State private var remoteURL: URL?
@@ -58,7 +59,7 @@ struct MealMediaImage: View {
 
     var body: some View {
         Group {
-            if let img = local ?? store.cachedImage(fileName: localFileName) {
+            if let img = local ?? store.cachedImage(fileName: localFileName, maxPixelSize: thumbnailSize) {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
@@ -82,9 +83,9 @@ struct MealMediaImage: View {
                 emptyFallback
             }
         }
-        .task(id: "\(localFileName ?? "")|\(remotePath ?? "")") {
+        .task(id: "\(localFileName ?? "")|\(remotePath ?? "")|\(thumbnailSize.map { Int($0.rounded()) } ?? 0)") {
             isLoading = true
-            if let img = await store.loadImage(fileName: localFileName) {
+            if let img = await store.loadImage(fileName: localFileName, maxPixelSize: thumbnailSize) {
                 local = img
                 isLoading = false
                 return

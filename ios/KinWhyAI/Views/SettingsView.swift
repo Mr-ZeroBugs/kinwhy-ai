@@ -6,6 +6,7 @@ struct SettingsView: View {
 
     @State private var showSettingsSheet = false
     @State private var showAuthSheet = false
+    @State private var showFollowSheet = false
     @State private var activeHighlight: ProfileHighlight = .all
     @State private var activeTab: OwnProfileTab = .photos
     @Namespace private var ownTabNamespace
@@ -182,6 +183,13 @@ struct SettingsView: View {
             .sheet(isPresented: $showAuthSheet) {
                 AuthSheetView()
             }
+            .sheet(isPresented: $showFollowSheet) {
+                FollowByCodeSheet(onRequireAuth: {
+                    showAuthSheet = true
+                })
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+            }
         }
     }
 
@@ -351,7 +359,7 @@ struct SettingsView: View {
             }
 
             Button {
-                showSettingsSheet = true
+                showFollowSheet = true
             } label: {
                 LucideIcon("user-plus", size: 15)
                     .foregroundStyle(KinWhyTheme.foreground)
@@ -481,7 +489,8 @@ struct SettingsView: View {
                                         MealMediaImage(
                                             localFileName: meal.photoFileName,
                                             remotePath: meal.photoPath,
-                                            contentMode: .fill
+                                            contentMode: .fill,
+                                            thumbnailSize: 280
                                         )
                                         .frame(width: geo.size.width, height: geo.size.height)
                                         .clipped()
@@ -549,6 +558,7 @@ private struct SettingsSheetView: View {
                     accountCard
                     themeCard
                     profileCard
+                    privacyCard
                     groupedLinksCard
                 }
                 .padding(.horizontal, 20)
@@ -701,6 +711,27 @@ private struct SettingsSheetView: View {
         .ceramicCard(cornerRadius: 24, padding: 18)
     }
 
+    private var privacyCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(
+                get: { store.preferOnDeviceOnly },
+                set: { store.setPreferOnDeviceOnly($0) }
+            )) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ความเป็นส่วนตัว (On-Device AI)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(KinWhyTheme.foreground)
+                    Text("รันโมเดล SegFormer บนเครื่อง iPhone 100% โดยไม่ส่งรูปขึ้น Cloud AI")
+                        .font(.caption)
+                        .foregroundStyle(KinWhyTheme.mutedForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(KinWhyTheme.brand)
+        }
+        .ceramicCard(cornerRadius: 24, padding: 18)
+    }
+
     private var groupedLinksCard: some View {
         VStack(spacing: 0) {
             Button {
@@ -780,6 +811,7 @@ private struct SettingsSheetView: View {
 private struct CaregiverSettingsView: View {
     @EnvironmentObject private var store: AppStore
     @State private var inviteInput = ""
+    @State private var linkToRevoke: CaregiverLink? = nil
 
     var body: some View {
         Form {
@@ -880,7 +912,7 @@ private struct CaregiverSettingsView: View {
 
                                     if isPatient {
                                         Button(role: .destructive) {
-                                            Task { await store.revokeInviteLink(link.id) }
+                                            linkToRevoke = link
                                         } label: {
                                             Image(systemName: "trash")
                                         }
@@ -895,6 +927,30 @@ private struct CaregiverSettingsView: View {
         }
         .navigationTitle("ครอบครัว / ผู้ดูแล")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            linkToRevoke?.status == "active" ? "ยกเลิกสิทธิ์ผู้ดูแลคนนี้?" : "ยกเลิกรหัสเชิญนี้?",
+            isPresented: Binding(
+                get: { linkToRevoke != nil },
+                set: { if !$0 { linkToRevoke = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("ยืนยันการยกเลิก", role: .destructive) {
+                if let target = linkToRevoke {
+                    linkToRevoke = nil
+                    Task { await store.revokeInviteLink(target.id) }
+                }
+            }
+            Button("ปิด", role: .cancel) {
+                linkToRevoke = nil
+            }
+        } message: {
+            if linkToRevoke?.status == "active" {
+                Text("ผู้ดูแลคนนี้จะไม่สามารถดูมื้ออาหารของคุณได้อีกต่อไป")
+            } else {
+                Text("รหัสเชิญนี้จะไม่สามารถใช้งานได้อีก")
+            }
+        }
     }
 }
 
@@ -1049,7 +1105,7 @@ struct PatientProfileView: View {
                 Text("จะแสดงเป็น #ชื่อเล่น เฉพาะในเครื่องของคุณ (ลบข้อความออกเพื่อล้างชื่อเล่น)")
             }
             .sheet(item: $selectedMeal) { meal in
-                MealDetailView(meal: meal, isReadOnly: true)
+                MealDetailView(meal: meal, isReadOnly: true, targetProfileId: patientProfileId)
                     .preferredColorScheme(store.themeMode.colorScheme)
             }
         }
@@ -1226,7 +1282,8 @@ struct PatientProfileView: View {
                                         MealMediaImage(
                                             localFileName: meal.photoFileName,
                                             remotePath: meal.photoPath,
-                                            contentMode: .fill
+                                            contentMode: .fill,
+                                            thumbnailSize: 280
                                         )
                                         .frame(width: geo.size.width, height: geo.size.height)
                                         .clipped()

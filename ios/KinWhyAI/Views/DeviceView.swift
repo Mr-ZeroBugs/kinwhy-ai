@@ -2,12 +2,24 @@ import SwiftUI
 
 struct DeviceView: View {
     @EnvironmentObject private var store: AppStore
+    @Binding var openCameraSheetRequested: Bool
 
     @State private var isCreatingInvite = false
     @State private var showFollowSheet = false
     @State private var showCameraSheet = false
     @State private var showAuthSheet = false
     @State private var selectedPatient: PatientTarget? = nil
+    @State private var linkToRevoke: CaregiverLink? = nil
+
+    init(openCameraSheetRequested: Binding<Bool> = .constant(false)) {
+        self._openCameraSheetRequested = openCameraSheetRequested
+    }
+
+    private static let hmFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
 
     private struct PatientTarget: Identifiable {
         let id: String
@@ -62,6 +74,42 @@ struct DeviceView: View {
             }
             .sheet(item: $selectedPatient) { target in
                 PatientProfileView(link: target.link, fallbackIndex: target.index)
+            }
+            .onChange(of: openCameraSheetRequested) { _, requested in
+                if requested {
+                    showCameraSheet = true
+                    openCameraSheetRequested = false
+                }
+            }
+            .onAppear {
+                if openCameraSheetRequested {
+                    showCameraSheet = true
+                    openCameraSheetRequested = false
+                }
+            }
+            .confirmationDialog(
+                linkToRevoke?.status == "active" ? "ยกเลิกสิทธิ์ผู้ดูแลคนนี้?" : "ยกเลิกรหัสเชิญนี้?",
+                isPresented: Binding(
+                    get: { linkToRevoke != nil },
+                    set: { if !$0 { linkToRevoke = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("ยืนยันการยกเลิก", role: .destructive) {
+                    if let target = linkToRevoke {
+                        linkToRevoke = nil
+                        Task { await store.revokeInviteLink(target.id) }
+                    }
+                }
+                Button("ปิด", role: .cancel) {
+                    linkToRevoke = nil
+                }
+            } message: {
+                if linkToRevoke?.status == "active" {
+                    Text("ผู้ดูแลคนนี้จะไม่สามารถดูมื้ออาหารของคุณได้อีกต่อไป")
+                } else {
+                    Text("รหัสเชิญนี้จะไม่สามารถใช้งานได้อีก")
+                }
             }
         }
     }
@@ -201,10 +249,23 @@ struct DeviceView: View {
                 .buttonStyle(.plain)
             } else {
                 VStack(spacing: 12) {
+                    let todayStart = Calendar.current.startOfDay(for: Date())
                     ForEach(Array(followed.enumerated()), id: \.element.id) { idx, link in
                         let realName = store.patientRealName(for: link, index: idx)
                         let tag = store.patientNicknameTag(for: link.patientId)
                         let initial = realName.first.map { String($0).uppercased() } ?? "K"
+                        let foodMeals = (store.patientMealsById[link.patientId] ?? [])
+                            .filter { $0.status == .done && $0.isFood }
+                            .sorted { $0.createdAt > $1.createdAt }
+                        let todayMeals = foodMeals.filter { $0.createdAt >= todayStart }
+                        let todayScored = todayMeals.filter { $0.hasRatio }
+                        let todayBalance = NutritionEngine.dailyBalance(
+                            meals: todayScored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
+                            profile: store.patientProfileId(for: link.patientId)
+                        )
+                        let statusSubtitle = todayMeals.first.map {
+                            "ล่าสุด \(Self.hmFormatter.string(from: $0.createdAt)) น."
+                        } ?? "วันนี้ยังไม่บันทึก"
 
                         Button {
                             selectedPatient = PatientTarget(id: link.id, link: link, index: idx)
@@ -216,20 +277,35 @@ struct DeviceView: View {
                                     .frame(width: 44, height: 44)
                                     .background(Circle().fill(KinWhyTheme.primary))
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(realName)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(KinWhyTheme.foreground)
-                                        .lineLimit(1)
-                                    if let tag {
-                                        Text(tag)
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(KinWhyTheme.brand)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(realName)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(KinWhyTheme.foreground)
                                             .lineLimit(1)
+                                        if let tag {
+                                            Text(tag)
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(KinWhyTheme.brand)
+                                                .lineLimit(1)
+                                        }
                                     }
+                                    Text(statusSubtitle)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(KinWhyTheme.mutedForeground)
+                                        .lineLimit(1)
                                 }
 
                                 Spacer()
+
+                                if let bal = todayBalance {
+                                    Text("\(bal.score)")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(Capsule().fill(KinWhyTheme.scoreColor(bal.score)))
+                                }
 
                                 Image(systemName: "chevron.right")
                                     .font(.caption2.weight(.semibold))
@@ -291,7 +367,7 @@ struct DeviceView: View {
                     }
 
                     Button(role: .destructive) {
-                        Task { await store.revokeInviteLink(pending.id) }
+                        linkToRevoke = pending
                     } label: {
                         Image(systemName: "xmark")
                             .font(.caption2.weight(.bold))
@@ -359,7 +435,7 @@ struct DeviceView: View {
                     Spacer()
 
                     Button("ยกเลิก", role: .destructive) {
-                        Task { await store.revokeInviteLink(link.id) }
+                        linkToRevoke = link
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.destructive)
