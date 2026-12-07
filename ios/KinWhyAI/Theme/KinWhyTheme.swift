@@ -1,42 +1,89 @@
 import SwiftUI
+import UIKit
+
+enum AppThemeMode: String, CaseIterable, Identifiable {
+    case dark
+    case light
+    case system
+
+    var id: String { rawValue }
+
+    var labelTh: String {
+        switch self {
+        case .dark: return "มืด"
+        case .light: return "สว่าง"
+        case .system: return "ตามระบบ"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return nil
+        }
+    }
+}
 
 enum KinWhyTheme {
-    // Apple Fitness–inspired OLED Dark Liquid Glass Palette
-    static let background = Color(hex: 0x000000)
-    static let foreground = Color(hex: 0xFFFFFF)
-    static let primary = Color(hex: 0x30D158)
-    static let muted = Color(hex: 0x2C2C2E)
-    static let mutedForeground = Color(hex: 0x8E8E93)
-    static let accent = Color(hex: 0x30D158).opacity(0.16)
-    static let border = Color.white.opacity(0.10)
-    static let pillSurface = Color.white.opacity(0.10)
-    static let surfaceTrack = Color.white.opacity(0.12)
+    // Adaptive Light & OLED Dark Liquid Glass Palette
+    // Flat, monochrome, photo-first (Instagram-like). Colour comes from food data + photos only.
+    static let background = Color.adaptive(light: 0xFFFFFF, dark: 0x000000)
+    static let foreground = Color.adaptive(light: 0x0A0A0A, dark: 0xFFFFFF)
+    /// UI chrome accent = ink (black on light, white on dark). Green is reserved for `brand`/`veg`/`good`.
+    static let primary = Color.adaptive(light: 0x0A0A0A, dark: 0xFFFFFF)
+    static let brand = Color.adaptive(light: 0x16A34A, dark: 0x30D158)
+    static let primaryButtonForeground = Color.adaptive(light: 0xFFFFFF, dark: 0x000000)
+    static let muted = Color.adaptive(light: 0xF3F5F7, dark: 0x262626)
+    static let mutedForeground = Color.adaptive(light: 0x737373, dark: 0xA8A8A8)
+    static let accent = Color.adaptive(light: 0x000000, lightAlpha: 0.06, dark: 0xFFFFFF, darkAlpha: 0.12)
+    static let border = Color.adaptive(light: 0x000000, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.14)
+    static let pillSurface = Color.adaptive(light: 0xF3F5F7, dark: 0x262626)
+    static let selectedPillSurface = Color.adaptive(light: 0xE9ECEF, dark: 0x3A3A3C)
+    static let surfaceTrack = Color.adaptive(light: 0x000000, lightAlpha: 0.07, dark: 0xFFFFFF, darkAlpha: 0.14)
+    static let plateSurface = Color.adaptive(light: 0xF7F8FA, dark: 0x1C1C1E)
+    static let storyGap = Color.adaptive(light: 0xFFFFFF, dark: 0x000000)
 
-    // Food-group semantic palette (vibrant Apple Fitness accents)
-    static let veg = Color(hex: 0x30D158)
-    static let carb = Color(hex: 0xFF9F0A)
-    static let protein = Color(hex: 0xFF375F)
-    static let fruit = Color(hex: 0xBF5AF2)
+    // Food-group semantic palette
+    static let veg = Color.adaptive(light: 0x16A34A, dark: 0x30D158)
+    static let carb = Color.adaptive(light: 0xD97706, dark: 0xFF9F0A)
+    static let protein = Color.adaptive(light: 0xE11D48, dark: 0xFF375F)
+    static let fruit = Color.adaptive(light: 0x9333EA, dark: 0xBF5AF2)
     static let vegIcon = "leaf"
     static let carbIcon = "wheat"
     static let proteinIcon = "drumstick"
-    static let good = Color(hex: 0x30D158)
-    static let ok = Color(hex: 0xFF9F0A)
-    static let low = Color(hex: 0xFF453A)
-    static let destructive = Color(hex: 0xFF453A)
+    static let good = Color.adaptive(light: 0x16A34A, dark: 0x30D158)
+    static let ok = Color.adaptive(light: 0xD97706, dark: 0xFF9F0A)
+    static let low = Color.adaptive(light: 0xDC2626, dark: 0xFF453A)
+    static let destructive = Color.adaptive(light: 0xDC2626, dark: 0xFF453A)
 
-    static let ceramicSurface = Color(hex: 0x161618).opacity(0.86)
-    static let glassSurface = Color(hex: 0x1A1A1E).opacity(0.76)
+    static let ceramicSurface = Color.adaptive(light: 0xF7F8FA, dark: 0x1A1A1A)
+    static let glassSurface = Color.adaptive(light: 0xF7F8FA, dark: 0x1A1A1A)
+    static let dockSurface = Color.adaptive(light: 0xFFFFFF, lightAlpha: 0.24, dark: 0x1C1C1E, darkAlpha: 0.28)
 
     static let specularStroke = LinearGradient(
         colors: [
-            Color.white.opacity(0.24),
-            Color.white.opacity(0.04),
-            Color.white.opacity(0.12)
+            Color.white.opacity(0.45),
+            Color.white.opacity(0.08),
+            Color.white.opacity(0.24)
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+
+    static func specularStroke(for scheme: ColorScheme) -> LinearGradient {
+        LinearGradient(
+            colors: scheme == .dark
+                ? [Color.white.opacity(0.24), Color.white.opacity(0.04), Color.white.opacity(0.12)]
+                : [Color.white.opacity(0.95), Color.white.opacity(0.35), Color.white.opacity(0.75)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    static func glassOuterRim(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
+    }
 
     static func scoreColor(_ score: Int) -> Color {
         if score >= 70 { return good }
@@ -52,9 +99,24 @@ extension Color {
         let b = Double(hex & 0xFF) / 255.0
         self.init(.sRGB, red: r, green: g, blue: b, opacity: alpha)
     }
+
+    static func adaptive(light: UInt32, lightAlpha: Double = 1.0, dark: UInt32, darkAlpha: Double = 1.0) -> Color {
+        Color(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let hex = isDark ? dark : light
+            let alpha = isDark ? darkAlpha : lightAlpha
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+                green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+                blue: CGFloat(hex & 0xFF) / 255.0,
+                alpha: alpha
+            )
+        })
+    }
 }
 
 struct CeramicCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     var cornerRadius: CGFloat = 24
     var paddingAmount: CGFloat = 18
 
@@ -62,22 +124,14 @@ struct CeramicCardModifier: ViewModifier {
         content
             .padding(paddingAmount)
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.thinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(KinWhyTheme.ceramicSurface)
-                    )
+                RoundedRectangle(cornerRadius: min(cornerRadius, 22), style: .continuous)
+                    .fill(KinWhyTheme.ceramicSurface)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(KinWhyTheme.specularStroke, lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
     }
 }
 
 struct GlassPanelModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     var cornerRadius: CGFloat = 28
     var paddingAmount: CGFloat = 20
 
@@ -85,31 +139,29 @@ struct GlassPanelModifier: ViewModifier {
         content
             .padding(paddingAmount)
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(KinWhyTheme.glassSurface)
-                    )
+                RoundedRectangle(cornerRadius: min(cornerRadius, 24), style: .continuous)
+                    .fill(KinWhyTheme.glassSurface)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(KinWhyTheme.specularStroke, lineWidth: 1.2)
-            )
-            .shadow(color: Color.black.opacity(0.45), radius: 22, x: 0, y: 10)
     }
 }
 
 struct LiquidGlassDockModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
     func body(content: Content) -> some View {
         // Fill AND stroke live in the background so the rim never draws on top of content (e.g. the camera button).
         content
             .background {
                 Capsule(style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .overlay(Capsule(style: .continuous).fill(Color(hex: 0x18181C).opacity(0.58)))
-                    .overlay(Capsule(style: .continuous).stroke(KinWhyTheme.specularStroke, lineWidth: 1.2))
-                    .shadow(color: Color.black.opacity(0.45), radius: 20, x: 0, y: 8)
+                    .overlay(Capsule(style: .continuous).fill(KinWhyTheme.dockSurface))
+                    .overlay(Capsule(style: .continuous).stroke(KinWhyTheme.border, lineWidth: 0.5))
+                    .shadow(
+                        color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
+                        radius: 16,
+                        x: 0,
+                        y: 6
+                    )
             }
     }
 }
@@ -161,40 +213,10 @@ extension View {
 }
 
 struct KinWhyBackdrop: View {
-    @State private var drift = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        ZStack {
-            KinWhyTheme.background
-
-            // Radial-gradient blobs (no blur filter) keep the animated backdrop cheap on the GPU.
-            GeometryReader { geo in
-                blob(KinWhyTheme.primary, size: 460, opacity: 0.07)
-                    .offset(x: drift ? geo.size.width * 0.34 : geo.size.width * 0.14, y: drift ? -90 : -10)
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
-                drift = true
-            }
-        }
-    }
-
-    private func blob(_ color: Color, size: CGFloat, opacity: Double) -> some View {
-        Circle()
-            .fill(
-                RadialGradient(
-                    colors: [color.opacity(opacity), color.opacity(0)],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: size / 2
-                )
-            )
-            .frame(width: size, height: size)
+        KinWhyTheme.background
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
     }
 }
 

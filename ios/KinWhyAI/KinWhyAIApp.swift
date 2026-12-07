@@ -8,7 +8,10 @@ struct KinWhyAIApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(store.themeMode.colorScheme)
+                .onAppear {
+                    store.applyThemeToWindows()
+                }
         }
     }
 }

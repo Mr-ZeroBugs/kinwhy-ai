@@ -23,7 +23,7 @@ struct ActivityRingsView: View {
             if let score {
                 VStack(spacing: 0) {
                     Text("\(score)")
-                        .font(.system(size: size * 0.24, weight: .bold, design: .rounded))
+                        .font(.system(size: size * 0.24, weight: .bold, design: .default))
                         .monospacedDigit()
                         .foregroundStyle(KinWhyTheme.foreground)
                         .contentTransition(.numericText())
@@ -144,7 +144,7 @@ struct WeekStripView: View {
                         .stroke(KinWhyTheme.scoreColor(score), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Text("\(day.dayNumber)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 10, weight: .bold, design: .default).monospacedDigit())
                         .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.foreground)
                 } else {
                     Circle()
@@ -153,7 +153,7 @@ struct WeekStripView: View {
                             style: StrokeStyle(lineWidth: 2, dash: [2, 4])
                         )
                     Text("\(day.dayNumber)")
-                        .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(.system(size: 10, weight: .medium, design: .default).monospacedDigit())
                         .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
                 }
             }

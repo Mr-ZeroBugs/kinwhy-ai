@@ -5,6 +5,7 @@ struct MealDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let meal: StoredMeal
+    var isReadOnly: Bool = false
     @State private var showOverlay = true
 
     private var currentMeal: StoredMeal {
@@ -66,12 +67,7 @@ struct MealDetailView: View {
                                 .padding(14)
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                .stroke(Color.white.opacity(0.16), lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 6)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                     if currentMeal.status == .analyzing {
                         HStack(spacing: 12) {
@@ -123,12 +119,14 @@ struct MealDetailView: View {
 
                             ShareBarsView(ratio: currentMeal.ratio, target: profile.target)
 
-                            HStack(spacing: 6) {
-                                typePill("มื้อหลัก", type: .main_meal)
-                                typePill("ของว่าง", type: .snack)
+                            if !isReadOnly {
+                                HStack(spacing: 6) {
+                                    typePill("มื้อหลัก", type: .main_meal)
+                                    typePill("ของว่าง", type: .snack)
+                                }
+                                .padding(4)
+                                .background(Capsule().fill(KinWhyTheme.pillSurface))
                             }
-                            .padding(4)
-                            .background(Capsule().fill(KinWhyTheme.pillSurface))
                         }
                         .glassPanel()
 
@@ -171,18 +169,20 @@ struct MealDetailView: View {
                         }
                     }
 
-                    Button(role: .destructive) {
-                        Task {
-                            await store.deleteMeal(currentMeal)
-                            dismiss()
+                    if !isReadOnly {
+                        Button(role: .destructive) {
+                            Task {
+                                await store.deleteMeal(currentMeal)
+                                dismiss()
+                            }
+                        } label: {
+                            Text("ลบมื้อนี้")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
                         }
-                    } label: {
-                        Text("ลบมื้อนี้")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
+                        .ceramicCard(cornerRadius: 20, padding: 2)
                     }
-                    .ceramicCard(cornerRadius: 20, padding: 2)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
@@ -211,8 +211,7 @@ struct MealDetailView: View {
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .background(Capsule().fill(isSelected ? Color.white.opacity(0.18) : .clear))
-                .shadow(color: isSelected ? .black.opacity(0.18) : .clear, radius: 4, x: 0, y: 2)
+                .background(Capsule().fill(isSelected ? KinWhyTheme.selectedPillSurface : .clear))
                 .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
         }
         .buttonStyle(.plain)

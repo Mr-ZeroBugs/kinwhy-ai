@@ -106,7 +106,7 @@ struct HistoryView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("ประวัติ")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .font(.system(size: 32, weight: .bold, design: .default))
                     .foregroundStyle(KinWhyTheme.foreground)
                 Text("สถิติและบันทึกอาหารรายวัน")
                     .font(.caption.weight(.medium))
@@ -125,19 +125,13 @@ struct HistoryView: View {
                     Text("ปฏิทิน")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundStyle(showCalendar ? .black : KinWhyTheme.primary)
+                .foregroundStyle(showCalendar ? KinWhyTheme.primaryButtonForeground : KinWhyTheme.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(
                     Capsule()
                         .fill(showCalendar ? KinWhyTheme.primary : KinWhyTheme.pillSurface)
                 )
-                .overlay(
-                    Capsule()
-                        .stroke(KinWhyTheme.specularStroke, lineWidth: 1)
-                        .opacity(showCalendar ? 0 : 1)
-                )
-                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
             }
             .buttonStyle(PressableStyle(scale: 0.94))
         }
@@ -193,7 +187,7 @@ struct HistoryView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(KinWhyTheme.mutedForeground)
             Text(value)
-                .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 22, weight: .bold, design: .default).monospacedDigit())
                 .foregroundStyle(valueColor)
             Text(subtext)
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -286,7 +280,7 @@ struct HistoryView: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(canGoNext ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground.opacity(0.35))
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(canGoNext ? KinWhyTheme.pillSurface : Color.white.opacity(0.04)))
+                        .background(Circle().fill(canGoNext ? KinWhyTheme.pillSurface : KinWhyTheme.pillSurface.opacity(0.4)))
                 }
                 .disabled(!canGoNext)
                 .buttonStyle(PressableStyle(scale: 0.9))
@@ -357,7 +351,7 @@ struct HistoryView: View {
                     }
 
                     Text("\(dayNum)")
-                        .font(.system(size: 13, weight: (isSelected || isToday || score != nil) ? .bold : .medium, design: .rounded).monospacedDigit())
+                        .font(.system(size: 13, weight: (isSelected || isToday || score != nil) ? .bold : .medium, design: .default).monospacedDigit())
                         .foregroundStyle(
                             isSelected ? .white :
                             isFuture ? KinWhyTheme.mutedForeground.opacity(0.35) :
@@ -551,10 +545,14 @@ struct HistoryView: View {
         return "ผลไม้/น้ำ"
     }
 
-    private func timeText(_ meal: StoredMeal) -> String {
+    private static let mealTimeFormatter: DateFormatter = {
         let df = DateFormatter()
         df.dateFormat = "HH:mm น."
-        return df.string(from: meal.createdAt)
+        return df
+    }()
+
+    private func timeText(_ meal: StoredMeal) -> String {
+        Self.mealTimeFormatter.string(from: meal.createdAt)
     }
 
     private func monthYearTh(_ date: Date) -> String {

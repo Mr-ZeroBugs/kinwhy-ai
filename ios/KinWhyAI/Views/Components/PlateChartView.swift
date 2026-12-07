@@ -11,9 +11,9 @@ struct PlateChartView: View {
 
         ZStack {
             Circle()
-                .fill(Color(hex: 0x1C1C1E))
-                .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.28), radius: 6, x: 0, y: 3)
+                .fill(KinWhyTheme.plateSurface)
+                .overlay(Circle().stroke(KinWhyTheme.border, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.14), radius: 6, x: 0, y: 3)
 
             Canvas { ctx, canvasSize in
                 let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
@@ -38,7 +38,7 @@ struct PlateChartView: View {
                     ctx.fill(path, with: .color(color.opacity(0.88)))
                 }
 
-                // Crisp dark divider lines between plate sections
+                // Crisp divider lines between plate sections
                 for boundary in [0.0, vegFrac, vegFrac + carbFrac] {
                     let rad = (-90 + boundary * 360) * .pi / 180
                     var line = Path()
@@ -47,7 +47,7 @@ struct PlateChartView: View {
                         x: center.x + cos(rad) * radius,
                         y: center.y + sin(rad) * radius
                     ))
-                    ctx.stroke(line, with: .color(Color(hex: 0x1C1C1E).opacity(0.95)), lineWidth: 1.8)
+                    ctx.stroke(line, with: .color(KinWhyTheme.plateSurface.opacity(0.95)), lineWidth: 1.8)
                 }
 
                 ctx.stroke(
@@ -59,15 +59,15 @@ struct PlateChartView: View {
                             height: radius * 2
                         ))
                     },
-                    with: .color(Color.white.opacity(0.14)),
+                    with: .color(KinWhyTheme.border),
                     lineWidth: 2
                 )
             }
 
             Circle()
-                .fill(Color(hex: 0x1C1C1E))
+                .fill(KinWhyTheme.plateSurface)
                 .frame(width: size * 0.24, height: size * 0.24)
-                .shadow(color: .black.opacity(0.25), radius: 2, x: 0, y: 1)
+                .shadow(color: .black.opacity(0.12), radius: 2, x: 0, y: 1)
         }
         .frame(width: size, height: size)
     }
@@ -90,7 +90,7 @@ struct ScoreRingView: View {
                 .stroke(color, style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text("\(score)")
-                .font(.system(size: size * 0.33, weight: .bold, design: .rounded))
+                .font(.system(size: size * 0.33, weight: .bold, design: .default))
                 .monospacedDigit()
                 .foregroundStyle(KinWhyTheme.foreground)
         }
@@ -178,8 +178,7 @@ struct ProfilePickerView: View {
                         .background {
                             if active {
                                 Capsule(style: .continuous)
-                                    .fill(Color.white.opacity(0.18))
-                                    .shadow(color: .black.opacity(0.2), radius: 6, x: 0, y: 2)
+                                    .fill(KinWhyTheme.selectedPillSurface)
                                     .matchedGeometryEffect(id: "activeProfilePill", in: pillNamespace)
                             }
                         }
@@ -189,14 +188,6 @@ struct ProfilePickerView: View {
             }
         }
         .padding(4)
-        .background(
-            Capsule(style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .stroke(KinWhyTheme.specularStroke, lineWidth: 1)
-        )
+        .background(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
     }
 }

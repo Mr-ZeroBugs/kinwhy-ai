@@ -39,13 +39,7 @@ struct RootTabView: View {
                         .foregroundStyle(KinWhyTheme.foreground)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .overlay(Capsule().fill(Color(hex: 0x1C1C1E).opacity(0.75)))
-                        )
-                        .overlay(Capsule().stroke(KinWhyTheme.specularStroke, lineWidth: 1))
-                        .shadow(color: .black.opacity(0.10), radius: 12, x: 0, y: 4)
+                        .background(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
@@ -109,8 +103,8 @@ struct RootTabView: View {
 
             cameraButton
 
-            dockTabButton(index: 2, title: "กล้อง BLE", icon: "radio")
-            dockTabButton(index: 3, title: "โปรไฟล์", icon: "user")
+            dockTabButton(index: 2, title: "การดูแล", icon: "user-plus")
+            profileDockTabButton
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
@@ -121,26 +115,56 @@ struct RootTabView: View {
         Button {
             showCaptureSourceDialog = true
         } label: {
-            LucideIcon("camera", size: 22)
-                .foregroundStyle(.white)
-                .frame(width: 54, height: 54)
-                .background(
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: 0x27A96A), KinWhyTheme.primary],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
-                .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 1.5))
-                .shadow(color: KinWhyTheme.primary.opacity(0.4), radius: 14, x: 0, y: 7)
+            LucideIcon("camera", size: 20)
+                .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(KinWhyTheme.primary))
         }
         .buttonStyle(DockCameraButtonStyle())
-        .offset(y: -6)
         .padding(.horizontal, 6)
         .accessibilityLabel("ถ่ายจานอาหาร")
+    }
+
+    private var profileDockTabButton: some View {
+        let active = selectedTab == 3
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                selectedTab = 3
+            }
+        } label: {
+            ZStack {
+                if store.supabase.session != nil {
+                    Text(store.currentUserAvatarInitial)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(KinWhyTheme.primary))
+                } else {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(KinWhyTheme.pillSurface))
+                }
+            }
+            .padding(2)
+            .overlay(
+                Circle()
+                    .stroke(active ? KinWhyTheme.foreground : Color.clear, lineWidth: 1.6)
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .background {
+                if active {
+                    Capsule(style: .continuous)
+                        .fill(KinWhyTheme.selectedPillSurface)
+                        .matchedGeometryEffect(id: "activeDockTab", in: dockNamespace)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("โปรไฟล์")
     }
 
     private func dockTabButton(index: Int, title: String, icon: String) -> some View {
@@ -150,27 +174,21 @@ struct RootTabView: View {
                 selectedTab = index
             }
         } label: {
-            VStack(spacing: 3) {
-                LucideIcon(icon, size: active ? 18 : 17)
-                    .frame(height: 20)
-                Text(title)
-                    .font(.system(size: 9.5, weight: active ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background {
-                if active {
-                    Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.14))
-                        .shadow(color: .black.opacity(0.22), radius: 6, x: 0, y: 2)
-                        .matchedGeometryEffect(id: "activeDockTab", in: dockNamespace)
+            LucideIcon(icon, size: 21)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background {
+                    if active {
+                        Capsule(style: .continuous)
+                            .fill(KinWhyTheme.selectedPillSurface)
+                            .matchedGeometryEffect(id: "activeDockTab", in: dockNamespace)
+                    }
                 }
-            }
-            .foregroundStyle(active ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
+                .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 

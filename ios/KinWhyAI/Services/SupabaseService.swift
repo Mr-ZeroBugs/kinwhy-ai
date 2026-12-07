@@ -11,6 +11,11 @@ struct SupabaseSession: Codable {
     var email: String
 }
 
+struct CloudUserProfile {
+    let displayName: String?
+    let plateProfile: ProfileId?
+}
+
 enum SupabaseError: LocalizedError {
     case notConfigured
     case secretKeyRejected
@@ -37,8 +42,10 @@ enum SupabaseError: LocalizedError {
 @MainActor
 final class SupabaseService: ObservableObject {
     @Published private(set) var session: SupabaseSession?
+    @Published private(set) var savedSessions: [SupabaseSession] = []
 
     private let keychainAccount = "ai.kinwhy.supabase.session"
+    private let savedAccountsKeychainAccount = "ai.kinwhy.supabase.saved_sessions"
     private var signedUrlCache: [String: (url: URL, exp: Date)] = [:]
     private var activeAuthSession: ASWebAuthenticationSession?
     private let authAnchor = WebAuthPresentationAnchor()
@@ -56,7 +63,14 @@ final class SupabaseService: ObservableObject {
     }()
 
     init() {
-        session = loadSessionFromKeychain()
+        let active = loadSessionFromKeychain()
+        var list = loadSavedSessionsFromKeychain()
+        if let active, !list.contains(where: { $0.userId == active.userId }) {
+            list.insert(active, at: 0)
+            saveSavedSessionsToKeychain(list)
+        }
+        session = active
+        savedSessions = list
     }
 
     func validateConfig(url: String, anonKey: String) throws -> (baseURL: URL, key: String) {
@@ -96,7 +110,8 @@ final class SupabaseService: ObservableObject {
         var comps = URLComponents(url: cfg.baseURL.appendingPathComponent("auth/v1/authorize"), resolvingAgainstBaseURL: false)!
         comps.queryItems = [
             URLQueryItem(name: "provider", value: "google"),
-            URLQueryItem(name: "redirect_to", value: "kinwhy://auth-callback")
+            URLQueryItem(name: "redirect_to", value: "kinwhy://auth-callback"),
+            URLQueryItem(name: "prompt", value: "select_account")
         ]
         guard let authURL = comps.url else {
             throw SupabaseError.authFailed("ไม่สามารถสร้างลิงก์ Google Login ได้")
@@ -162,8 +177,7 @@ final class SupabaseService: ObservableObject {
             userId: userId,
             email: email
         )
-        session = newSession
-        saveSessionToKeychain(newSession)
+        persistActiveSession(newSession)
     }
 
     private static func parseCallbackParams(from url: URL) -> [String: String] {
@@ -210,7 +224,25 @@ final class SupabaseService: ObservableObject {
         return false
     }
 
+    func switchToSavedAccount(userId: String, url: String, anonKey: String) async -> Bool {
+        guard let target = savedSessions.first(where: { $0.userId == userId }) else {
+            return false
+        }
+        session = target
+        saveSessionToKeychain(target)
+        signedUrlCache.removeAll()
+        do {
+            _ = try await ensureValidAccessToken(url: url, anonKey: anonKey)
+            return true
+        } catch {
+            session = nil
+            deleteSessionFromKeychain()
+            return false
+        }
+    }
+
     func signOut(url: String, anonKey: String) async {
+        let signedOutUserId = session?.userId
         if let current = session, let cfg = try? validateConfig(url: url, anonKey: anonKey) {
             var req = URLRequest(url: cfg.baseURL.appendingPathComponent("auth/v1/logout"))
             req.httpMethod = "POST"
@@ -218,9 +250,24 @@ final class SupabaseService: ObservableObject {
             req.setValue("Bearer \(current.accessToken)", forHTTPHeaderField: "Authorization")
             _ = try? await URLSession.shared.data(for: req)
         }
+        if let signedOutUserId {
+            savedSessions.removeAll { $0.userId == signedOutUserId }
+            saveSavedSessionsToKeychain(savedSessions)
+        }
         session = nil
         deleteSessionFromKeychain()
         signedUrlCache.removeAll()
+    }
+
+    private func persistActiveSession(_ newSession: SupabaseSession) {
+        session = newSession
+        saveSessionToKeychain(newSession)
+        if let idx = savedSessions.firstIndex(where: { $0.userId == newSession.userId }) {
+            savedSessions[idx] = newSession
+        } else {
+            savedSessions.append(newSession)
+        }
+        saveSavedSessionsToKeychain(savedSessions)
     }
 
     private func handleAuthResponse(data: Data, resp: URLResponse) throws {
@@ -246,8 +293,7 @@ final class SupabaseService: ObservableObject {
             userId: userId,
             email: email
         )
-        session = newSession
-        saveSessionToKeychain(newSession)
+        persistActiveSession(newSession)
     }
 
     private func extractErrorMessage(_ data: Data) -> String? {
@@ -367,7 +413,8 @@ final class SupabaseService: ObservableObject {
         } else {
             let cleanRel = signedRel.hasPrefix("/") ? String(signedRel.dropFirst()) : signedRel
             let storageRel = cleanRel.hasPrefix("storage/v1/") ? cleanRel : "storage/v1/\(cleanRel)"
-            resolved = auth.baseURL.appendingPathComponent(storageRel)
+            let baseStr = auth.baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            resolved = URL(string: "\(baseStr)/\(storageRel)")
         }
 
         if let resolved {
@@ -453,7 +500,8 @@ final class SupabaseService: ObservableObject {
                 source: source,
                 modelVersion: row["model_version"] as? String,
                 ms: nil,
-                via: .cloud
+                via: .cloud,
+                ownerUserId: uid
             )
         }
     }
@@ -517,6 +565,7 @@ final class SupabaseService: ObservableObject {
         var updated = meal
         updated.photoPath = media.photoPath ?? meal.photoPath
         updated.overlayPath = media.overlayPath ?? meal.overlayPath
+        updated.ownerUserId = auth.userId
         return updated
     }
 
@@ -557,6 +606,85 @@ final class SupabaseService: ObservableObject {
         req.setValue(auth.key, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
         _ = try? await URLSession.shared.data(for: req)
+    }
+
+    // MARK: - Profiles
+
+    func fetchProfiles(userIds: [String], url: String, anonKey: String) async -> [String: CloudUserProfile] {
+        let uniqueIds = Array(Set(userIds.filter { !$0.isEmpty }))
+        guard !uniqueIds.isEmpty,
+              let auth = try? await ensureValidAccessToken(url: url, anonKey: anonKey) else {
+            return [:]
+        }
+        var comps = URLComponents(url: auth.baseURL.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [
+            URLQueryItem(name: "select", value: "id,display_name,plate_profile"),
+            URLQueryItem(name: "id", value: "in.(\(uniqueIds.joined(separator: ",")))")
+        ]
+        var req = URLRequest(url: comps.url!)
+        req.setValue(auth.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
+
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return [:]
+        }
+        var result: [String: CloudUserProfile] = [:]
+        for row in rows {
+            guard let id = row["id"] as? String else { continue }
+            let rawName = (row["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayName = (rawName?.isEmpty == false) ? rawName : nil
+            let plateRaw = (row["plate_profile"] as? String) ?? ""
+            let plateProfile = ProfileId(rawValue: plateRaw)
+            result[id] = CloudUserProfile(displayName: displayName, plateProfile: plateProfile)
+        }
+        return result
+    }
+
+    func upsertMyDisplayName(_ displayName: String, url: String, anonKey: String) async -> Bool {
+        guard let auth = try? await ensureValidAccessToken(url: url, anonKey: anonKey) else {
+            return false
+        }
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let payload: [String: Any] = [
+            "id": auth.userId,
+            "display_name": trimmed.isEmpty ? NSNull() : trimmed,
+            "updated_at": isoFormatter.string(from: Date())
+        ]
+        return await upsertMyProfileFields(payload, auth: auth)
+    }
+
+    func upsertMyPlateProfile(_ profile: ProfileId, url: String, anonKey: String) async -> Bool {
+        guard let auth = try? await ensureValidAccessToken(url: url, anonKey: anonKey) else {
+            return false
+        }
+        let payload: [String: Any] = [
+            "id": auth.userId,
+            "plate_profile": profile.rawValue,
+            "updated_at": isoFormatter.string(from: Date())
+        ]
+        return await upsertMyProfileFields(payload, auth: auth)
+    }
+
+    private func upsertMyProfileFields(
+        _ payload: [String: Any],
+        auth: (baseURL: URL, key: String, token: String, userId: String)
+    ) async -> Bool {
+        var req = URLRequest(url: auth.baseURL.appendingPathComponent("rest/v1/profiles"))
+        req.httpMethod = "POST"
+        req.setValue(auth.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else {
+            return false
+        }
+        return (200...299).contains(http.statusCode)
     }
 
     // MARK: - Caregiver Links
@@ -674,6 +802,35 @@ final class SupabaseService: ObservableObject {
             kSecAttrAccount as String: keychainAccount
         ]
         SecItemDelete(query as CFDictionary)
+    }
+
+    private func saveSavedSessionsToKeychain(_ list: [SupabaseSession]) {
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: savedAccountsKeychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+        var attrs = query
+        attrs[kSecValueData as String] = data
+        SecItemAdd(attrs as CFDictionary, nil)
+    }
+
+    private func loadSavedSessionsFromKeychain() -> [SupabaseSession] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: savedAccountsKeychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess,
+              let data = result as? Data,
+              let decoded = try? JSONDecoder().decode([SupabaseSession].self, from: data) else {
+            return []
+        }
+        return decoded
     }
 }
 

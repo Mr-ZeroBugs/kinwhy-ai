@@ -7,6 +7,7 @@ import SwiftUI
 final class AppStore: ObservableObject {
     @Published var meals: [StoredMeal] = []
     @Published var profileId: ProfileId = NutritionEngine.defaultProfile
+    @Published var themeMode: AppThemeMode = .system
     @Published var cloudURL: String
     @Published var cloudAccessCode: String
     @Published var supabaseURL: String
@@ -16,7 +17,13 @@ final class AppStore: ObservableObject {
     @Published var selectedMealForDetail: StoredMeal?
 
     @Published var caregiverLinks: [CaregiverLink] = []
-    @Published var patientMeals: [StoredMeal] = []
+    @Published var patientMealsById: [String: [StoredMeal]] = [:]
+    @Published var patientLabels: [String: String] = [:]
+    @Published var myDisplayName: String = ""
+    @Published var myUsername: String = ""
+    @Published var patientProfileNames: [String: String] = [:]
+    @Published var patientPlateProfiles: [String: ProfileId] = [:]
+    @Published var caregiverProfileNames: [String: String] = [:]
 
     let ble = BLECameraManager()
     let supabase = SupabaseService()
@@ -38,11 +45,36 @@ final class AppStore: ObservableObject {
     }()
 
     private enum PrefKeys {
-        static let profileId = "kinwhy.profileId"
+        static let profileIdPrefix = "kinwhy.profileId."
+        static let themeMode = "kinwhy.themeMode"
+        static let patientLabelsPrefix = "kinwhy.patientLabels."
+        static let myDisplayNamePrefix = "kinwhy.myDisplayName."
+        static let myUsernamePrefix = "kinwhy.myUsername."
+        static let nameSetupDonePrefix = "kinwhy.nameSetupDone."
         static let cloudURL = "kinwhy.cloudURL"
         static let cloudAccessCode = "kinwhy.cloudAccessCode"
         static let supabaseURL = "kinwhy.supabaseURL"
         static let supabaseAnonKey = "kinwhy.supabaseAnonKey"
+    }
+
+    private static func profileIdKey(for userId: String?) -> String {
+        "\(PrefKeys.profileIdPrefix)\(userId ?? "guest")"
+    }
+
+    private static func myDisplayNameKey(for userId: String?) -> String {
+        "\(PrefKeys.myDisplayNamePrefix)\(userId ?? "guest")"
+    }
+
+    private static func myUsernameKey(for userId: String?) -> String {
+        "\(PrefKeys.myUsernamePrefix)\(userId ?? "guest")"
+    }
+
+    private static func nameSetupDoneKey(for userId: String?) -> String {
+        "\(PrefKeys.nameSetupDonePrefix)\(userId ?? "guest")"
+    }
+
+    private static func patientLabelsKey(for userId: String?) -> String {
+        "\(PrefKeys.patientLabelsPrefix)\(userId ?? "guest")"
     }
 
     private static func bundleConfig(_ key: String) -> String? {
@@ -54,7 +86,13 @@ final class AppStore: ObservableObject {
 
     init() {
         let ud = UserDefaults.standard
-        profileId = ProfileId(rawValue: ud.string(forKey: PrefKeys.profileId) ?? "") ?? .standard
+        let initialUid = supabase.session?.userId
+        profileId = ProfileId(rawValue: ud.string(forKey: Self.profileIdKey(for: initialUid)) ?? "")
+            ?? NutritionEngine.defaultProfile
+        themeMode = AppThemeMode(rawValue: ud.string(forKey: PrefKeys.themeMode) ?? "") ?? .system
+        myDisplayName = ud.string(forKey: Self.myDisplayNameKey(for: initialUid)) ?? ""
+        myUsername = ud.string(forKey: Self.myUsernameKey(for: initialUid)) ?? ""
+        patientLabels = (ud.dictionary(forKey: Self.patientLabelsKey(for: initialUid)) as? [String: String]) ?? [:]
         cloudURL = Self.bundleConfig("KINWHY_CLOUD_API_URL")
             ?? ud.string(forKey: PrefKeys.cloudURL)
             ?? "https://kinwhy-api.up.railway.app"
@@ -70,7 +108,7 @@ final class AppStore: ObservableObject {
 
         let loaded = localStore.loadMeals()
         localMeals = loaded
-        meals = loaded
+        meals = loaded.filter { initialUid == nil ? $0.ownerUserId == nil : $0.ownerUserId == initialUid }
 
         // BLE publishes on every packet; throttle so SwiftUI doesn't re-render hundreds of times per photo.
         ble.objectWillChange
@@ -108,6 +146,7 @@ final class AppStore: ObservableObject {
         pathMonitor.start(queue: monitorQueue)
 
         Task {
+            await refreshMyProfile()
             await refreshMeals()
             await refreshCaregiverLinks()
         }
@@ -123,10 +162,134 @@ final class AppStore: ObservableObject {
         }
     }
 
+    var currentUserDisplayName: String {
+        let trimmed = myDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        if !myUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return myUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let email = supabase.session?.email {
+            let prefix = String(email.split(separator: "@").first ?? "")
+            if !prefix.isEmpty { return prefix }
+        }
+        return "โหมดผู้มาเยือน"
+    }
+
+    var currentUserHandle: String {
+        let uname = myUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !uname.isEmpty { return uname }
+        if let email = supabase.session?.email {
+            let prefix = String(email.split(separator: "@").first ?? "")
+            if !prefix.isEmpty { return prefix }
+        }
+        return "kinwhy_member"
+    }
+
+    var needsInitialNameSetup: Bool {
+        guard let uid = supabase.session?.userId else { return false }
+        let done = UserDefaults.standard.bool(forKey: Self.nameSetupDoneKey(for: uid))
+        let hasUsername = !myUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !done && !hasUsername
+    }
+
+    func completeInitialNameSetup(_ rawName: String) async {
+        guard let uid = supabase.session?.userId else { return }
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(true, forKey: Self.nameSetupDoneKey(for: uid))
+        if !trimmed.isEmpty {
+            myUsername = trimmed
+            UserDefaults.standard.set(trimmed, forKey: Self.myUsernameKey(for: uid))
+            await updateMyDisplayName(trimmed)
+        }
+    }
+
+    var currentUserAvatarInitial: String {
+        let name = currentUserDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = name.first else { return "K" }
+        return String(first).uppercased()
+    }
+
+    func savedAccountDisplayName(for saved: SupabaseSession) -> String {
+        if let stored = UserDefaults.standard.string(forKey: Self.myDisplayNameKey(for: saved.userId))?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !stored.isEmpty {
+            return stored
+        }
+        let prefix = String(saved.email.split(separator: "@").first ?? "")
+        return prefix.isEmpty ? "สมาชิก KinWhy" : prefix
+    }
+
+    func refreshMyProfile() async {
+        let ud = UserDefaults.standard
+        let uid = supabase.session?.userId
+        profileId = ProfileId(rawValue: ud.string(forKey: Self.profileIdKey(for: uid)) ?? "")
+            ?? NutritionEngine.defaultProfile
+        myDisplayName = ud.string(forKey: Self.myDisplayNameKey(for: uid)) ?? ""
+        myUsername = ud.string(forKey: Self.myUsernameKey(for: uid)) ?? ""
+        patientLabels = (ud.dictionary(forKey: Self.patientLabelsKey(for: uid)) as? [String: String]) ?? [:]
+        if let uid {
+            let map = await supabase.fetchProfiles(userIds: [uid], url: supabaseURL, anonKey: supabaseAnonKey)
+            if let cloudProfile = map[uid] {
+                if let cloudName = cloudProfile.displayName {
+                    myDisplayName = cloudName
+                    ud.set(cloudName, forKey: Self.myDisplayNameKey(for: uid))
+                    if myUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        myUsername = cloudName
+                        ud.set(cloudName, forKey: Self.myUsernameKey(for: uid))
+                    }
+                    ud.set(true, forKey: Self.nameSetupDoneKey(for: uid))
+                }
+                if let cloudPlate = cloudProfile.plateProfile {
+                    profileId = cloudPlate
+                    ud.set(cloudPlate.rawValue, forKey: Self.profileIdKey(for: uid))
+                }
+            }
+        }
+    }
+
+    func updateMyDisplayName(_ rawName: String) async {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let uid = supabase.session?.userId
+        myDisplayName = trimmed
+        UserDefaults.standard.set(trimmed, forKey: Self.myDisplayNameKey(for: uid))
+        if uid != nil {
+            let ok = await supabase.upsertMyDisplayName(trimmed, url: supabaseURL, anonKey: supabaseAnonKey)
+            notify(ok ? "บันทึกชื่อแล้ว" : "บันทึกชื่อในเครื่องแล้ว (ซิงก์ไม่สำเร็จ)")
+        } else {
+            notify("บันทึกชื่อแล้ว")
+        }
+    }
+
     func setProfile(_ next: ProfileId) {
+        let uid = supabase.session?.userId
         profileId = next
-        UserDefaults.standard.set(next.rawValue, forKey: PrefKeys.profileId)
+        UserDefaults.standard.set(next.rawValue, forKey: Self.profileIdKey(for: uid))
         notify("เปลี่ยนโปรไฟล์เป็น \(NutritionEngine.getProfile(next).code)")
+        if uid != nil {
+            Task {
+                _ = await supabase.upsertMyPlateProfile(next, url: supabaseURL, anonKey: supabaseAnonKey)
+            }
+        }
+    }
+
+    func setThemeMode(_ next: AppThemeMode) {
+        themeMode = next
+        UserDefaults.standard.set(next.rawValue, forKey: PrefKeys.themeMode)
+        applyThemeToWindows()
+    }
+
+    func applyThemeToWindows() {
+        let style: UIUserInterfaceStyle
+        switch themeMode {
+        case .dark: style = .dark
+        case .light: style = .light
+        case .system: style = .unspecified
+        }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
     }
 
     func saveCloudSettings(url: String, accessCode: String) {
@@ -188,7 +351,8 @@ final class AppStore: ObservableObject {
             source: source,
             modelVersion: nil,
             ms: nil,
-            via: .cloud
+            via: .cloud,
+            ownerUserId: supabase.session?.userId
         )
 
         upsertLocalMeal(meal)
@@ -297,8 +461,11 @@ final class AppStore: ObservableObject {
     }
 
     func syncPendingOfflineMeals() async {
-        guard isOnline, !isSyncingQueue, supabase.session != nil else { return }
-        let pending = localMeals.filter { $0.needsCloudSync == true && $0.status == .done && $0.isFood }
+        guard isOnline, !isSyncingQueue, let uid = supabase.session?.userId else { return }
+        let pending = localMeals.filter {
+            $0.needsCloudSync == true && $0.status == .done && $0.isFood
+                && $0.ownerUserId == uid
+        }
         guard !pending.isEmpty else { return }
 
         isSyncingQueue = true
@@ -334,10 +501,10 @@ final class AppStore: ObservableObject {
 
     func refreshMeals() async {
         await syncPendingOfflineMeals()
-        let local = localMeals
-        if supabase.session != nil {
+        if let uid = supabase.session?.userId {
+            let ownedLocal = localMeals.filter { $0.ownerUserId == uid }
             let cloud = await supabase.listCloudMeals(url: supabaseURL, anonKey: supabaseAnonKey)
-            let localById = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0) })
+            let localById = Dictionary(uniqueKeysWithValues: localMeals.map { ($0.id, $0) })
             let cloudIds = Set(cloud.map(\.id))
 
             var merged: [StoredMeal] = cloud.map { cm in
@@ -346,16 +513,59 @@ final class AppStore: ObservableObject {
                     copy.photoFileName = hit.photoFileName
                     copy.overlayFileName = hit.overlayFileName
                     copy.name = hit.name
+                    copy.ownerUserId = uid
                     return copy
                 }
                 return cm
             }
-            merged.append(contentsOf: local.filter { !cloudIds.contains($0.id) })
+            merged.append(contentsOf: ownedLocal.filter { !cloudIds.contains($0.id) })
             merged.sort { $0.createdAt > $1.createdAt }
             meals = merged
         } else {
-            meals = local
+            meals = localMeals.filter { $0.ownerUserId == nil }
         }
+    }
+
+    func switchToAccount(_ target: SupabaseSession) async -> Bool {
+        if target.userId == supabase.session?.userId { return true }
+        caregiverLinks = []
+        patientMealsById = [:]
+        patientProfileNames = [:]
+        patientPlateProfiles = [:]
+        caregiverProfileNames = [:]
+        selectedMealForDetail = nil
+        imageCache.removeAllObjects()
+
+        let ok = await supabase.switchToSavedAccount(
+            userId: target.userId,
+            url: supabaseURL,
+            anonKey: supabaseAnonKey
+        )
+        await refreshMyProfile()
+        await refreshMeals()
+        await refreshCaregiverLinks()
+        if ok {
+            notify("สลับเป็น \(currentUserDisplayName) แล้ว")
+        }
+        return ok
+    }
+
+    func handleSignOut() async {
+        await supabase.signOut(url: supabaseURL, anonKey: supabaseAnonKey)
+        caregiverLinks = []
+        patientMealsById = [:]
+        patientProfileNames = [:]
+        patientPlateProfiles = [:]
+        caregiverProfileNames = [:]
+        let ud = UserDefaults.standard
+        profileId = ProfileId(rawValue: ud.string(forKey: Self.profileIdKey(for: nil)) ?? "")
+            ?? NutritionEngine.defaultProfile
+        myDisplayName = ud.string(forKey: Self.myDisplayNameKey(for: nil)) ?? ""
+        myUsername = ud.string(forKey: Self.myUsernameKey(for: nil)) ?? ""
+        patientLabels = (ud.dictionary(forKey: Self.patientLabelsKey(for: nil)) as? [String: String]) ?? [:]
+        selectedMealForDetail = nil
+        imageCache.removeAllObjects()
+        await refreshMeals()
     }
 
     func toggleMealType(_ meal: StoredMeal, nextType: MealType) async {
@@ -458,32 +668,122 @@ final class AppStore: ObservableObject {
 
     // MARK: - Caregiver
 
+    var followedPatients: [CaregiverLink] {
+        guard let uid = supabase.session?.userId else { return [] }
+        return caregiverLinks.filter { $0.caregiverId == uid && $0.status == "active" }
+    }
+
+    var pendingOutgoingInvite: CaregiverLink? {
+        guard let uid = supabase.session?.userId else { return nil }
+        return caregiverLinks.first { $0.patientId == uid && $0.status == "pending" }
+    }
+
+    var activeOutgoingCaregivers: [CaregiverLink] {
+        guard let uid = supabase.session?.userId else { return [] }
+        return caregiverLinks.filter { $0.patientId == uid && $0.status == "active" }
+    }
+
+    func patientRealName(for link: CaregiverLink, index: Int) -> String {
+        if let realName = patientProfileNames[link.patientId]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !realName.isEmpty {
+            return realName
+        }
+        return "ผู้ที่ดูแล \(index + 1)"
+    }
+
+    func patientNicknameTag(for patientId: String) -> String? {
+        guard let raw = patientLabels[patientId]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        let clean = raw.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        return "#\(clean)"
+    }
+
+    func displayName(for link: CaregiverLink, index: Int) -> String {
+        patientRealName(for: link, index: index)
+    }
+
+    func setPatientLabel(_ name: String, for patientId: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = String(trimmed.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty {
+            patientLabels.removeValue(forKey: patientId)
+        } else {
+            patientLabels[patientId] = clean
+        }
+        UserDefaults.standard.set(patientLabels, forKey: Self.patientLabelsKey(for: supabase.session?.userId))
+    }
+
+    func patientProfileId(for patientId: String) -> ProfileId {
+        patientPlateProfiles[patientId] ?? NutritionEngine.defaultProfile
+    }
+
+    func caregiverDisplayName(for link: CaregiverLink, index: Int) -> String {
+        if let cid = link.caregiverId,
+           let name = caregiverProfileNames[cid]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+        return "ผู้ดูแล \(index + 1)"
+    }
+
     func refreshCaregiverLinks() async {
         guard let session = supabase.session else {
             caregiverLinks = []
-            patientMeals = []
+            patientMealsById = [:]
+            patientProfileNames = [:]
+            patientPlateProfiles = [:]
+            caregiverProfileNames = [:]
             return
         }
         let links = await supabase.listCaregiverLinks(url: supabaseURL, anonKey: supabaseAnonKey)
         caregiverLinks = links
+
         let activeAsCaregiver = links.filter { $0.caregiverId == session.userId && $0.status == "active" }
-        guard !activeAsCaregiver.isEmpty else {
-            patientMeals = []
-            return
-        }
-        var collected: [StoredMeal] = []
+        let outgoingCaregiverIds = links
+            .filter { $0.patientId == session.userId && $0.status == "active" }
+            .compactMap(\.caregiverId)
+
+        let patientIds = activeAsCaregiver.map(\.patientId)
+        async let patientProfilesTask = supabase.fetchProfiles(userIds: patientIds, url: supabaseURL, anonKey: supabaseAnonKey)
+        async let caregiverProfilesTask = supabase.fetchProfiles(userIds: outgoingCaregiverIds, url: supabaseURL, anonKey: supabaseAnonKey)
+
+        var byPatient: [String: [StoredMeal]] = [:]
         for link in activeAsCaregiver {
             let list = await supabase.listCloudMeals(
                 forUserId: link.patientId,
                 url: supabaseURL,
                 anonKey: supabaseAnonKey
             )
-            collected.append(contentsOf: list)
+            byPatient[link.patientId] = list
         }
-        patientMeals = Array(collected.sorted { $0.createdAt > $1.createdAt }.prefix(10))
+
+        let pProfiles = await patientProfilesTask
+        var pNames: [String: String] = [:]
+        var pPlates: [String: ProfileId] = [:]
+        for (pid, prof) in pProfiles {
+            if let name = prof.displayName { pNames[pid] = name }
+            if let plate = prof.plateProfile { pPlates[pid] = plate }
+        }
+        patientProfileNames = pNames
+        patientPlateProfiles = pPlates
+        patientMealsById = byPatient
+
+        let cProfiles = await caregiverProfilesTask
+        var cNames: [String: String] = [:]
+        for (cid, prof) in cProfiles {
+            if let name = prof.displayName { cNames[cid] = name }
+        }
+        caregiverProfileNames = cNames
     }
 
     func createInviteCode() async {
+        if let existing = pendingOutgoingInvite {
+            notify("มีรหัสเชิญที่รอใช้อยู่แล้ว: \(existing.inviteCode)")
+            return
+        }
         if let created = await supabase.createCaregiverInvite(url: supabaseURL, anonKey: supabaseAnonKey) {
             caregiverLinks.insert(created, at: 0)
             notify("สร้างรหัส \(created.inviteCode) แล้ว")

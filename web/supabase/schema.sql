@@ -84,9 +84,11 @@ create policy "profiles_select_own_or_linked" on public.profiles
     auth.uid() = id
     or exists (
       select 1 from public.caregiver_links cl
-      where cl.patient_id = profiles.id
-        and cl.caregiver_id = auth.uid()
-        and cl.status = 'active'
+      where cl.status = 'active'
+        and (
+          (cl.patient_id = profiles.id and cl.caregiver_id = auth.uid())
+          or (cl.caregiver_id = profiles.id and cl.patient_id = auth.uid())
+        )
     )
   );
 

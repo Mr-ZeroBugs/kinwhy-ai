@@ -53,6 +53,8 @@ struct MealMediaImage: View {
 
     @State private var local: UIImage?
     @State private var remoteURL: URL?
+    @State private var isLoading = true
+    @State private var pulse = false
 
     var body: some View {
         Group {
@@ -61,37 +63,58 @@ struct MealMediaImage: View {
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
             } else if let remoteURL {
-                AsyncImage(url: remoteURL) { phase in
+                AsyncImage(url: remoteURL, transaction: Transaction(animation: .easeOut(duration: 0.22))) { phase in
                     switch phase {
                     case .success(let image):
                         image
                             .resizable()
                             .aspectRatio(contentMode: contentMode)
+                            .transition(.opacity)
+                    case .failure:
+                        emptyFallback
                     default:
-                        placeholder
+                        skeletonView
                     }
                 }
+            } else if isLoading && (localFileName != nil || remotePath != nil) {
+                skeletonView
             } else {
-                placeholder
+                emptyFallback
             }
         }
         .task(id: "\(localFileName ?? "")|\(remotePath ?? "")") {
+            isLoading = true
             if let img = await store.loadImage(fileName: localFileName) {
                 local = img
+                isLoading = false
                 return
             }
             local = nil
             if let remotePath {
                 remoteURL = await store.signedURL(for: remotePath)
+            } else {
+                remoteURL = nil
             }
+            isLoading = false
         }
     }
 
-    private var placeholder: some View {
+    private var skeletonView: some View {
+        KinWhyTheme.muted
+            .opacity(pulse ? 0.55 : 1.0)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            }
+    }
+
+    private var emptyFallback: some View {
         ZStack {
             KinWhyTheme.muted
             Image(systemName: "fork.knife")
-                .foregroundStyle(KinWhyTheme.mutedForeground)
+                .font(.caption)
+                .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.6))
         }
     }
 }

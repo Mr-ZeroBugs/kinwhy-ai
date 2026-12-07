@@ -47,6 +47,7 @@ struct StoredMeal: Codable, Identifiable, Hashable {
     var ms: Int?
     var via: AnalysisVia?
     var needsCloudSync: Bool?
+    var ownerUserId: String? = nil
 
     var hasRatio: Bool {
         ratio.veg + ratio.carb + ratio.protein > 0
