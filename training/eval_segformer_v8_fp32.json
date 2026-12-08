@@ -1,0 +1,148 @@
+{
+  "model": "segformer_v8_fp32.onnx",
+  "version": "v8",
+  "use_tta": false,
+  "thai_test": {
+    "n": 149,
+    "plate_group_mIoU": 75.0,
+    "plate_group_IoU": {
+      "background": 85.41,
+      "protein": 82.33,
+      "carb": 50.66,
+      "veg": 71.22,
+      "fruit": 85.39
+    },
+    "ratio_211_MAE_pp": 7.32,
+    "ratio_211_MAE_median_pp": 2.73,
+    "worst_dishes_211_MAE": {
+      "Joke": 25.0,
+      "TomKhaGai": 24.4,
+      "TomYumGoong": 23.7,
+      "YamWoonSen": 22.3,
+      "FriedMusselPancakes": 21.5,
+      "MassamanGai": 21.5,
+      "FriedKale": 19.6,
+      "Suki": 19.1
+    },
+    "class_mIoU": 62.4,
+    "class_IoU": {
+      "background": 83.61,
+      "rice": 63.84,
+      "other_starch": 34.73,
+      "animal_protein": 78.17,
+      "egg": 62.0,
+      "plant_protein": 28.17,
+      "vegetable": 71.11,
+      "fruit": 84.24,
+      "sweets": 84.01,
+      "liquid": 34.1
+    }
+  },
+  "thai_daily_test": {
+    "n": 110,
+    "plate_group_mIoU": 61.02,
+    "plate_group_IoU": {
+      "background": 83.68,
+      "protein": 80.73,
+      "carb": 49.01,
+      "veg": 74.86,
+      "fruit": 16.8
+    },
+    "ratio_211_MAE_pp": 7.75,
+    "ratio_211_MAE_median_pp": 2.77,
+    "worst_dishes_211_MAE": {
+      "Joke": 25.0,
+      "TomKhaGai": 24.4,
+      "TomYumGoong": 23.7,
+      "YamWoonSen": 22.3,
+      "MassamanGai": 21.5,
+      "FriedKale": 19.6,
+      "Suki": 19.1,
+      "PorkStickyNoodles": 12.7
+    },
+    "class_mIoU": 53.49,
+    "class_IoU": {
+      "background": 81.32,
+      "rice": 59.98,
+      "other_starch": 33.7,
+      "animal_protein": 77.41,
+      "egg": 73.24,
+      "plant_protein": 28.17,
+      "vegetable": 74.73,
+      "fruit": 16.8,
+      "sweets": null,
+      "liquid": 36.06
+    }
+  },
+  "foodcal_test": {
+    "n": 66,
+    "plate_group_mIoU": 69.44,
+    "plate_group_IoU": {
+      "background": 95.14,
+      "protein": 88.3,
+      "carb": 80.16,
+      "veg": 83.61,
+      "fruit": 0.0
+    },
+    "ratio_211_MAE_pp": 3.33,
+    "ratio_211_MAE_median_pp": 2.2,
+    "worst_dishes_211_MAE": {
+      "KaoManGai": 4.3,
+      "StewedPorkLeg": 3.7,
+      "KaoMooDang": 2.3,
+      "KhaoMooTodGratiem": 2.1
+    },
+    "class_mIoU": 51.26,
+    "class_IoU": {
+      "background": 94.94,
+      "rice": 80.57,
+      "other_starch": 0.0,
+      "animal_protein": 87.49,
+      "egg": 77.51,
+      "plant_protein": 0.0,
+      "vegetable": 83.6,
+      "fruit": 0.0,
+      "sweets": null,
+      "liquid": 37.25
+    }
+  },
+  "foodseg103_val": {
+    "n": 2135,
+    "plate_group_mIoU": 77.36,
+    "plate_group_IoU": {
+      "background": 90.26,
+      "protein": 74.72,
+      "carb": 71.67,
+      "veg": 77.16,
+      "fruit": 72.97
+    },
+    "ratio_211_MAE_pp": 8.77,
+    "ratio_211_MAE_median_pp": 2.87,
+    "class_mIoU": 63.59,
+    "class_IoU": {
+      "background": 89.46,
+      "rice": 70.3,
+      "other_starch": 65.78,
+      "animal_protein": 76.06,
+      "egg": 32.61,
+      "plant_protein": 39.1,
+      "vegetable": 76.84,
+      "fruit": 71.33,
+      "sweets": 55.67,
+      "liquid": 58.73
+    }
+  },
+  "uecfoodpix_val": {
+    "n": 1000,
+    "food_IoU": 86.36
+  },
+  "nonfood_tiny_imagenet": {
+    "n": 300,
+    "reject_pct": 100.0
+  },
+  "thfood50_samples": {
+    "n": 50,
+    "recognised_as_food_pct": 100.0
+  },
+  "cpu_ms_median": 686.6
+}

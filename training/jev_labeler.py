@@ -251,7 +251,11 @@ def is_confident_outer_bg(
     bfrac = (
         int(mask[0, :].sum()) + int(mask[-1, :].sum()) + int(mask[:, 0].sum()) + int(mask[:, -1].sum())
     ) / max(perim, 1)
-    return mean_conf >= 0.85 and (edges >= 3 or bfrac >= 0.15 or iid.startswith("fc_"))
+    if edges >= 3 or bfrac >= 0.25:
+        return True
+    if mean_conf >= 0.65 and bfrac >= 0.15:
+        return True
+    return mean_conf >= 0.85 and iid.startswith("fc_")
 
 
 def label_single_item(
@@ -420,7 +424,7 @@ def main() -> None:
         return
 
     if args.list.strip().lower() == "all":
-        raw_lists = [str(WORK / fn) for fn in ("list6.json", "list5.json", "list2.json", "list4.json", "list3.json", "list.json")]
+        raw_lists = [str(WORK / fn) for fn in ("list7.json", "list6.json", "list5.json", "list2.json", "list4.json", "list3.json", "list.json")]
     else:
         raw_lists = [s.strip() for s in args.list.split(",") if s.strip()]
 

@@ -36,13 +36,13 @@ LABELS = os.environ.get("LABELS_FILE", os.path.join(ROOT, "training", "thai_labe
 # Batch 2 is labelled by a second reviewer (Gemini in Antigravity, see training/LABELING.md).
 LABELS_2 = os.path.join(ROOT, "training", "thai_labels_gemini.json")
 LABELS_TEAM = os.path.join(ROOT, "training", "thai_labels_team.json")
-LIST_FILES = ("list.json", "list2.json", "list3.json", "list4.json", "list5.json", "list6.json")  # list3 = FoodCal, list5/6 = weak/targeted Thai dishes
+LIST_FILES = ("list.json", "list2.json", "list3.json", "list4.json", "list5.json", "list6.json", "list7.json")  # list3 = FoodCal, list5/6/7 = targeted Thai dishes
 CALIB_MAP = os.path.join(WORK, "calib_map.json")
 
 
 def sheet_title(it: dict) -> str:
     # Batch-2 sheets never show the split, so calibration copies look like any other photo.
-    return f"{it['id']}  {it['dish']}" if it["id"].startswith(("g2_", "fc_", "g4_", "g5_", "g6_")) else f"{it['id']}  {it['dish']}  ({it['split']})"
+    return f"{it['id']}  {it['dish']}" if it["id"].startswith(("g2_", "fc_", "g4_", "g5_", "g6_", "g7_")) else f"{it['id']}  {it['dish']}  ({it['split']})"
 
 
 def all_items() -> Dict[str, dict]:

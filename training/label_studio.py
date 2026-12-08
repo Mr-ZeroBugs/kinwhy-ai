@@ -27,7 +27,7 @@ CACHE = ROOT / "datasets_cache"
 WORK = CACHE / "thai_sam"
 DEFAULT_OUT = ROOT / "training" / "thai_labels_team.json"
 LAST_BATCH_FILE = ROOT / "training" / ".last_jev_batch.json"
-LIST_FILES = ("list6.json", "list5.json", "list.json", "list2.json", "list3.json", "list4.json")
+LIST_FILES = ("list7.json", "list6.json", "list5.json", "list.json", "list2.json", "list3.json", "list4.json")
 PRIOR_LABEL_FILES = (
     ROOT / "training" / "thai_labels.json",
     ROOT / "training" / "thai_labels_gemini.json",

@@ -136,7 +136,7 @@ def load_sam_sr_maps() -> Tuple[Set[Tuple[int, int]], Dict[str, Tuple[int, int]]
     work = os.path.join(T.CACHE, "thai_sam")
     test_sr: Set[Tuple[int, int]] = set()
     id_to_sr: Dict[str, Tuple[int, int]] = {}
-    for fn in ("list.json", "list2.json", "list3.json", "list4.json", "list5.json", "list6.json"):
+    for fn in ("list.json", "list2.json", "list3.json", "list4.json", "list5.json", "list6.json", "list7.json"):
         p = os.path.join(work, fn)
         if not os.path.exists(p):
             continue
@@ -209,10 +209,11 @@ def main() -> None:
     # 1. Clean thai_sam train remapped to v8 (x5, +1x weak Thai classes, +2x scarce skipped-pseudo dishes)
     dish_counts = collections.Counter(r["dish"] for r in thai_train)
     n_ts_base = n_ts_extra = n_ts_scarce = 0
+    base_rep = 3 if len(thai_train) >= 1800 else 5
     for r in thai_train:
         m8, pb8 = remap_v3_mask_bytes(r["mask_bytes"])
         row = {"image_bytes": r["image_bytes"], "mask_bytes": pb8, "is_food": 1.0, "source": "thai_sam"}
-        for _ in range(5):
+        for _ in range(base_rep):
             rows.append(row)
             n_ts_base += 1
         if WEAK_THAI_CLASSES & set(np.unique(m8).tolist()):
