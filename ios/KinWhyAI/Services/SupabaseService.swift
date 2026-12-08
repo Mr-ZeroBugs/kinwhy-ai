@@ -613,7 +613,7 @@ final class SupabaseService: ObservableObject {
             "overlay_path": media.overlayPath as Any,
             // web/supabase/schema.sql enforces check (source in ('web', 'wearable'))
             "source": meal.source == .wearable ? "wearable" : "web",
-            "model_version": meal.modelVersion ?? "v7"
+            "model_version": meal.modelVersion ?? "v8"
         ]
         if let score {
             payload["score"] = score

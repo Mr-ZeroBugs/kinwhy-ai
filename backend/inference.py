@@ -36,7 +36,7 @@ SPECK = 0.003  # classes under 0.3% of the image become background (browser rule
 
 def _default_onnx(meta_path: str) -> str:
     meta = json.load(open(meta_path, encoding="utf-8"))
-    fp32 = os.path.join(ROOT, "models", f"segformer_{meta.get('version', 'v3')}_fp32.onnx")
+    fp32 = os.path.join(ROOT, "models", f"segformer_{meta.get('version', 'v8')}_fp32.onnx")
     return fp32 if os.path.exists(fp32) else os.path.join(os.path.dirname(meta_path), meta["file"])
 
 
