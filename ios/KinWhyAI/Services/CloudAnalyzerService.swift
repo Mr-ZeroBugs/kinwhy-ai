@@ -144,6 +144,14 @@ enum CloudAnalyzerService {
                 }
             }
         }
+        if classAreas.isEmpty, let detectedList = json["detected_classes"] as? [[String: Any]] {
+            for entry in detectedList {
+                if let cls = entry["class"] as? String,
+                   let pct = entry["pct_of_image"] as? NSNumber {
+                    classAreas[cls] = pct.doubleValue / 100.0
+                }
+            }
+        }
 
         let detected = NutritionEngine.detectedItems(from: classAreas)
         let advice = isFood ? NutritionEngine.advice(for: plate, profile: profileId) : []

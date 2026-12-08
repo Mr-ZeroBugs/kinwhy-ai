@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MealType, PlateRatio, ProfileId } from "./plate";
-import { mealWeight } from "./plate";
+import { detectedFromClassAreas, mealWeight } from "./plate";
 
 export interface StoredMeal {
   id: string;
@@ -200,21 +200,25 @@ export async function listCloudMeals(supabase: SupabaseClient, userId: string): 
     .order("created_at", { ascending: false })
     .limit(80);
   if (error || !data) return [];
-  return data.map((row) => ({
-    id: String(row.id),
-    createdAt: new Date(String(row.created_at)).getTime(),
-    status: "done",
-    isFood: Boolean(row.is_food),
-    mealType: (row.meal_type as MealType) || "main_meal",
-    mealWeight: Number(row.meal_weight) || mealWeight(row.meal_type as string),
-    ratio: (row.ratio as PlateRatio) || { veg: 0, carb: 0, protein: 0 },
-    classAreas: (row.class_areas as Record<string, number>) || undefined,
-    advice: Array.isArray(row.advice) ? (row.advice as string[]) : undefined,
-    photoPath: row.photo_path ? String(row.photo_path) : undefined,
-    overlayPath: row.overlay_path ? String(row.overlay_path) : undefined,
-    source: row.source === "wearable" ? "wearable" : "web",
-    modelVersion: row.model_version ? String(row.model_version) : undefined,
-  }));
+  return data.map((row) => {
+    const classAreas = (row.class_areas as Record<string, number>) || undefined;
+    return {
+      id: String(row.id),
+      createdAt: new Date(String(row.created_at)).getTime(),
+      status: "done",
+      isFood: Boolean(row.is_food),
+      mealType: (row.meal_type as MealType) || "main_meal",
+      mealWeight: Number(row.meal_weight) || mealWeight(row.meal_type as string),
+      ratio: (row.ratio as PlateRatio) || { veg: 0, carb: 0, protein: 0 },
+      classAreas,
+      detected: detectedFromClassAreas(classAreas),
+      advice: Array.isArray(row.advice) ? (row.advice as string[]) : undefined,
+      photoPath: row.photo_path ? String(row.photo_path) : undefined,
+      overlayPath: row.overlay_path ? String(row.overlay_path) : undefined,
+      source: row.source === "wearable" ? "wearable" : "web",
+      modelVersion: row.model_version ? String(row.model_version) : undefined,
+    };
+  });
 }
 
 export async function getCloudMeal(supabase: SupabaseClient, id: string): Promise<StoredMeal | null> {
@@ -226,6 +230,7 @@ export async function getCloudMeal(supabase: SupabaseClient, id: string): Promis
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;
+  const classAreas = (data.class_areas as Record<string, number>) || undefined;
   return {
     id: String(data.id),
     createdAt: new Date(String(data.created_at)).getTime(),
@@ -234,7 +239,8 @@ export async function getCloudMeal(supabase: SupabaseClient, id: string): Promis
     mealType: (data.meal_type as MealType) || "main_meal",
     mealWeight: Number(data.meal_weight) || mealWeight(data.meal_type as string),
     ratio: (data.ratio as PlateRatio) || { veg: 0, carb: 0, protein: 0 },
-    classAreas: (data.class_areas as Record<string, number>) || undefined,
+    classAreas,
+    detected: detectedFromClassAreas(classAreas),
     advice: Array.isArray(data.advice) ? (data.advice as string[]) : undefined,
     photoPath: data.photo_path ? String(data.photo_path) : undefined,
     overlayPath: data.overlay_path ? String(data.overlay_path) : undefined,

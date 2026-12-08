@@ -150,12 +150,22 @@ struct MealDetailView: View {
                             .ceramicCard()
                         }
 
-                        if let items = currentMeal.detected, !items.isEmpty {
+                        let detectedItems: [DetectedItem] = {
+                            if let items = currentMeal.detected, !items.isEmpty {
+                                return items
+                            }
+                            if let areas = currentMeal.classAreas, !areas.isEmpty {
+                                return NutritionEngine.detectedItems(from: areas)
+                            }
+                            return []
+                        }()
+
+                        if !detectedItems.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("องค์ประกอบที่พบ")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(KinWhyTheme.mutedForeground)
-                                ForEach(items) { item in
+                                ForEach(detectedItems) { item in
                                     HStack {
                                         Text(item.name)
                                             .font(.subheadline)

@@ -19,6 +19,7 @@ import { PlateSvg } from "@/components/plate-svg";
 import { ShareBars } from "@/components/share-bars";
 import {
   DEFAULT_PROFILE,
+  detectedFromClassAreas,
   getProfile,
   mealWeight,
   plateSummaryTitle,
@@ -329,24 +330,31 @@ export default function MealDetailPage({ params }: { params: Promise<{ id: strin
           )}
 
           {/* Detected Food Components Card */}
-          {meal.detected && meal.detected.length > 0 && (
-            <div className="ceramic-card space-y-2.5 rounded-[20px] p-4">
-              <h3 className="text-[15px] font-semibold text-foreground">องค์ประกอบที่พบ</h3>
-              <div className="divide-y divide-border/50">
-                {meal.detected.map((item) => (
-                  <div
-                    key={item.name}
-                    className="flex items-center justify-between py-2 first:pt-0 last:pb-0 text-[13px]"
-                  >
-                    <span className="font-medium text-foreground">{item.name}</span>
-                    <span className="font-semibold tabular-nums text-muted-foreground">
-                      {Math.round(item.pct)}%
-                    </span>
-                  </div>
-                ))}
+          {(() => {
+            const detectedItems =
+              meal.detected && meal.detected.length > 0
+                ? meal.detected
+                : detectedFromClassAreas(meal.classAreas);
+            if (detectedItems.length === 0) return null;
+            return (
+              <div className="ceramic-card space-y-2.5 rounded-[20px] p-4">
+                <h3 className="text-[15px] font-semibold text-foreground">องค์ประกอบที่พบ</h3>
+                <div className="divide-y divide-border/50">
+                  {detectedItems.map((item) => (
+                    <div
+                      key={item.name}
+                      className="flex items-center justify-between py-2 first:pt-0 last:pb-0 text-[13px]"
+                    >
+                      <span className="font-medium text-foreground">{item.name}</span>
+                      <span className="font-semibold tabular-nums text-muted-foreground">
+                        {item.pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </>
       )}
 

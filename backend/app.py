@@ -276,6 +276,8 @@ async def analyze_image(
     else:
         seg = await seg_task
     result = build_result(seg, None, energy_level=energy_level)
+    result["class_areas"] = seg.get("class_areas", {})
+    result["model_version"] = seg.get("model_version")
     result["warnings"] = [w for w in result.get("warnings", []) if "ประเมินปริมาณ" not in w]
 
     meal_type = "main_meal"

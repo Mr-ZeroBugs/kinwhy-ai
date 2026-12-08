@@ -1,8 +1,8 @@
 // Client-side hybrid inference: Cloud (fp32 + parallel decision) with On-Device WASM (v8_fp16) fallback.
 import {
-  CLASS_NAMES_TH,
   DEFAULT_PROFILE,
   advice,
+  detectedFromClassAreas,
   isFood,
   plateArea,
   scoreRatio,
@@ -156,16 +156,62 @@ function makeCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
   return c;
 }
 
+function loadHtmlImage(file: Blob): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("โหลดรูปภาพไม่สำเร็จ"));
+    };
+    img.src = url;
+  });
+}
+
 /** Downscale a photo (longest side 1280, JPEG 0.85) with EXIF orientation applied. */
 export async function shrinkPhoto(file: Blob): Promise<{ blob: Blob; width: number; height: number }> {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const s = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
-  const w = Math.max(1, Math.round(bmp.width * s));
-  const h = Math.max(1, Math.round(bmp.height * s));
-  const c = makeCanvas(w, h);
-  const ctx = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-  ctx?.drawImage(bmp, 0, 0, w, h);
-  bmp.close();
+  let bmp: ImageBitmap | null = null;
+  try {
+    if (typeof createImageBitmap === "function") {
+      try {
+        bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      } catch {
+        bmp = await createImageBitmap(file);
+      }
+    }
+  } catch {
+    bmp = null;
+  }
+
+  if (bmp) {
+    try {
+      const s = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const w = Math.max(1, Math.round(bmp.width * s));
+      const h = Math.max(1, Math.round(bmp.height * s));
+      const c = makeCanvas(w, h);
+      const ctx = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+      ctx?.drawImage(bmp, 0, 0, w, h);
+      return { blob: await canvasToBlob(c, "image/jpeg", 0.85), width: w, height: h };
+    } finally {
+      bmp.close();
+    }
+  }
+
+  const img = await loadHtmlImage(file);
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const s = Math.min(1, 1280 / Math.max(srcW, srcH, 1));
+  const w = Math.max(1, Math.round(srcW * s));
+  const h = Math.max(1, Math.round(srcH * s));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  ctx?.drawImage(img, 0, 0, w, h);
   return { blob: await canvasToBlob(c, "image/jpeg", 0.85), width: w, height: h };
 }
 
@@ -212,11 +258,17 @@ export function formatServerResult(data: any, profileId: ProfileId = DEFAULT_PRO
     profile: profileId,
     target: p211.target || { veg: 50, carb: 25, protein: 25 },
   };
-  const classAreas: Record<string, number> = data?.class_areas || {};
-  const detected = Object.entries(classAreas)
-    .filter(([k, v]) => k !== "background" && Number(v) > 0.002)
-    .sort((a, b) => Number(b[1]) - Number(a[1]))
-    .map(([k, v]) => ({ name: CLASS_NAMES_TH[k] ?? k, pct: Math.round(Number(v) * 1000) / 10 }));
+  const rawAreas = data?.class_areas;
+  const classAreas: Record<string, number> =
+    rawAreas && typeof rawAreas === "object" ? { ...rawAreas } : {};
+  if (Object.keys(classAreas).length === 0 && Array.isArray(data?.detected_classes)) {
+    for (const entry of data.detected_classes) {
+      if (entry && typeof entry.class === "string" && entry.pct_of_image !== undefined) {
+        classAreas[entry.class] = Number(entry.pct_of_image) / 100;
+      }
+    }
+  }
+  const detected = detectedFromClassAreas(classAreas);
 
   const mtRaw = String(data?.meal_type || "main_meal");
   const mealType: MealType = mtRaw === "snack" || mtRaw === "drink" ? mtRaw : "main_meal";
@@ -306,10 +358,7 @@ export async function analyze(blob: Blob, profileId: ProfileId = DEFAULT_PROFILE
 
   const plate = plateArea(out.classAreas, profileId);
   const food = isFood(plate, out.foodProb);
-  const detected = Object.entries(out.classAreas)
-    .filter(([k, v]) => k !== "background" && v > 0.002)
-    .sort((a, b) => b[1] - a[1])
-    .map(([k, v]) => ({ name: CLASS_NAMES_TH[k] ?? k, pct: Math.round(v * 1000) / 10 }));
+  const detected = detectedFromClassAreas(out.classAreas);
 
   return {
     isFood: food,

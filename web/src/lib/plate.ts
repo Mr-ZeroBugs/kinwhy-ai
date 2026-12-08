@@ -352,3 +352,16 @@ export function formatCaregiverSummary(opts: {
   ];
   return lines.join("\n");
 }
+
+export function detectedFromClassAreas(
+  classAreas?: Record<string, number>,
+): { name: string; pct: number }[] {
+  if (!classAreas) return [];
+  return Object.entries(classAreas)
+    .filter(([k, v]) => k !== "background" && Number(v) > 0.002)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .map(([k, v]) => ({
+      name: CLASS_NAMES_TH[k] ?? k,
+      pct: Math.round(Number(v) * 1000) / 10,
+    }));
+}

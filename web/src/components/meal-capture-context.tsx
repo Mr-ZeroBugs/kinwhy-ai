@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Camera, Image as ImageIcon, X } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import {
   WebBleCameraClient,
@@ -85,7 +86,8 @@ function newMealId(): string {
 export function MealCaptureProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user } = useAuth();
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const cameraRef = useRef<HTMLInputElement | null>(null);
+  const galleryRef = useRef<HTMLInputElement | null>(null);
   const sseRef = useRef<EventSource | null>(null);
   const bleRef = useRef<WebBleCameraClient | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
@@ -98,6 +100,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const [bleDeviceName, setBleDeviceName] = useState<string | null>(null);
   const [bleReceivedBytes, setBleReceivedBytes] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [captureSheetOpen, setCaptureSheetOpen] = useState(false);
 
   const notify = useCallback((msg: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -324,13 +327,14 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
+    setCaptureSheetOpen(false);
     if (f) void captureBlob(f, { source: "web" });
   };
 
   return (
     <MealCaptureContext.Provider
       value={{
-        triggerCapture: () => fileRef.current?.click(),
+        triggerCapture: () => setCaptureSheetOpen(true),
         captureBlob,
         reanalyzeMeal: runAnalysis,
         status,
@@ -352,12 +356,88 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
     >
       {children}
       <input
-        ref={fileRef}
+        id="kw-camera-input"
+        ref={cameraRef}
         type="file"
         accept="image/*"
-        className="hidden"
+        capture="environment"
+        className="sr-only"
         onChange={handleFileChange}
       />
+      <input
+        id="kw-gallery-input"
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={handleFileChange}
+      />
+      {captureSheetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="capture-sheet-title"
+          onClick={() => setCaptureSheetOpen(false)}
+        >
+          <div
+            className="w-full max-w-[448px] space-y-2.5 pb-[env(safe-area-inset-bottom)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="overflow-hidden rounded-[24px] border border-border bg-card p-2 shadow-2xl">
+              <div className="flex items-center justify-between px-3 py-2">
+                <h2 id="capture-sheet-title" className="font-head text-[15px] font-semibold text-foreground">
+                  เพิ่มมื้ออาหาร
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setCaptureSheetOpen(false)}
+                  aria-label="ปิด"
+                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <label
+                htmlFor="kw-camera-input"
+                className="flex w-full cursor-pointer items-center gap-3.5 rounded-[18px] px-3 py-3 text-left transition-colors hover:bg-(--pill)/60 active:scale-98"
+              >
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                  <Camera className="h-5 w-5" strokeWidth={2} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-foreground">ถ่ายภาพ</span>
+                  <span className="block text-xs text-muted-foreground">เปิดกล้องหลังเพื่อถ่ายจานอาหาร</span>
+                </span>
+              </label>
+
+              <div className="mx-3 h-px bg-border/60" />
+
+              <label
+                htmlFor="kw-gallery-input"
+                className="flex w-full cursor-pointer items-center gap-3.5 rounded-[18px] px-3 py-3 text-left transition-colors hover:bg-(--pill)/60 active:scale-98"
+              >
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-(--pill) text-foreground">
+                  <ImageIcon className="h-5 w-5" strokeWidth={2} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-foreground">เลือกจากคลังรูปภาพ</span>
+                  <span className="block text-xs text-muted-foreground">เลือกรูปอาหารที่มีอยู่แล้วในเครื่อง</span>
+                </span>
+              </label>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCaptureSheetOpen(false)}
+              className="h-12 w-full cursor-pointer rounded-full border border-border bg-card text-sm font-semibold text-foreground shadow-lg"
+            >
+              ยกเลิก
+            </button>
+          </div>
+        </div>
+      )}
       {toastMsg && (
         <div
           role="status"
