@@ -126,6 +126,38 @@ export function mealWeight(type?: string | null): number {
   return MEAL_WEIGHTS[key] ?? 1.0;
 }
 
+export function dominantGroup(ratio: Partial<PlateRatio>): "balanced" | "veg" | "protein" | "carb" {
+  const veg = Number(ratio?.veg) || 0;
+  const carb = Number(ratio?.carb) || 0;
+  const prot = Number(ratio?.protein) || 0;
+  if (veg >= 18 && carb >= 18 && prot >= 18) return "balanced";
+  if (veg >= carb && veg >= prot) return "veg";
+  if (prot >= carb) return "protein";
+  return "carb";
+}
+
+export function formatPct(v: number): string {
+  return Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1);
+}
+
+export function plateSummaryTitle(ratio: Partial<PlateRatio>): string {
+  const veg = Number(ratio?.veg) || 0;
+  const carb = Number(ratio?.carb) || 0;
+  const prot = Number(ratio?.protein) || 0;
+  const hasVeg = veg >= 15;
+  const hasCarb = carb >= 15;
+  const hasProt = prot >= 15;
+
+  if (hasVeg && hasCarb && hasProt) return "ครบ 3 หมวด";
+  if (hasVeg && hasProt && !hasCarb) return "ผัก + โปรตีน";
+  if (hasVeg && hasCarb && !hasProt) return "ผัก + แป้ง";
+  if (hasCarb && hasProt && !hasVeg) return "แป้ง + โปรตีน";
+
+  if (veg >= carb && veg >= prot) return "เน้นผัก";
+  if (prot >= carb) return "เน้นโปรตีน";
+  return "เน้นแป้ง";
+}
+
 export function scoreRatio(ratio: Partial<PlateRatio>, profile: string | ProfileId = DEFAULT_PROFILE): number {
   const target = getProfile(profile).target;
   const d = (["veg", "carb", "protein"] as const).reduce(

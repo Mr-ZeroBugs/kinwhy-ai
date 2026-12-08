@@ -1,4 +1,4 @@
-// Client-side hybrid inference: Cloud (fp32 + parallel decision) with On-Device WASM (v7_fp16) fallback.
+// Client-side hybrid inference: Cloud (fp32 + parallel decision) with On-Device WASM (v8_fp16) fallback.
 import {
   CLASS_NAMES_TH,
   DEFAULT_PROFILE,
@@ -42,14 +42,14 @@ export interface AnalyzeOutput {
 }
 
 export const GROUP_RGB: Record<string, [number, number, number]> = {
-  rice: [224, 154, 0],
-  other_starch: [224, 154, 0],
-  sweets: [224, 154, 0],
-  animal_protein: [229, 72, 77],
-  egg: [229, 72, 77],
-  plant_protein: [229, 72, 77],
-  vegetable: [34, 160, 90],
-  fruit: [142, 78, 198],
+  rice: [217, 119, 6],
+  other_starch: [217, 119, 6],
+  sweets: [217, 119, 6],
+  animal_protein: [225, 29, 72],
+  egg: [225, 29, 72],
+  plant_protein: [225, 29, 72],
+  vegetable: [16, 185, 129],
+  fruit: [124, 58, 237],
   mixed_dish: [176, 112, 40],
   liquid: [60, 140, 203],
 };
@@ -318,7 +318,7 @@ export async function analyze(blob: Blob, profileId: ProfileId = DEFAULT_PROFILE
     classAreas: out.classAreas,
     detected,
     overlay: food ? await overlayBlob(out.labels, out.width, out.height, meta.classes) : null,
-    model: meta.version || "v7",
+    model: meta.version || "v8",
     ms: Math.round(out.ms),
     mealType: "main_meal",
     mealWeight: 1.0,

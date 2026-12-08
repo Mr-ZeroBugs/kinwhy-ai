@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MealType, PlateRatio } from "./plate";
+import type { MealType, PlateRatio, ProfileId } from "./plate";
 import { mealWeight } from "./plate";
 
 export interface StoredMeal {
@@ -36,6 +36,12 @@ export interface CaregiverLink {
   invite_code: string;
   status: "pending" | "active" | "revoked";
   created_at: string;
+}
+
+export interface ProfileRow {
+  id: string;
+  display_name: string | null;
+  plate_profile: ProfileId | null;
 }
 
 const PREF_PREFIX = "kinwhy:";
@@ -258,7 +264,7 @@ export async function insertCloudMeal(
     photo_path: meal.photoPath ?? null,
     overlay_path: meal.overlayPath ?? null,
     source: meal.source,
-    model_version: meal.modelVersion ?? "v7",
+    model_version: meal.modelVersion ?? "v8",
   };
   if (UUID_RE.test(meal.id)) {
     payload.id = meal.id;
@@ -348,4 +354,47 @@ export async function acceptCaregiverInvite(supabase: SupabaseClient, code: stri
   if (!clean) return false;
   const { data, error } = await supabase.rpc("accept_caregiver_invite", { p_code: clean });
   return !error && Boolean(data);
+}
+
+export async function fetchProfilesByIds(
+  supabase: SupabaseClient,
+  ids: string[],
+): Promise<Record<string, ProfileRow>> {
+  const uniq = Array.from(new Set(ids.filter(Boolean)));
+  if (uniq.length === 0) return {};
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, display_name, plate_profile")
+    .in("id", uniq);
+  if (error || !data) return {};
+  const map: Record<string, ProfileRow> = {};
+  for (const r of data) {
+    map[String(r.id)] = {
+      id: String(r.id),
+      display_name: r.display_name ? String(r.display_name) : null,
+      plate_profile: (r.plate_profile as ProfileId) || null,
+    };
+  }
+  return map;
+}
+
+export async function updateMyProfile(
+  supabase: SupabaseClient,
+  userId: string,
+  patch: { display_name?: string; plate_profile?: ProfileId },
+): Promise<boolean> {
+  const { error } = await supabase
+    .from("profiles")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", userId);
+  return !error;
+}
+
+export async function listPatientMeals(supabase: SupabaseClient, patientId: string): Promise<StoredMeal[]> {
+  return listCloudMeals(supabase, patientId);
+}
+
+export async function deleteMyAccount(supabase: SupabaseClient): Promise<boolean> {
+  const { error } = await supabase.rpc("delete_my_account");
+  return !error;
 }

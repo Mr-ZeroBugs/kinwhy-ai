@@ -3,11 +3,13 @@ import { IBM_Plex_Sans_Thai, IBM_Plex_Sans_Thai_Looped } from "next/font/google"
 import { AuthProvider } from "@/components/auth-provider";
 import { AppDock } from "@/components/app-dock";
 import { MealCaptureProvider } from "@/components/meal-capture-context";
+import { ThemeProvider } from "@/components/theme-provider";
+import { KinWhyDataProvider } from "@/lib/use-kinwhy-meals";
 import "./globals.css";
 
 const fontHead = IBM_Plex_Sans_Thai({
   subsets: ["thai", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600", "700"],
   variable: "--font-thai",
 });
 
@@ -16,6 +18,8 @@ const fontBody = IBM_Plex_Sans_Thai_Looped({
   weight: ["400", "500", "600"],
   variable: "--font-thai-looped",
 });
+
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('kinwhy:themeMode');var m=raw?JSON.parse(raw):'system';var d=m==='dark'||(m!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.toggle('dark',d);r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "KinWhy AI · สมดุลจานอาหารไทย",
@@ -31,7 +35,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F6F2EB",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({
@@ -40,14 +47,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" className={`${fontHead.variable} ${fontBody.variable}`}>
+    <html lang="th" suppressHydrationWarning className={`${fontHead.variable} ${fontBody.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh bg-background text-foreground antialiased">
-        <AuthProvider>
-          <MealCaptureProvider>
-            <main className="pb-28">{children}</main>
-            <AppDock />
-          </MealCaptureProvider>
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <KinWhyDataProvider>
+              <MealCaptureProvider>
+                <main className="mx-auto max-w-[480px] pb-32">{children}</main>
+                <AppDock />
+              </MealCaptureProvider>
+            </KinWhyDataProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

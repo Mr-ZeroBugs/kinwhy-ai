@@ -1,47 +1,76 @@
 import React from "react";
+import { Drumstick, Leaf, Wheat } from "lucide-react";
 import type { PlateRatio } from "@/lib/plate";
-
-const BAR_ITEMS = [
-  { key: "veg" as const, label: "ผัก", color: "var(--veg)" },
-  { key: "carb" as const, label: "แป้ง", color: "var(--carb)" },
-  { key: "protein" as const, label: "โปรตีน", color: "var(--prot)" },
-];
 
 export function ShareBars({
   ratio,
-  target = { veg: 50, carb: 25, protein: 25 },
+  target,
 }: {
   ratio: PlateRatio;
-  target?: PlateRatio;
+  target: PlateRatio;
 }) {
-  return (
-    <div className="grid gap-3">
-      {BAR_ITEMS.map(({ key, label, color }) => {
-        const v = Math.max(0, Math.min(100, ratio[key]));
-        const t = target[key];
-        const gap = Math.round(v - t);
-        const note = Math.abs(gap) < 3 ? `ตรงเป้า (${t}%)` : gap > 0 ? `เกิน ${gap}%` : `ขาด ${Math.abs(gap)}%`;
+  const rows = [
+    {
+      key: "veg" as const,
+      label: "ผัก",
+      Icon: Leaf,
+      color: "var(--veg)",
+      actual: ratio.veg,
+      targetVal: target.veg,
+    },
+    {
+      key: "carb" as const,
+      label: "ข้าว-แป้ง",
+      Icon: Wheat,
+      color: "var(--carb)",
+      actual: ratio.carb,
+      targetVal: target.carb,
+    },
+    {
+      key: "prot" as const,
+      label: "โปรตีน",
+      Icon: Drumstick,
+      color: "var(--prot)",
+      actual: ratio.protein,
+      targetVal: target.protein,
+    },
+  ];
 
+  return (
+    <div className="space-y-3">
+      {rows.map(({ key, label, Icon, color, actual, targetVal }) => {
+        const clampedActual = Math.max(0, Math.min(100, actual));
+        const clampedTarget = Math.max(0, Math.min(100, targetVal));
         return (
-          <div key={key} className="min-w-0">
-            <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
-                <span className="truncate font-semibold text-foreground">{label}</span>
-                <b className="num font-bold text-foreground">{Math.round(v)}%</b>
-              </div>
-              <span className="num shrink-0 text-[11px] text-muted-foreground">{note}</span>
-            </div>
-            <div className="relative h-2.5 w-full rounded-full" style={{ background: "var(--track)" }}>
+          <div key={key} className="space-y-1.5">
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                <Icon className="h-3.5 w-3.5 shrink-0" style={{ color }} strokeWidth={2.1} />
+                <span>{label}</span>
+              </span>
               <span
-                className="block h-full rounded-full transition-[width] duration-500"
-                style={{ width: `${v}%`, background: color }}
+                className="min-w-[38px] text-right font-semibold tabular-nums"
+                style={{ color }}
+              >
+                {Math.round(actual)}%
+              </span>
+            </div>
+
+            <div className="relative h-1.5 w-full rounded-full bg-foreground/[0.08]">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${clampedActual}%`,
+                  backgroundColor: color,
+                }}
               />
-              <i
-                className="absolute -top-0.75 h-4 w-[3px] -translate-x-1/2 rounded-full bg-foreground/60 ring-2 ring-white"
-                style={{ left: `${t}%` }}
-                aria-hidden="true"
-              />
+              {clampedTarget > 0 && (
+                <div
+                  className="pointer-events-none absolute top-1/2 h-[10px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-[1px] bg-foreground/35"
+                  style={{ left: `${clampedTarget}%` }}
+                  aria-label={`เป้าหมาย ${Math.round(targetVal)}%`}
+                />
+              )}
             </div>
           </div>
         );

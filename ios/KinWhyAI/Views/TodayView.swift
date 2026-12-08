@@ -154,12 +154,9 @@ struct TodayView: View {
                         .padding(.horizontal, KinWhySpacing.screen)
                         .staggeredAppear(2)
 
-                    // Stats only appear once there is something to show (no wall of dashes on first run).
-                    if snap.avgScore7d != nil || snap.streakDays > 0 {
-                        bentoStatsGrid(snap)
-                            .padding(.horizontal, KinWhySpacing.screen)
-                            .staggeredAppear(3)
-                    }
+                    bentoStatsGrid(snap)
+                        .padding(.horizontal, KinWhySpacing.screen)
+                        .staggeredAppear(3)
                 }
                 .padding(.top, 14)
                 .padding(.bottom, 120)
@@ -202,15 +199,9 @@ struct TodayView: View {
 
     private var headerBar: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Self.headerDateTh(Date()))
-                    .kwFont(13, weight: .medium)
-                    .foregroundStyle(KinWhyTheme.mutedForeground)
-                Text("วันนี้")
-                    .kwFont(32, weight: .bold)
-                    .foregroundStyle(KinWhyTheme.foreground)
-            }
-            .accessibilityElement(children: .combine)
+            Text("วันนี้")
+                .kwFont(32, weight: .bold)
+                .foregroundStyle(KinWhyTheme.foreground)
 
             Spacer()
 
@@ -822,14 +813,6 @@ struct TodayView: View {
     private static let buddhistCalendar = Calendar(identifier: .buddhist)
     private static let shortMonthsTh = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
     private static let fullMonthsTh = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
-
-    private static let fullWeekdaysTh = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"]
-
-    static func headerDateTh(_ date: Date) -> String {
-        let cal = Calendar.current
-        let wd = max(0, min(6, cal.component(.weekday, from: date) - 1))
-        return "วัน\(fullWeekdaysTh[wd]) \(shortDateTh(date))"
-    }
 
     static func shortDateTh(_ date: Date) -> String {
         let comps = Calendar.current.dateComponents([.day, .month], from: date)

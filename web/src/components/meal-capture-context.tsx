@@ -3,6 +3,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
+import {
+  WebBleCameraClient,
+  isWebBluetoothSupported,
+  type BleConnectionState,
+} from "@/lib/ble";
 import { DEFAULT_PROFILE, type ProfileId } from "@/lib/plate";
 import {
   analyze,
@@ -30,13 +35,20 @@ export type DeviceState = "off" | "connecting" | "live";
 
 interface MealCaptureContextValue {
   triggerCapture: () => void;
-  captureBlob: (fileOrBlob: Blob) => Promise<void>;
+  captureBlob: (fileOrBlob: Blob, options?: { source?: "web" | "wearable" }) => Promise<void>;
   reanalyzeMeal: (meal: StoredMeal) => Promise<void>;
   status: ModelStatus;
   retryModel: () => void;
   deviceState: DeviceState;
   connectLive: () => void;
   disconnectLive: () => void;
+  bleSupported: boolean;
+  bleState: BleConnectionState;
+  bleDeviceName: string | null;
+  bleReceivedBytes: number;
+  connectBle: () => Promise<void>;
+  disconnectBle: () => Promise<void>;
+  triggerBleCapture: () => Promise<void>;
   notify: (msg: string) => void;
 }
 
@@ -49,6 +61,13 @@ const MealCaptureContext = createContext<MealCaptureContextValue>({
   deviceState: "off",
   connectLive: () => {},
   disconnectLive: () => {},
+  bleSupported: false,
+  bleState: "disconnected",
+  bleDeviceName: null,
+  bleReceivedBytes: 0,
+  connectBle: async () => {},
+  disconnectBle: async () => {},
+  triggerBleCapture: async () => {},
   notify: () => {},
 });
 
@@ -68,16 +87,24 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const sseRef = useRef<EventSource | null>(null);
+  const bleRef = useRef<WebBleCameraClient | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [status, setStatus] = useState<ModelStatus>(() => modelStatus());
   const [deviceState, setDeviceState] = useState<DeviceState>("off");
+  const [bleSupported, setBleSupported] = useState(false);
+  const [bleState, setBleState] = useState<BleConnectionState>("disconnected");
+  const [bleDeviceName, setBleDeviceName] = useState<string | null>(null);
+  const [bleReceivedBytes, setBleReceivedBytes] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const notify = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMsg(msg);
-    setTimeout(() => {
-      setToastMsg((cur) => (cur === msg ? null : cur));
+    toastTimerRef.current = setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
     }, 3200);
   }, []);
 
@@ -122,7 +149,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   );
 
   const captureBlob = useCallback(
-    async (fileOrBlob: Blob) => {
+    async (fileOrBlob: Blob, options?: { source?: "web" | "wearable" }) => {
       let shrunk: { blob: Blob; width: number; height: number };
       try {
         shrunk = await shrinkPhoto(fileOrBlob);
@@ -142,7 +169,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         mealType: "main_meal",
         mealWeight: 1.0,
         ratio: { veg: 0, carb: 0, protein: 0 },
-        source: "web",
+        source: options?.source ?? "web",
       };
       await putLocalMeal(meal);
       router.push(`/meal/${meal.id}`);
@@ -150,6 +177,11 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
     },
     [notify, router, runAnalysis],
   );
+
+  const captureBlobRef = useRef(captureBlob);
+  useEffect(() => {
+    captureBlobRef.current = captureBlob;
+  }, [captureBlob]);
 
   const disconnectLive = useCallback(() => {
     if (sseRef.current) {
@@ -232,6 +264,21 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   }, [notify, router, user]);
 
   useEffect(() => {
+    setBleSupported(isWebBluetoothSupported());
+    bleRef.current = new WebBleCameraClient({
+      onState: (nextState, name) => {
+        setBleState(nextState);
+        if (name !== undefined) setBleDeviceName(name ?? null);
+        if (nextState !== "receiving") setBleReceivedBytes(0);
+      },
+      onProgress: (bytes) => setBleReceivedBytes(bytes),
+      onPhoto: (blob) => {
+        notify("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...");
+        void captureBlobRef.current(blob, { source: "wearable" });
+      },
+      onError: (msg) => notify(msg),
+    });
+
     const unsub = onModelStatus(setStatus);
     const qp = new URLSearchParams(window.location.search);
     if (qp.has("api")) {
@@ -258,13 +305,26 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         sseRef.current.close();
         sseRef.current = null;
       }
+      void bleRef.current?.disconnect();
     };
-  }, [connectLive]);
+  }, [connectLive, notify]);
+
+  const connectBle = useCallback(async () => {
+    await bleRef.current?.connect();
+  }, []);
+
+  const disconnectBle = useCallback(async () => {
+    await bleRef.current?.disconnect();
+  }, []);
+
+  const triggerBleCapture = useCallback(async () => {
+    await bleRef.current?.triggerCapture();
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
-    if (f) void captureBlob(f);
+    if (f) void captureBlob(f, { source: "web" });
   };
 
   return (
@@ -280,6 +340,13 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         deviceState,
         connectLive,
         disconnectLive,
+        bleSupported,
+        bleState,
+        bleDeviceName,
+        bleReceivedBytes,
+        connectBle,
+        disconnectBle,
+        triggerBleCapture,
         notify,
       }}
     >
@@ -295,7 +362,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         <div
           role="status"
           aria-live="polite"
-          className="glass-panel pointer-events-none fixed bottom-22 left-1/2 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 truncate whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold text-foreground"
+          className="liquid-glass-dock pointer-events-none fixed bottom-24 left-1/2 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 truncate whitespace-nowrap rounded-full px-4 py-2.5 text-xs font-semibold text-foreground"
         >
           {toastMsg}
         </div>

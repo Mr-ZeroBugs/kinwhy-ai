@@ -10,11 +10,11 @@ const GROUPS = [
 export function KinWhyLogo({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 34 34" aria-hidden="true" className="shrink-0">
-      <circle cx="17" cy="17" r="16" fill="#FFFFFF" />
-      <path d="M17 4 A13 13 0 0 1 17 30 Z" fill="#22A05A" />
-      <path d="M17 30 A13 13 0 0 1 4 17 L17 17 Z" fill="#E09A00" />
-      <path d="M4 17 A13 13 0 0 1 17 4 L17 17 Z" fill="#E5484D" />
-      <path d="M17 3.5V30.5M3.5 17H17" stroke="#FFFFFF" strokeWidth="1.6" />
+      <circle cx="17" cy="17" r="16" fill="var(--background)" stroke="var(--border)" strokeWidth="1" />
+      <path d="M17 4 A13 13 0 0 1 17 30 Z" fill="var(--veg)" />
+      <path d="M17 30 A13 13 0 0 1 4 17 L17 17 Z" fill="var(--carb)" />
+      <path d="M4 17 A13 13 0 0 1 17 4 L17 17 Z" fill="var(--prot)" />
+      <path d="M17 3.5V30.5M3.5 17H17" stroke="var(--background)" strokeWidth="1.6" />
     </svg>
   );
 }
@@ -84,28 +84,45 @@ export function PlateSvg({
   );
 }
 
-export function ScoreRing({ score, size = 64 }: { score: number; size?: number }) {
+export function ScoreRing({ score, size = 52 }: { score: number; size?: number }) {
   const s = Math.max(0, Math.min(100, Math.round(score)));
   const color = s >= 70 ? "var(--good)" : s >= 50 ? "var(--ok)" : "var(--low)";
-  const thickness = size < 52 ? 4 : 6;
+  const thickness = size < 52 ? 4 : 5;
+  const r = (size - thickness) / 2;
+  const circ = 2 * Math.PI * r;
 
   return (
     <span
       role="img"
       aria-label={`คะแนน ${s} จาก 100`}
-      style={{
-        width: size,
-        height: size,
-        background: `conic-gradient(${color} ${s}%, var(--track) 0)`,
-      }}
-      className="relative inline-grid shrink-0 place-items-center rounded-full"
+      className="relative inline-grid shrink-0 place-items-center"
+      style={{ width: size, height: size }}
     >
-      <span
-        style={{ inset: thickness }}
-        className="absolute rounded-full bg-card"
-        aria-hidden="true"
-      />
-      <b className="num relative z-10 font-bold leading-none text-foreground" style={{ fontSize: Math.round(size * 0.36) }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="var(--track)"
+          strokeWidth={thickness}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={thickness}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={circ * (1 - s / 100)}
+        />
+      </svg>
+      <b
+        className="num absolute font-bold leading-none text-foreground"
+        style={{ fontSize: Math.round(size * 0.34) }}
+      >
         {s}
       </b>
     </span>

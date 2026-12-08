@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Camera, Settings, User, Utensils } from "lucide-react";
+import { Calendar, Camera, Sun, User, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { cn } from "@/lib/utils";
@@ -11,65 +11,85 @@ import { cn } from "@/lib/utils";
 export function AppDock() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const { triggerCapture, deviceState } = useMealCapture();
+  const { triggerCapture } = useMealCapture();
 
   if (pathname === "/login") return null;
 
-  const itemCls = (active: boolean) =>
+  const tabCls = (active: boolean) =>
     cn(
-      "relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition-all",
+      "relative flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] transition-all",
       active
-        ? "bg-white text-primary shadow-[0_2px_8px_rgba(32,24,16,0.08)]"
-        : "text-foreground/70 hover:bg-white/50 hover:text-foreground",
+        ? "bg-(--pill-selected) font-semibold text-foreground"
+        : "font-medium text-muted-foreground hover:text-foreground",
     );
+
+  const initial = (() => {
+    const name =
+      (user?.user_metadata?.full_name as string | undefined) ||
+      (user?.user_metadata?.name as string | undefined) ||
+      user?.email?.split("@")[0] ||
+      "";
+    const ch = name.trim().charAt(0);
+    return ch ? ch.toUpperCase() : "U";
+  })();
+
+  const profileActive = pathname === "/settings";
 
   return (
     <nav
       aria-label="เมนูหลัก"
-      className="pointer-events-none fixed inset-x-0 bottom-3.5 z-40 flex justify-center px-3 pb-[env(safe-area-inset-bottom)]"
+      className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-4 pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="glass-dock pointer-events-auto grid w-full max-w-[420px] grid-cols-5 items-center gap-1 rounded-[32px] p-1.5">
-        <Link href="/" className={itemCls(pathname === "/")}>
-          <Utensils className="h-[18px] w-[18px]" />
+      <div className="liquid-glass-dock pointer-events-auto flex w-full max-w-[448px] items-center rounded-full px-2 py-1.5">
+        <Link href="/" className={tabCls(pathname === "/")} aria-current={pathname === "/" ? "page" : undefined}>
+          <Sun className="h-[19px] w-[19px]" strokeWidth={1.9} />
           <span className="truncate">วันนี้</span>
         </Link>
 
-        <Link href="/history" className={itemCls(pathname === "/history")}>
-          <CalendarDays className="h-[18px] w-[18px]" />
+        <Link
+          href="/history"
+          className={tabCls(pathname === "/history")}
+          aria-current={pathname === "/history" ? "page" : undefined}
+        >
+          <Calendar className="h-[19px] w-[19px]" strokeWidth={1.9} />
           <span className="truncate">ประวัติ</span>
         </Link>
 
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={triggerCapture}
-            aria-label="ถ่ายมื้ออาหาร"
-            className="grid h-13 w-13 -my-2 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-white shadow-[0_8px_22px_-4px_rgba(27,128,79,0.65)] ring-4 ring-white/85 transition-transform hover:scale-105 active:scale-95"
-          >
-            <Camera className="h-6 w-6" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={triggerCapture}
+          aria-label="ถ่ายจานอาหาร"
+          className="mx-1.5 grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-92"
+        >
+          <Camera className="h-5 w-5" strokeWidth={2} />
+        </button>
 
-        <Link href="/settings" className={itemCls(pathname === "/settings")}>
-          <Settings className="h-[18px] w-[18px]" />
-          <span className="truncate">ตั้งค่า</span>
-          {deviceState === "live" && (
-            <span
-              className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-good ring-2 ring-white"
-              title="กล้องห้อยคอ Live"
-            />
-          )}
+        <Link
+          href="/care"
+          className={tabCls(pathname === "/care")}
+          aria-current={pathname === "/care" ? "page" : undefined}
+        >
+          <UserPlus className="h-[19px] w-[19px]" strokeWidth={1.9} />
+          <span className="truncate">การดูแล</span>
         </Link>
 
-        <Link href="/login" className={itemCls(false)}>
-          <User className="h-[18px] w-[18px]" />
-          <span className="truncate">บัญชี</span>
-          {user && (
-            <span
-              className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-good ring-2 ring-white"
-              title="เข้าสู่ระบบแล้ว"
-            />
-          )}
+        <Link
+          href="/settings"
+          className={tabCls(profileActive)}
+          aria-current={profileActive ? "page" : undefined}
+        >
+          <span
+            className={cn(
+              "grid h-[22px] w-[22px] place-items-center rounded-full text-[11px] font-bold transition-all",
+              user
+                ? "bg-primary text-primary-foreground"
+                : "bg-(--pill) text-muted-foreground",
+              profileActive && "ring-[1.5px] ring-foreground ring-offset-1 ring-offset-transparent",
+            )}
+          >
+            {user ? initial : <User className="h-3 w-3" strokeWidth={2.2} />}
+          </span>
+          <span className="truncate">โปรไฟล์</span>
         </Link>
       </div>
     </nav>
