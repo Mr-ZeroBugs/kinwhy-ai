@@ -151,7 +151,7 @@ struct WeekStripView: View {
                         .stroke(KinWhyTheme.scoreColor(score), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Text("\(day.dayNumber)")
-                        .font(.system(size: 10, weight: .bold, design: .default).monospacedDigit())
+                        .kwFont(10, weight: .bold, mono: .digit)
                         .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.foreground)
                 } else {
                     Circle()
@@ -160,7 +160,7 @@ struct WeekStripView: View {
                             style: StrokeStyle(lineWidth: 2, dash: [2, 4])
                         )
                     Text("\(day.dayNumber)")
-                        .font(.system(size: 10, weight: .medium, design: .default).monospacedDigit())
+                        .kwFont(10, weight: .medium, mono: .digit)
                         .foregroundStyle(isSelected ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
                 }
             }
@@ -168,17 +168,17 @@ struct WeekStripView: View {
             .scaleEffect((day.isToday || isSelected) ? 1.06 : 1.0)
 
             Text(day.label)
-                .font(.system(size: 11, weight: (day.isToday || isSelected) ? .bold : .medium))
+                .kwFont(11, weight: (day.isToday || isSelected) ? .bold : .medium)
                 .foregroundStyle((day.isToday || isSelected) ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous)
                 .fill(isSelected ? KinWhyTheme.primary.opacity(0.14) : Color.clear)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous)
                 .stroke(isSelected ? KinWhyTheme.primary.opacity(0.35) : Color.clear, lineWidth: 1)
         )
         .contentShape(Rectangle())

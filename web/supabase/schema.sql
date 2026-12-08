@@ -189,3 +189,29 @@ create policy "meal_photos_delete_own" on storage.objects
     bucket_id = 'meal-photos'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- 7. In-app account deletion (App Store Guideline 5.1.1(v))
+-- Called by the iOS app (POST /rest/v1/rpc/delete_my_account). Deletes the caller's photos and then
+-- their auth user; every table above references auth.users ON DELETE CASCADE, so profile, meals and
+-- caregiver links are removed with it.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth, storage
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'not authenticated';
+  end if;
+  delete from storage.objects
+    where bucket_id = 'meal-photos'
+      and (storage.foldername(name))[1] = uid::text;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

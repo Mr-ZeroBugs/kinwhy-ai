@@ -566,6 +566,33 @@ final class AppStore: ObservableObject {
         return ok
     }
 
+    /// Permanently deletes the active cloud account, then clears every trace of it on this device.
+    /// Returns false (and keeps the session) if the server could not delete the account.
+    func deleteMyAccount() async -> Bool {
+        let deletedUserId = supabase.session?.userId
+        guard await supabase.deleteMyAccount(url: supabaseURL, anonKey: supabaseAnonKey) else {
+            notify("ลบบัญชีไม่สำเร็จ ลองใหม่อีกครั้ง")
+            return false
+        }
+        await handleSignOut()
+        if let deletedUserId {
+            let ud = UserDefaults.standard
+            ud.removeObject(forKey: Self.profileIdKey(for: deletedUserId))
+            ud.removeObject(forKey: Self.myDisplayNameKey(for: deletedUserId))
+            ud.removeObject(forKey: Self.myUsernameKey(for: deletedUserId))
+            ud.removeObject(forKey: Self.patientLabelsKey(for: deletedUserId))
+            for item in localMeals where item.ownerUserId == deletedUserId {
+                localStore.deleteMedia(fileName: item.photoFileName)
+                localStore.deleteMedia(fileName: item.overlayFileName)
+            }
+            localMeals.removeAll { $0.ownerUserId == deletedUserId }
+            persistLocal()
+            imageCache.removeAllObjects()
+        }
+        notify("ลบบัญชีและข้อมูลทั้งหมดแล้ว")
+        return true
+    }
+
     func handleSignOut() async {
         await supabase.signOut(url: supabaseURL, anonKey: supabaseAnonKey)
         caregiverLinks = []

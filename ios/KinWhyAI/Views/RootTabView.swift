@@ -47,9 +47,16 @@ struct RootTabView: View {
                     Text(toast)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(KinWhyTheme.foreground)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background {
+                            Capsule(style: .continuous)
+                                .fill(.ultraThinMaterial)
+                                .overlay(Capsule(style: .continuous).fill(KinWhyTheme.dockSurface))
+                                .overlay(Capsule(style: .continuous).strokeBorder(KinWhyTheme.border, lineWidth: 0.5))
+                        }
+                        .accessibilityAddTraits(.isStaticText)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
@@ -58,12 +65,12 @@ struct RootTabView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 4)
         }
-        .animation(.spring(response: 0.28, dampingFraction: 0.85), value: store.toastMessage)
+        .animation(KinWhyMotion.snappy, value: store.toastMessage)
         .sensoryFeedback(.selection, trigger: selectedTab)
         .sensoryFeedback(.success, trigger: store.meals.first?.status)
         .onChange(of: openDeviceRequested) { _, requested in
             if requested {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(KinWhyMotion.snappy) {
                     selectedTab = 2
                 }
                 openCameraSheetRequested = true
@@ -119,11 +126,13 @@ struct RootTabView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .liquidGlassDock()
     }
 
     private var cameraButton: some View {
         Button {
+            KinWhyHaptics.tap()
             showCaptureSourceDialog = true
         } label: {
             LucideIcon("camera", size: 20)
@@ -139,7 +148,7 @@ struct RootTabView: View {
     private var profileDockTabButton: some View {
         let active = selectedTab == 3
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            withAnimation(KinWhyMotion.snappy) {
                 selectedTab = 3
             }
         } label: {
@@ -147,13 +156,13 @@ struct RootTabView: View {
                 ZStack {
                     if store.supabase.session != nil {
                         Text(store.currentUserAvatarInitial)
-                            .font(.system(size: 10.5, weight: .bold))
+                            .kwFont(10.5, weight: .bold)
                             .foregroundStyle(KinWhyTheme.primaryButtonForeground)
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(KinWhyTheme.primary))
                     } else {
                         Image(systemName: "person.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                            .kwFont(11, weight: .semibold, isText: false)
                             .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(KinWhyTheme.pillSurface))
@@ -166,7 +175,7 @@ struct RootTabView: View {
                 )
 
                 Text("โปรไฟล์")
-                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                    .kwFont(10, weight: active ? .bold : .medium)
                     .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
                     .lineLimit(1)
             }
@@ -183,19 +192,20 @@ struct RootTabView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("โปรไฟล์")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func dockTabButton(index: Int, title: String, icon: String) -> some View {
         let active = selectedTab == index
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            withAnimation(KinWhyMotion.snappy) {
                 selectedTab = index
             }
         } label: {
             VStack(spacing: 2) {
                 LucideIcon(icon, size: 19)
                 Text(title)
-                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                    .kwFont(10, weight: active ? .bold : .medium)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
@@ -212,6 +222,7 @@ struct RootTabView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -219,6 +230,6 @@ private struct DockCameraButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(KinWhyMotion.snappy, value: configuration.isPressed)
     }
 }

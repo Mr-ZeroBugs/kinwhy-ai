@@ -52,7 +52,7 @@ struct MealDetailView: View {
                         .overlay(alignment: .bottomTrailing) {
                             if currentMeal.overlayFileName != nil || currentMeal.overlayPath != nil {
                                 Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation(KinWhyMotion.fade) {
                                         showOverlay.toggle()
                                     }
                                 } label: {
@@ -69,7 +69,7 @@ struct MealDetailView: View {
                                 .padding(14)
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous))
 
                     if currentMeal.status == .analyzing {
                         HStack(spacing: 12) {
@@ -180,10 +180,17 @@ struct MealDetailView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 14)
                         }
-                        .ceramicCard(cornerRadius: 20, padding: 2)
+                        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 2)
                     }
+
+                    Text("ผลวิเคราะห์เป็นการประเมินโดย AI จากภาพถ่าย เพื่อช่วยติดตามสัดส่วนอาหารทั่วไป ไม่ใช่คำแนะนำทางการแพทย์")
+                        .font(.caption2)
+                        .foregroundStyle(KinWhyTheme.mutedForeground)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 8)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, KinWhySpacing.screen)
                 .padding(.vertical, 16)
             }
             .background(KinWhyBackdrop())

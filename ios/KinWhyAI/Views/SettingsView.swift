@@ -139,16 +139,16 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     topBar
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
 
                     profileHeader(snap)
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
 
                     bioPill
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
 
                     actionButtonsRow(snap)
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
 
                     highlightsRow
                         .padding(.top, 2)
@@ -164,7 +164,7 @@ struct SettingsView: View {
                             reportTitle: store.currentUserDisplayName,
                             nicknameTag: nil
                         )
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
                     }
                 }
                 .padding(.top, 10)
@@ -207,6 +207,7 @@ struct SettingsView: View {
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(PressableStyle(scale: 0.9))
+            .accessibilityLabel("เพิ่มมื้ออาหาร")
 
             Spacer()
 
@@ -217,10 +218,10 @@ struct SettingsView: View {
                     Image(systemName: store.supabase.session != nil ? "lock.fill" : "person.crop.circle")
                         .font(.caption.weight(.semibold))
                     Text(handle)
-                        .font(.system(size: 16, weight: .bold, design: .default))
+                        .kwFont(16, weight: .bold)
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
+                        .kwFont(10, weight: .bold, isText: false)
                 }
                 .foregroundStyle(KinWhyTheme.foreground)
             }
@@ -255,14 +256,14 @@ struct SettingsView: View {
                             .fill(KinWhyTheme.primary)
                             .frame(width: 82, height: 82)
                         Text(store.currentUserAvatarInitial)
-                            .font(.system(size: 32, weight: .bold))
+                            .kwFont(32, weight: .bold)
                             .foregroundStyle(KinWhyTheme.primaryButtonForeground)
                     } else {
                         Circle()
                             .fill(KinWhyTheme.pillSurface)
                             .frame(width: 82, height: 82)
                         Image(systemName: "person.fill")
-                            .font(.system(size: 34, weight: .medium))
+                            .kwFont(34, weight: .medium, isText: false)
                             .foregroundStyle(KinWhyTheme.primary)
                     }
                 }
@@ -287,10 +288,10 @@ struct SettingsView: View {
     private func igStat(value: String, label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 17, weight: .bold, design: .default).monospacedDigit())
+                .kwFont(17, weight: .bold, mono: .digit)
                 .foregroundStyle(KinWhyTheme.foreground)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .kwFont(11, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -328,8 +329,8 @@ struct SettingsView: View {
                     .foregroundStyle(KinWhyTheme.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(KinWhyTheme.pillSurface))
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
+                    .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
             }
             .buttonStyle(PressableStyle(scale: 0.96))
 
@@ -340,8 +341,8 @@ struct SettingsView: View {
                         .foregroundStyle(KinWhyTheme.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(KinWhyTheme.pillSurface))
-                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
+                        .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
                 }
             } else {
                 Button {
@@ -352,8 +353,8 @@ struct SettingsView: View {
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(KinWhyTheme.pillSurface.opacity(0.6)))
-                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface.opacity(0.6)))
+                        .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle(scale: 0.96))
             }
@@ -364,10 +365,11 @@ struct SettingsView: View {
                 LucideIcon("user-plus", size: 15)
                     .foregroundStyle(KinWhyTheme.foreground)
                     .frame(width: 36, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(KinWhyTheme.pillSurface))
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
+                    .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
             }
             .buttonStyle(PressableStyle(scale: 0.94))
+            .accessibilityLabel("ติดตามผู้อื่นด้วยรหัส")
         }
     }
 
@@ -379,7 +381,7 @@ struct SettingsView: View {
                 ForEach(ProfileHighlight.allCases) { item in
                     let active = activeHighlight == item
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        withAnimation(KinWhyMotion.snappy) {
                             activeHighlight = item
                         }
                     } label: {
@@ -401,7 +403,7 @@ struct SettingsView: View {
                             }
 
                             Text(item.title)
-                                .font(.system(size: 11, weight: active ? .bold : .medium))
+                                .kwFont(11, weight: active ? .bold : .medium)
                                 .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
                                 .lineLimit(1)
                         }
@@ -431,7 +433,7 @@ struct SettingsView: View {
     private func ownTabButton(_ tab: OwnProfileTab, icon: String, label: String) -> some View {
         let active = activeTab == tab
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+            withAnimation(KinWhyMotion.snappy) {
                 activeTab = tab
             }
         } label: {
@@ -509,7 +511,7 @@ struct SettingsView: View {
                                 .overlay(alignment: .bottomLeading) {
                                     if meal.mealType != .main_meal {
                                         Text("รอง")
-                                            .font(.system(size: 9, weight: .bold))
+                                            .kwFont(9, weight: .bold)
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
@@ -543,6 +545,8 @@ private struct SettingsSheetView: View {
 
     @Binding var showAuthSheet: Bool
     @State private var confirmClearLocal = false
+    @State private var confirmDeleteAccount = false
+    @State private var isDeletingAccount = false
     @State private var showEditMyNameAlert = false
     @State private var myNameDraft = ""
     @Namespace private var themeNamespace
@@ -560,6 +564,7 @@ private struct SettingsSheetView: View {
                     profileCard
                     privacyCard
                     groupedLinksCard
+                    medicalDisclaimer
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
@@ -574,6 +579,24 @@ private struct SettingsSheetView: View {
                     }
                     .fontWeight(.semibold)
                 }
+            }
+            .confirmationDialog("ลบบัญชีถาวร?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
+                Button("ลบบัญชีและข้อมูลทั้งหมด", role: .destructive) {
+                    isDeletingAccount = true
+                    Task {
+                        let ok = await store.deleteMyAccount()
+                        isDeletingAccount = false
+                        if ok {
+                            KinWhyHaptics.success()
+                            dismiss()
+                        } else {
+                            KinWhyHaptics.warning()
+                        }
+                    }
+                }
+                Button("ยกเลิก", role: .cancel) {}
+            } message: {
+                Text("โปรไฟล์ มื้ออาหาร รูปภาพ และการเชื่อมต่อผู้ดูแลของบัญชีนี้จะถูกลบถาวร และกู้คืนไม่ได้")
             }
             .confirmationDialog("ลบประวัติมื้ออาหารทั้งหมดในเครื่อง?", isPresented: $confirmClearLocal, titleVisibility: .visible) {
                 Button("ลบทั้งหมด", role: .destructive) {
@@ -636,8 +659,8 @@ private struct SettingsSheetView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.6))
             }
-            .glassPanel(cornerRadius: 24, padding: 16)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .glassPanel(cornerRadius: KinWhyRadius.hero, padding: 16)
+            .contentShape(RoundedRectangle(cornerRadius: KinWhyRadius.hero, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.97))
     }
@@ -658,7 +681,7 @@ private struct SettingsSheetView: View {
                 ForEach(AppThemeMode.allCases) { mode in
                     let active = store.themeMode == mode
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        withAnimation(KinWhyMotion.snappy) {
                             store.setThemeMode(mode)
                         }
                     } label: {
@@ -681,7 +704,7 @@ private struct SettingsSheetView: View {
             .padding(4)
             .background(Capsule(style: .continuous).fill(KinWhyTheme.pillSurface))
         }
-        .ceramicCard(cornerRadius: 24, padding: 18)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 18)
     }
 
     private var profileCard: some View {
@@ -708,7 +731,7 @@ private struct SettingsSheetView: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(KinWhyTheme.mutedForeground)
         }
-        .ceramicCard(cornerRadius: 24, padding: 18)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 18)
     }
 
     private var privacyCard: some View {
@@ -729,7 +752,7 @@ private struct SettingsSheetView: View {
             }
             .tint(KinWhyTheme.brand)
         }
-        .ceramicCard(cornerRadius: 24, padding: 18)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 18)
     }
 
     private var groupedLinksCard: some View {
@@ -761,7 +784,7 @@ private struct SettingsSheetView: View {
                     LucideIcon("trash-2", size: 15)
                         .foregroundStyle(store.meals.isEmpty ? KinWhyTheme.mutedForeground : KinWhyTheme.destructive)
                         .frame(width: 30, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(KinWhyTheme.pillSurface))
+                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
                     Text("ข้อมูลในเครื่อง")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(KinWhyTheme.foreground)
@@ -776,8 +799,45 @@ private struct SettingsSheetView: View {
             }
             .buttonStyle(.plain)
             .disabled(store.meals.isEmpty)
+
+            if store.supabase.session != nil {
+                Divider().padding(.leading, 54)
+
+                Button {
+                    KinWhyHaptics.warning()
+                    confirmDeleteAccount = true
+                } label: {
+                    HStack(spacing: 12) {
+                        LucideIcon("user", size: 15)
+                            .foregroundStyle(KinWhyTheme.destructive)
+                            .frame(width: 30, height: 30)
+                            .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
+                        Text("ลบบัญชี")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(KinWhyTheme.destructive)
+                        Spacer()
+                        if isDeletingAccount {
+                            ProgressView()
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 13)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isDeletingAccount)
+                .accessibilityHint("ลบบัญชีและข้อมูลบนเซิร์ฟเวอร์อย่างถาวร")
+            }
         }
-        .ceramicCard(cornerRadius: 24, padding: 2)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 2)
+    }
+
+    private var medicalDisclaimer: some View {
+        Text("KinWhy AI ให้ข้อมูลโภชนาการทั่วไปจากภาพถ่ายเพื่อช่วยติดตามสัดส่วนอาหาร ไม่ใช่การวินิจฉัย รักษา หรือคำแนะนำทางการแพทย์ หากมีโรคประจำตัวหรือต้องควบคุมอาหารเฉพาะ โปรดปรึกษาแพทย์หรือนักกำหนดอาหาร")
+            .font(.caption2)
+            .foregroundStyle(KinWhyTheme.mutedForeground)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
     }
 
     private func settingsRow(icon: String, iconColor: Color, title: String, detail: String?) -> some View {
@@ -786,7 +846,7 @@ private struct SettingsSheetView: View {
                 .font(.subheadline)
                 .foregroundStyle(iconColor)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(iconColor.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(iconColor.opacity(0.12)))
             Text(title)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(KinWhyTheme.foreground)
@@ -840,6 +900,7 @@ private struct CaregiverSettingsView: View {
                                 Image(systemName: "doc.on.doc")
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel("คัดลอกรหัสเชิญ")
                         }
                     } else {
                         Button {
@@ -880,7 +941,7 @@ private struct CaregiverSettingsView: View {
                                                 .font(.subheadline.weight(.semibold))
                                             if let tag = store.patientNicknameTag(for: link.patientId) {
                                                 Text(tag)
-                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .kwFont(11, weight: .semibold)
                                                     .foregroundStyle(KinWhyTheme.primary)
                                                     .padding(.horizontal, 7)
                                                     .padding(.vertical, 2)
@@ -909,6 +970,7 @@ private struct CaregiverSettingsView: View {
                                         Image(systemName: "doc.on.doc")
                                     }
                                     .buttonStyle(.borderless)
+                                    .accessibilityLabel("คัดลอกรหัสเชิญ")
 
                                     if isPatient {
                                         Button(role: .destructive) {
@@ -917,6 +979,7 @@ private struct CaregiverSettingsView: View {
                                             Image(systemName: "trash")
                                         }
                                         .buttonStyle(.borderless)
+                                        .accessibilityLabel("ยกเลิกการเชื่อมต่อ")
                                     }
                                 }
                             }
@@ -1049,7 +1112,7 @@ struct PatientProfileView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     headerSection(lifetimeAvg: headerStats.lifetimeAvg, activeDays: headerStats.activeDays)
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
 
                     highlightsRow
 
@@ -1064,7 +1127,7 @@ struct PatientProfileView: View {
                             reportTitle: displayName,
                             nicknameTag: store.patientNicknameTag(for: link.patientId)
                         )
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, KinWhySpacing.screen)
                     }
                 }
                 .padding(.top, 10)
@@ -1119,7 +1182,7 @@ struct PatientProfileView: View {
                     .fill(KinWhyTheme.pillSurface)
                     .frame(width: 78, height: 78)
                 Text(String(displayName.prefix(1)).uppercased())
-                    .font(.system(size: 30, weight: .bold, design: .default))
+                    .kwFont(30, weight: .bold)
                     .foregroundStyle(KinWhyTheme.primary)
             }
 
@@ -1137,14 +1200,14 @@ struct PatientProfileView: View {
                         } label: {
                             if let tag = store.patientNicknameTag(for: link.patientId) {
                                 Text(tag)
-                                    .font(.system(size: 11, weight: .bold))
+                                    .kwFont(11, weight: .bold)
                                     .foregroundStyle(KinWhyTheme.primary)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
                                     .background(Capsule().fill(KinWhyTheme.accent))
                             } else {
                                 Text("+ ตั้งชื่อเล่น")
-                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .kwFont(10.5, weight: .semibold)
                                     .foregroundStyle(KinWhyTheme.mutedForeground)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
@@ -1155,7 +1218,7 @@ struct PatientProfileView: View {
                         .buttonStyle(.plain)
 
                         Text("รหัส \(link.inviteCode)")
-                            .font(.system(size: 10, weight: .semibold).monospaced())
+                            .kwFont(10, weight: .semibold, mono: .full)
                             .foregroundStyle(KinWhyTheme.mutedForeground)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -1175,10 +1238,10 @@ struct PatientProfileView: View {
     private func statCol(_ val: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(val)
-                .font(.system(size: 17, weight: .bold, design: .default).monospacedDigit())
+                .kwFont(17, weight: .bold, mono: .digit)
                 .foregroundStyle(KinWhyTheme.foreground)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .kwFont(11, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1197,7 +1260,7 @@ struct PatientProfileView: View {
     private func tabButton(_ tab: ProfileTab, icon: String, label: String) -> some View {
         let active = activeTab == tab
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+            withAnimation(KinWhyMotion.snappy) {
                 activeTab = tab
             }
         } label: {
@@ -1229,7 +1292,7 @@ struct PatientProfileView: View {
                 ForEach(FilterMode.allCases) { item in
                     let active = activeHighlight == item
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        withAnimation(KinWhyMotion.snappy) {
                             activeHighlight = item
                         }
                     } label: {
@@ -1245,7 +1308,7 @@ struct PatientProfileView: View {
                                     .foregroundStyle(active ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
                             }
                             Text(item.title)
-                                .font(.system(size: 11, weight: active ? .bold : .medium))
+                                .kwFont(11, weight: active ? .bold : .medium)
                                 .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
                                 .lineLimit(1)
                         }
@@ -1293,7 +1356,7 @@ struct PatientProfileView: View {
                                 .overlay(alignment: .bottomLeading) {
                                     if meal.mealType != .main_meal {
                                         Text("รอง")
-                                            .font(.system(size: 9, weight: .bold))
+                                            .kwFont(9, weight: .bold)
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
@@ -1562,7 +1625,7 @@ private struct NutritionOverviewView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .ceramicCard(cornerRadius: 22, padding: 16)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 16)
     }
 
     private func sevenDayTrendCard(_ stats: OverviewStats) -> some View {
@@ -1584,7 +1647,7 @@ private struct NutritionOverviewView: View {
                 ForEach(stats.last7Days) { day in
                     VStack(spacing: 4) {
                         Text(day.score.map { "\($0)" } ?? "")
-                            .font(.system(size: 9, weight: .bold, design: .default).monospacedDigit())
+                            .kwFont(9, weight: .bold, mono: .digit)
                             .foregroundStyle(day.score.map { KinWhyTheme.scoreColor($0) } ?? .clear)
                             .frame(height: 12)
 
@@ -1600,7 +1663,7 @@ private struct NutritionOverviewView: View {
                         }
 
                         Text(day.label)
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .kwFont(10.5, weight: .semibold)
                             .foregroundStyle(day.mealCount > 0 ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
                     }
                     .frame(maxWidth: .infinity)
@@ -1619,7 +1682,7 @@ private struct NutritionOverviewView: View {
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
         }
-        .ceramicCard(cornerRadius: 22, padding: 16)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 16)
     }
 
     private func macroTargetCard(_ stats: OverviewStats) -> some View {
@@ -1650,7 +1713,7 @@ private struct NutritionOverviewView: View {
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
         }
-        .ceramicCard(cornerRadius: 22, padding: 16)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 16)
     }
 
     private func macroComparisonRow(label: String, actual: Int, target: Double, color: Color, isCarb: Bool) -> some View {
@@ -1695,7 +1758,7 @@ private struct NutritionOverviewView: View {
                 .frame(width: 34, alignment: .trailing)
 
             Text(statusText)
-                .font(.system(size: 10, weight: .bold))
+                .kwFont(10, weight: .bold)
                 .foregroundStyle(statusColor)
                 .frame(width: 56, alignment: .trailing)
         }
@@ -1719,18 +1782,18 @@ private struct NutritionOverviewView: View {
                 patternCol(value: stats.eatingWindowText ?? "—", label: "ช่วงเวลากิน")
             }
         }
-        .ceramicCard(cornerRadius: 22, padding: 16)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 16)
     }
 
     private func patternCol(value: String, label: String) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.system(size: 13.5, weight: .bold, design: .default).monospacedDigit())
+                .kwFont(13.5, weight: .bold, mono: .digit)
                 .foregroundStyle(KinWhyTheme.foreground)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(label)
-                .font(.system(size: 10.5, weight: .medium))
+                .kwFont(10.5, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
         }
         .frame(maxWidth: .infinity)
@@ -1797,7 +1860,7 @@ private struct NutritionOverviewView: View {
                 .padding(.vertical, 4)
             }
         }
-        .ceramicCard(cornerRadius: 22, padding: 16)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 16)
     }
 
     private func makeDoctorReport(_ stats: OverviewStats) -> String {

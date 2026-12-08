@@ -829,6 +829,24 @@ final class SupabaseService: ObservableObject {
         return true
     }
 
+    /// App Store Guideline 5.1.1(v): permanently deletes the signed-in account and its cloud data
+    /// (profile, meals, caregiver links, photos) through the `delete_my_account()` RPC.
+    func deleteMyAccount(url: String, anonKey: String) async -> Bool {
+        guard let auth = try? await ensureValidAccessToken(url: url, anonKey: anonKey) else { return false }
+        var req = URLRequest(url: auth.baseURL.appendingPathComponent("rest/v1/rpc/delete_my_account"))
+        req.httpMethod = "POST"
+        req.setValue(auth.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = Data("{}".utf8)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else {
+            return false
+        }
+        return true
+    }
+
     func revokeCaregiverLink(linkId: String, url: String, anonKey: String) async {
         guard let auth = try? await ensureValidAccessToken(url: url, anonKey: anonKey) else { return }
         var comps = URLComponents(url: auth.baseURL.appendingPathComponent("rest/v1/caregiver_links"), resolvingAgainstBaseURL: false)!

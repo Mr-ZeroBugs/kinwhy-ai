@@ -8,6 +8,7 @@ struct KinWhyAIApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(store)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .preferredColorScheme(store.themeMode.colorScheme)
                 .onAppear {
                     store.applyThemeToWindows()

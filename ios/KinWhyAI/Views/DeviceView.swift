@@ -119,7 +119,7 @@ struct DeviceView: View {
     private var headerSection: some View {
         HStack(alignment: .center) {
             Text("การดูแล")
-                .font(.system(size: 30, weight: .bold, design: .default))
+                .kwFont(30, weight: .bold)
                 .foregroundStyle(KinWhyTheme.foreground)
 
             Spacer()
@@ -357,6 +357,7 @@ struct DeviceView: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("คัดลอกรหัสเชิญ")
 
                     ShareLink(item: "รหัสเชิญติดตามอาหาร KinWhy AI ของฉัน: \(pending.inviteCode)") {
                         Image(systemName: "square.and.arrow.up")
@@ -498,18 +499,18 @@ struct FollowByCodeSheet: View {
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .focused($codeFocused)
-                        .font(.system(size: 18, weight: .semibold).monospaced())
+                        .kwFont(18, weight: .semibold, mono: .full)
                         .padding(.horizontal, 16)
                         .frame(height: 52)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(KinWhyTheme.background))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(codeFocused ? KinWhyTheme.primary : KinWhyTheme.border, lineWidth: codeFocused ? 1.4 : 1))
+                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.background))
+                        .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(codeFocused ? KinWhyTheme.primary : KinWhyTheme.border, lineWidth: codeFocused ? 1.4 : 1))
 
                     TextField("ชื่อเล่นช่วยจำ (ไม่บังคับ เช่น คุณคิงคนไข้)", text: $nicknameInput)
                         .font(.subheadline)
                         .padding(.horizontal, 16)
                         .frame(height: 50)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(KinWhyTheme.background))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.background))
+                        .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
 
                     Button {
                         Task { await submit() }
@@ -551,6 +552,7 @@ struct FollowByCodeSheet: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("ปิด")
                 }
             }
             .onAppear {
@@ -622,7 +624,7 @@ private struct PendantCameraSheet: View {
                         }
                         Spacer()
                     }
-                    .ceramicCard(cornerRadius: 18, padding: 14)
+                    .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
 
                     if let err = store.ble.lastError {
                         Text(err)
@@ -697,7 +699,7 @@ private struct PendantCameraSheet: View {
                                 }
                             }
                         }
-                        .ceramicCard(cornerRadius: 18, padding: 4)
+                        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 4)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -719,6 +721,7 @@ private struct PendantCameraSheet: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("ปิด")
                 }
             }
         }

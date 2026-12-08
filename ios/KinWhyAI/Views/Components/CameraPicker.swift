@@ -56,6 +56,7 @@ struct MealMediaImage: View {
     @State private var remoteURL: URL?
     @State private var isLoading = true
     @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -104,6 +105,7 @@ struct MealMediaImage: View {
         KinWhyTheme.muted
             .opacity(pulse ? 0.55 : 1.0)
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
                     pulse = true
                 }

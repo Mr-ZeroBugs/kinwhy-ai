@@ -136,9 +136,9 @@ struct TodayView: View {
 
         return NavigationStack {
             ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 18) {
+                LazyVStack(spacing: 24) {
                     headerBar
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, KinWhySpacing.screen)
                         .staggeredAppear(0)
 
                     storyRail(snap)
@@ -146,17 +146,20 @@ struct TodayView: View {
 
                     if store.ble.state != .disconnected {
                         bleStatusPill
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, KinWhySpacing.screen)
                             .staggeredAppear(1)
                     }
 
                     heroCard(snap)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, KinWhySpacing.screen)
                         .staggeredAppear(2)
 
-                    bentoStatsGrid(snap)
-                        .padding(.horizontal, 20)
-                        .staggeredAppear(3)
+                    // Stats only appear once there is something to show (no wall of dashes on first run).
+                    if snap.avgScore7d != nil || snap.streakDays > 0 {
+                        bentoStatsGrid(snap)
+                            .padding(.horizontal, KinWhySpacing.screen)
+                            .staggeredAppear(3)
+                    }
                 }
                 .padding(.top, 14)
                 .padding(.bottom, 120)
@@ -199,9 +202,15 @@ struct TodayView: View {
 
     private var headerBar: some View {
         HStack(alignment: .center) {
-            Text("วันนี้")
-                .font(.system(size: 32, weight: .bold, design: .default))
-                .foregroundStyle(KinWhyTheme.foreground)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Self.headerDateTh(Date()))
+                    .kwFont(13, weight: .medium)
+                    .foregroundStyle(KinWhyTheme.mutedForeground)
+                Text("วันนี้")
+                    .kwFont(32, weight: .bold)
+                    .foregroundStyle(KinWhyTheme.foreground)
+            }
+            .accessibilityElement(children: .combine)
 
             Spacer()
 
@@ -210,14 +219,13 @@ struct TodayView: View {
             } label: {
                 if store.supabase.session != nil {
                     Text(store.currentUserAvatarInitial)
-                        .font(.subheadline.weight(.bold))
+                        .kwFont(15, weight: .semibold)
                         .foregroundStyle(KinWhyTheme.primaryButtonForeground)
-                        .frame(width: 38, height: 38)
+                        .frame(width: 40, height: 40)
                         .background(Circle().fill(KinWhyTheme.primary))
                 } else {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundStyle(KinWhyTheme.primary)
+                    LucideIcon("user", size: 17)
+                        .foregroundStyle(KinWhyTheme.foreground)
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(KinWhyTheme.pillSurface))
                 }
@@ -250,12 +258,25 @@ struct TodayView: View {
         let hasToday = !snap.chronological.isEmpty
         let latest = snap.chronological.last
         let myRingGrad = LinearGradient(
-            colors: [KinWhyTheme.brand, Color(hex: 0x34D399)],
+            colors: [KinWhyTheme.brand, KinWhyTheme.brand.opacity(0.65)],
             startPoint: .topTrailing,
             endPoint: .bottomLeading
         )
 
         return VStack(spacing: 6) {
+            Button {
+                if hasToday {
+                    storyLaunch = StoryLaunch(
+                        ownerPatientId: nil,
+                        ownerTitle: "ของฉัน",
+                        link: nil,
+                        fallbackIndex: 0,
+                        mealIds: snap.chronological.map(\.id)
+                    )
+                } else {
+                    onTriggerCapture()
+                }
+            } label: {
             ZStack {
                 if hasToday {
                     Circle()
@@ -291,19 +312,9 @@ struct TodayView: View {
             }
             .frame(width: 72, height: 72)
             .contentShape(Circle())
-            .onTapGesture {
-                if hasToday {
-                    storyLaunch = StoryLaunch(
-                        ownerPatientId: nil,
-                        ownerTitle: "ของฉัน",
-                        link: nil,
-                        fallbackIndex: 0,
-                        mealIds: snap.chronological.map(\.id)
-                    )
-                } else {
-                    onTriggerCapture()
-                }
             }
+            .buttonStyle(PressableStyle(scale: 0.94))
+            .accessibilityLabel(hasToday ? "ดูสตอรี่มื้ออาหารของฉันวันนี้" : "เพิ่มมื้ออาหาร")
             .overlay(alignment: .bottomTrailing) {
                 Button {
                     onTriggerCapture()
@@ -318,11 +329,12 @@ struct TodayView: View {
                         .overlay(Circle().stroke(KinWhyTheme.storyGap, lineWidth: 2))
                 }
                 .buttonStyle(PressableStyle(scale: 0.88))
+                .accessibilityLabel("เพิ่มมื้ออาหาร")
                 .offset(x: -1, y: -1)
             }
 
             Text("ของฉัน")
-                .font(.system(size: 11, weight: .semibold))
+                .kwFont(11, weight: .semibold)
                 .foregroundStyle(KinWhyTheme.foreground)
                 .lineLimit(1)
         }
@@ -337,11 +349,6 @@ struct TodayView: View {
         let todayMeals = allPatientMeals
             .filter { $0.createdAt >= today }
             .sorted { $0.createdAt < $1.createdAt }
-        let scoredToday = todayMeals.filter { $0.hasRatio }
-        let todayBalance = NutritionEngine.dailyBalance(
-            meals: scoredToday.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-            profile: store.patientProfileId(for: link.patientId)
-        )
         let latestPhotoMeal = todayMeals.last ?? allPatientMeals.sorted { $0.createdAt > $1.createdAt }.first
         let realName = store.patientRealName(for: link, index: index)
         let nickTag = store.patientNicknameTag(for: link.patientId)
@@ -362,13 +369,10 @@ struct TodayView: View {
         } label: {
             VStack(spacing: 6) {
                 ZStack {
-                    if let bal = todayBalance {
+                    // Calm story ring: green = has meals today, hairline = nothing yet (no score colours).
+                    if !todayMeals.isEmpty {
                         Circle()
-                            .stroke(KinWhyTheme.scoreColor(bal.score), lineWidth: 2.8)
-                            .frame(width: 70, height: 70)
-                    } else if !todayMeals.isEmpty {
-                        Circle()
-                            .stroke(KinWhyTheme.primary, lineWidth: 2.5)
+                            .stroke(KinWhyTheme.brand, lineWidth: 2.5)
                             .frame(width: 70, height: 70)
                     } else {
                         Circle()
@@ -392,21 +396,11 @@ struct TodayView: View {
                             .foregroundStyle(KinWhyTheme.mutedForeground)
                     }
 
-                    if let bal = todayBalance {
-                        Text("\(bal.score)")
-                            .font(.system(size: 10.5, weight: .bold, design: .default).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(KinWhyTheme.scoreColor(bal.score)))
-                            .overlay(Capsule().stroke(KinWhyTheme.storyGap, lineWidth: 1.5))
-                            .offset(x: 22, y: 24)
-                    }
                 }
                 .frame(width: 72, height: 72)
 
                 Text(circleLabel)
-                    .font(.system(size: 11, weight: nickTag != nil ? .semibold : .medium))
+                    .kwFont(11, weight: nickTag != nil ? .semibold : .medium)
                     .foregroundStyle(nickTag != nil ? KinWhyTheme.primary : KinWhyTheme.foreground)
                     .lineLimit(1)
             }
@@ -450,7 +444,7 @@ struct TodayView: View {
                 .frame(width: 72, height: 72)
 
                 Text("ติดตาม")
-                    .font(.system(size: 11, weight: .medium))
+                    .kwFont(11, weight: .medium)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                     .lineLimit(1)
             }
@@ -486,14 +480,21 @@ struct TodayView: View {
             Spacer()
 
             if store.ble.state == .connected {
-                Button("ถ่ายภาพ") {
+                Button {
+                    KinWhyHaptics.tap()
                     store.ble.triggerRemoteCapture()
+                } label: {
+                    Text("ถ่ายภาพ")
+                        .kwFont(12, weight: .semibold)
+                        .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(KinWhyTheme.primary))
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                 }
-                .font(.caption2.weight(.bold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(KinWhyTheme.primary))
-                .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                .buttonStyle(PressableStyle())
+                .padding(.vertical, -6)
             }
         }
         .padding(.horizontal, 16)
@@ -553,7 +554,7 @@ struct TodayView: View {
             if let balance {
                 VStack(spacing: 3) {
                     Text(NutritionEngine.scoreWord(balance.score))
-                        .font(.headline.weight(.bold))
+                        .kwFont(20, weight: .semibold)
                         .foregroundStyle(KinWhyTheme.foreground)
 
                     if let countLine = mealCountSummary(main: mainCount, snack: snackCount) {
@@ -563,11 +564,36 @@ struct TodayView: View {
                     }
                 }
             } else {
-                Text("พร้อมบันทึกมื้อแรก")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(KinWhyTheme.foreground)
+                VStack(spacing: 14) {
+                    VStack(spacing: 4) {
+                        Text("พร้อมบันทึกมื้อแรก")
+                            .kwFont(20, weight: .semibold)
+                            .foregroundStyle(KinWhyTheme.foreground)
+                        Text("ถ่ายภาพจานอาหาร แล้ว AI จะประเมินสัดส่วนให้")
+                            .kwFont(13, weight: .regular)
+                            .foregroundStyle(KinWhyTheme.mutedForeground)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Button {
+                        KinWhyHaptics.tap()
+                        onTriggerCapture()
+                    } label: {
+                        HStack(spacing: 8) {
+                            LucideIcon("camera", size: 16)
+                            Text("ถ่ายมื้อแรก")
+                                .kwFont(15, weight: .semibold)
+                        }
+                        .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Capsule(style: .continuous).fill(KinWhyTheme.primary))
+                    }
+                    .buttonStyle(PressableStyle())
+                }
             }
 
+            if balance != nil {
             HStack(spacing: 0) {
                 macroStatColumn("ผัก", actual: balance?.ratio.veg, target: currentProfile.target.veg, color: KinWhyTheme.veg)
 
@@ -584,6 +610,7 @@ struct TodayView: View {
                 macroStatColumn("โปรตีน", actual: balance?.ratio.protein, target: currentProfile.target.protein, color: KinWhyTheme.protein)
             }
             .padding(.top, 2)
+            }
 
             if let balance {
                 VStack(spacing: 12) {
@@ -626,112 +653,129 @@ struct TodayView: View {
                     .font(.headline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(actual == nil ? KinWhyTheme.mutedForeground.opacity(0.5) : KinWhyTheme.foreground)
                 Text("/\(Int(target.rounded()))%")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .kwFont(11, weight: .medium, mono: .digit)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Apple Fitness 2x2 Bento Stats Grid
+    // MARK: - Stats (2 columns + full-width 7-day macro balance)
 
     private func bentoStatsGrid(_ snap: Snapshot) -> some View {
-        let columns = [
-            GridItem(.flexible(), spacing: 12),
-            GridItem(.flexible(), spacing: 12)
-        ]
-
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("สถิติของคุณ")
-                .font(.caption.weight(.semibold))
+                .kwFont(13, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .padding(.horizontal, 4)
 
-            LazyVGrid(columns: columns, spacing: 12) {
+            HStack(spacing: 12) {
                 scoreTrendBentoCard(snap)
-                macroProgressBentoCard(snap)
                 streakBentoCard(snap)
-                todayPlateBentoCard(snap)
             }
+
+            macroProgressBentoCard(snap)
         }
     }
 
     private func scoreTrendBentoCard(_ snap: Snapshot) -> some View {
-        let accent = Color(hex: 0x32ADE6)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("คะแนน 7 วัน")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(KinWhyTheme.foreground)
-                Spacer()
-                LucideIcon("bar-chart-2", size: 14)
-                    .foregroundStyle(accent)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("คะแนนเฉลี่ย 7 วัน")
+                .kwFont(12, weight: .medium)
+                .foregroundStyle(KinWhyTheme.mutedForeground)
+                .lineLimit(1)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text("เฉลี่ย")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(KinWhyTheme.mutedForeground)
-                Text(snap.avgScore7d.map { "\($0)" } ?? "—")
-                    .font(.system(size: 24, weight: .bold, design: .default).monospacedDigit())
-                    .foregroundStyle(accent)
-            }
+            Text(snap.avgScore7d.map { "\($0)" } ?? "—")
+                .kwFont(30, weight: .light, mono: .digit)
+                .foregroundStyle(KinWhyTheme.foreground)
 
             Spacer(minLength: 0)
 
             miniBarChart(
                 values: snap.last7Days.map { (label: $0.label, frac: $0.score.map { Double($0) / 100.0 }) },
-                color: accent
+                color: KinWhyTheme.foreground
             )
         }
-        .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
-        .ceramicCard(cornerRadius: 22, padding: 14)
+        .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
     }
 
-    private func macroProgressBentoCard(_ snap: Snapshot) -> some View {
-        let t = currentProfile.target
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("สัดส่วน 7 วัน")
-                    .font(.caption.weight(.semibold))
+    private func streakBentoCard(_ snap: Snapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("บันทึกต่อเนื่อง")
+                .kwFont(12, weight: .medium)
+                .foregroundStyle(KinWhyTheme.mutedForeground)
+                .lineLimit(1)
+
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(snap.streakDays)")
+                    .kwFont(30, weight: .light, mono: .digit)
                     .foregroundStyle(KinWhyTheme.foreground)
-                Spacer()
-                Text(currentProfile.code)
-                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                Text("วัน")
+                    .kwFont(13, weight: .medium)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
 
             Spacer(minLength: 0)
 
-            VStack(spacing: 9) {
+            HStack(spacing: 4) {
+                ForEach(snap.last7Days) { day in
+                    VStack(spacing: 6) {
+                        Circle()
+                            .fill(day.hasMeal ? KinWhyTheme.foreground : KinWhyTheme.surfaceTrack)
+                            .frame(width: 8, height: 8)
+                        Text(day.label)
+                            .kwFont(11, weight: .medium)
+                            .foregroundStyle(KinWhyTheme.mutedForeground)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
+    }
+
+    private func macroProgressBentoCard(_ snap: Snapshot) -> some View {
+        let t = currentProfile.target
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("สัดส่วนเฉลี่ย 7 วัน")
+                    .kwFont(12, weight: .medium)
+                    .foregroundStyle(KinWhyTheme.mutedForeground)
+                Spacer()
+                Text(currentProfile.code)
+                    .kwFont(11, weight: .medium, mono: .digit)
+                    .foregroundStyle(KinWhyTheme.mutedForeground)
+            }
+
+            VStack(spacing: 11) {
                 targetBarRow(label: "ผัก", actual: snap.avgVeg7d, target: t.veg, color: KinWhyTheme.veg)
                 targetBarRow(label: "แป้ง", actual: snap.avgCarb7d, target: t.carb, color: KinWhyTheme.carb)
                 targetBarRow(label: "โปรตีน", actual: snap.avgProt7d, target: t.protein, color: KinWhyTheme.protein)
             }
-
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
-        .ceramicCard(cornerRadius: 22, padding: 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 16)
     }
 
     private func targetBarRow(label: String, actual: Int?, target: Double, color: Color) -> some View {
         let tInt = max(1, Int(target.rounded()))
         let fillFrac: Double = actual.map { min(1.0, max(0.06, Double($0) / Double(tInt))) } ?? 0
 
-        return VStack(spacing: 4) {
+        return VStack(spacing: 5) {
             HStack {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Circle()
                         .fill(color)
                         .frame(width: 6, height: 6)
                     Text(label)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .kwFont(13, weight: .medium)
                         .foregroundStyle(KinWhyTheme.foreground)
                 }
                 Spacer()
                 Text(actual.map { "\($0)/\(tInt)%" } ?? "—/\(tInt)%")
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .kwFont(12, weight: .medium, mono: .digit)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
 
@@ -750,106 +794,6 @@ struct TodayView: View {
         }
     }
 
-    private func streakBentoCard(_ snap: Snapshot) -> some View {
-        let accent = Color(hex: 0xFF9F0A)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("ต่อเนื่อง")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(KinWhyTheme.foreground)
-                Spacer()
-                LucideIcon("flame", size: 14)
-                    .foregroundStyle(accent)
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("บันทึกอาหาร")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(KinWhyTheme.mutedForeground)
-                Text("\(snap.streakDays) วัน")
-                    .font(.system(size: 24, weight: .bold, design: .default).monospacedDigit())
-                    .foregroundStyle(accent)
-            }
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 4) {
-                ForEach(snap.last7Days) { day in
-                    VStack(spacing: 4) {
-                        ZStack {
-                            Circle()
-                                .fill(day.hasMeal ? accent.opacity(0.24) : KinWhyTheme.surfaceTrack)
-                                .frame(width: 18, height: 18)
-                            if day.hasMeal {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 8, weight: .bold))
-                                    .foregroundStyle(accent)
-                            }
-                        }
-                        Text(day.label)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(KinWhyTheme.mutedForeground)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
-        .ceramicCard(cornerRadius: 22, padding: 14)
-    }
-
-    private func todayPlateBentoCard(_ snap: Snapshot) -> some View {
-        let displayRatio = snap.balance?.ratio ?? currentProfile.target
-        let hasMeals = !snap.chronological.isEmpty
-
-        return Button {
-            if hasMeals {
-                storyLaunch = StoryLaunch(
-                    ownerPatientId: nil,
-                    ownerTitle: "ของฉัน",
-                    link: nil,
-                    fallbackIndex: 0,
-                    mealIds: snap.chronological.map(\.id)
-                )
-            } else {
-                onTriggerCapture()
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("จานวันนี้ \(currentProfile.code)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(KinWhyTheme.foreground)
-                    Spacer()
-                    LucideIcon(hasMeals ? "play" : "plus", size: 13)
-                        .foregroundStyle(KinWhyTheme.primary)
-                }
-
-                Spacer(minLength: 0)
-
-                HStack(spacing: 10) {
-                    PlateChartView(ratio: displayRatio, size: 54)
-                        .opacity(snap.balance != nil ? 1.0 : 0.45)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(hasMeals ? "\(snap.chronological.count) มื้อ" : "เริ่มบันทึก")
-                            .font(.system(size: 17, weight: .bold, design: .default).monospacedDigit())
-                            .foregroundStyle(KinWhyTheme.foreground)
-                        Text(hasMeals ? "แตะดูสตอรี่" : "ถ่ายภาพจาน")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(KinWhyTheme.primary)
-                    }
-                }
-
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
-            .ceramicCard(cornerRadius: 22, padding: 14)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(PressableStyle(scale: 0.96))
-    }
-
     private func miniBarChart(values: [(label: String, frac: Double?)], color: Color) -> some View {
         HStack(alignment: .bottom, spacing: 5) {
             ForEach(Array(values.enumerated()), id: \.offset) { _, item in
@@ -865,7 +809,7 @@ struct TodayView: View {
                         }
                     }
                     Text(item.label)
-                        .font(.system(size: 10, weight: .medium))
+                        .kwFont(10, weight: .medium)
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                 }
                 .frame(maxWidth: .infinity)
@@ -878,6 +822,14 @@ struct TodayView: View {
     private static let buddhistCalendar = Calendar(identifier: .buddhist)
     private static let shortMonthsTh = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
     private static let fullMonthsTh = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
+
+    private static let fullWeekdaysTh = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"]
+
+    static func headerDateTh(_ date: Date) -> String {
+        let cal = Calendar.current
+        let wd = max(0, min(6, cal.component(.weekday, from: date) - 1))
+        return "วัน\(fullWeekdaysTh[wd]) \(shortDateTh(date))"
+    }
 
     static func shortDateTh(_ date: Date) -> String {
         let comps = Calendar.current.dateComponents([.day, .month], from: date)
@@ -959,9 +911,9 @@ private struct MealStoryViewer: View {
                         remotePath: meal.photoPath,
                         contentMode: .fit
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
                             .stroke(Color.white.opacity(0.14), lineWidth: 1)
                     )
                     .padding(.horizontal, 12)
@@ -973,7 +925,7 @@ private struct MealStoryViewer: View {
                                     .frame(width: geo.size.width * 0.35)
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                        withAnimation(KinWhyMotion.fade) {
                                             currentIndex = max(0, safeIndex - 1)
                                         }
                                     }
@@ -983,7 +935,7 @@ private struct MealStoryViewer: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         if safeIndex < meals.count - 1 {
-                                            withAnimation(.easeInOut(duration: 0.18)) {
+                                            withAnimation(KinWhyMotion.fade) {
                                                 currentIndex = safeIndex + 1
                                             }
                                         } else {
@@ -1021,7 +973,7 @@ private struct MealStoryViewer: View {
                             if value.translation.height > 90 {
                                 dismiss()
                             } else {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                withAnimation(KinWhyMotion.snappy) {
                                     dismissDragOffset = 0
                                 }
                             }
@@ -1082,8 +1034,8 @@ private struct MealStoryViewer: View {
                         .lineLimit(1)
                     if let tag = liveNicknameTag {
                         Text(tag)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x34D399))
+                            .kwFont(10, weight: .semibold)
+                            .foregroundStyle(KinWhyTheme.brand)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.white.opacity(0.14)))
@@ -1093,7 +1045,7 @@ private struct MealStoryViewer: View {
                         .font(.caption2.weight(.medium).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.78))
                     Text(meal.mealType == .main_meal ? "มื้อหลัก" : "ของว่าง")
-                        .font(.system(size: 10, weight: .semibold))
+                        .kwFont(10, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.9))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -1130,6 +1082,7 @@ private struct MealStoryViewer: View {
                     .background(Circle().fill(.ultraThinMaterial))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("ปิด")
         }
     }
 
@@ -1182,15 +1135,15 @@ private struct MealStoryViewer: View {
         .padding(.top, 8)
         .padding(.bottom, 14)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
                 .fill(.ultraThinMaterial)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
                         .fill(Color(hex: 0x161618).opacity(0.55))
                 )
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
                 .stroke(KinWhyTheme.specularStroke, lineWidth: 1)
         )
     }
@@ -1200,7 +1153,7 @@ private struct MealStoryViewer: View {
             LucideIcon(icon, size: 11)
                 .foregroundStyle(color)
             Text("\(name) \(Int(val.rounded()))%")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .kwFont(11, weight: .semibold, mono: .digit)
                 .foregroundStyle(.white.opacity(0.92))
         }
     }

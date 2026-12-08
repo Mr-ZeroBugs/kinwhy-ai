@@ -107,7 +107,7 @@ struct HistoryView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("ประวัติ")
-                    .font(.system(size: 32, weight: .bold, design: .default))
+                    .kwFont(32, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
                 Text("สถิติและบันทึกอาหารรายวัน")
                     .font(.caption.weight(.medium))
@@ -117,7 +117,7 @@ struct HistoryView: View {
             Spacer()
 
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                withAnimation(KinWhyMotion.snappy) {
                     showCalendar.toggle()
                 }
             } label: {
@@ -173,7 +173,7 @@ struct HistoryView: View {
                 )
             }
         }
-        .ceramicCard(cornerRadius: 24, padding: 14)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 14)
     }
 
     private var dividerLine: some View {
@@ -185,13 +185,13 @@ struct HistoryView: View {
     private func kpiCell(title: String, value: String, subtext: String, valueColor: Color) -> some View {
         VStack(spacing: 3) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .kwFont(11, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
             Text(value)
-                .font(.system(size: 22, weight: .bold, design: .default).monospacedDigit())
+                .kwFont(22, weight: .bold, mono: .digit)
                 .foregroundStyle(valueColor)
             Text(subtext)
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .kwFont(10, weight: .medium, mono: .digit)
                 .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.85))
         }
         .frame(maxWidth: .infinity)
@@ -209,7 +209,7 @@ struct HistoryView: View {
                 Spacer()
                 if selectedDay != nil {
                     Button("ดูทั้งหมด") {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        withAnimation(KinWhyMotion.snappy) {
                             selectedDay = nil
                         }
                     }
@@ -220,7 +220,7 @@ struct HistoryView: View {
 
             WeekStripView(selectedDay: selectedDay, precomputedDayScores: dayScores) { tappedDay in
                 let cal = Calendar.current
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(KinWhyMotion.snappy) {
                     if let current = selectedDay, cal.isDate(current, inSameDayAs: tappedDay) {
                         selectedDay = nil
                     } else {
@@ -229,7 +229,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .ceramicCard(cornerRadius: 24, padding: 14)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 14)
     }
 
     // MARK: - Expandable Monthly Calendar
@@ -250,7 +250,7 @@ struct HistoryView: View {
             HStack {
                 Button {
                     if let prev = cal.date(byAdding: .month, value: -1, to: monthStart) {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(KinWhyMotion.fade) {
                             displayedMonth = prev
                         }
                     }
@@ -262,6 +262,7 @@ struct HistoryView: View {
                         .background(Circle().fill(KinWhyTheme.pillSurface))
                 }
                 .buttonStyle(PressableStyle(scale: 0.9))
+                .accessibilityLabel("เดือนก่อนหน้า")
 
                 Spacer()
 
@@ -273,7 +274,7 @@ struct HistoryView: View {
 
                 Button {
                     if canGoNext, let next = cal.date(byAdding: .month, value: 1, to: monthStart) {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(KinWhyMotion.fade) {
                             displayedMonth = next
                         }
                     }
@@ -286,12 +287,13 @@ struct HistoryView: View {
                 }
                 .disabled(!canGoNext)
                 .buttonStyle(PressableStyle(scale: 0.9))
+                .accessibilityLabel("เดือนถัดไป")
             }
 
             HStack(spacing: 4) {
                 ForEach(Self.weekdayTh, id: \.self) { wd in
                     Text(wd)
-                        .font(.system(size: 11, weight: .semibold))
+                        .kwFont(11, weight: .semibold)
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                         .frame(maxWidth: .infinity)
                 }
@@ -316,7 +318,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .ceramicCard(cornerRadius: 24, padding: 16)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 16)
     }
 
     private func calendarDayCell(date: Date, dayNum: Int, today: Date, group: DayGroup?) -> some View {
@@ -328,7 +330,7 @@ struct HistoryView: View {
         let hasAnyMeal = !(group?.meals.isEmpty ?? true)
 
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            withAnimation(KinWhyMotion.snappy) {
                 if isSelected {
                     selectedDay = nil
                 } else {
@@ -353,7 +355,7 @@ struct HistoryView: View {
                     }
 
                     Text("\(dayNum)")
-                        .font(.system(size: 13, weight: (isSelected || isToday || score != nil) ? .bold : .medium, design: .default).monospacedDigit())
+                        .kwFont(13, weight: (isSelected || isToday || score != nil) ? .bold : .medium, mono: .digit)
                         .foregroundStyle(
                             isSelected ? KinWhyTheme.primaryButtonForeground :
                             isFuture ? KinWhyTheme.mutedForeground.opacity(0.35) :
@@ -388,7 +390,7 @@ struct HistoryView: View {
                     .foregroundStyle(KinWhyTheme.foreground)
                 Spacer()
                 Button("ดูทั้งหมด") {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    withAnimation(KinWhyMotion.snappy) {
                         selectedDay = nil
                     }
                 }
@@ -416,7 +418,7 @@ struct HistoryView: View {
 
                         Spacer()
                     }
-                    .ceramicCard(cornerRadius: 22, padding: 14)
+                    .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
                 }
 
                 mealGroupListCard(group.meals)
@@ -491,7 +493,7 @@ struct HistoryView: View {
                     HStack(spacing: 12) {
                         MealMediaImage(localFileName: meal.photoFileName, remotePath: meal.photoPath)
                             .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
@@ -502,7 +504,7 @@ struct HistoryView: View {
 
                                 if meal.mealType != .main_meal {
                                     Text("ของว่าง")
-                                        .font(.system(size: 10, weight: .semibold))
+                                        .kwFont(10, weight: .semibold)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(Capsule().fill(KinWhyTheme.muted))
@@ -537,7 +539,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .ceramicCard(cornerRadius: 24, padding: 2)
+        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 2)
     }
 
     private func mealRowTitle(_ meal: StoredMeal) -> String {

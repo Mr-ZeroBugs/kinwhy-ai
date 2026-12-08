@@ -32,7 +32,7 @@ enum KinWhyTheme {
     static let foreground = Color.adaptive(light: 0x0A0A0A, dark: 0xFFFFFF)
     /// UI chrome accent = ink (black on light, white on dark). Green is reserved for `brand`/`veg`/`good`.
     static let primary = Color.adaptive(light: 0x0A0A0A, dark: 0xFFFFFF)
-    static let brand = Color.adaptive(light: 0x16A34A, dark: 0x30D158)
+    static let brand = Color.adaptive(light: 0x10B981, dark: 0x34D399)
     static let primaryButtonForeground = Color.adaptive(light: 0xFFFFFF, dark: 0x000000)
     static let muted = Color.adaptive(light: 0xF3F5F7, dark: 0x262626)
     static let mutedForeground = Color.adaptive(light: 0x737373, dark: 0xA8A8A8)
@@ -44,18 +44,18 @@ enum KinWhyTheme {
     static let plateSurface = Color.adaptive(light: 0xF7F8FA, dark: 0x1C1C1E)
     static let storyGap = Color.adaptive(light: 0xFFFFFF, dark: 0x000000)
 
-    // Food-group semantic palette
-    static let veg = Color.adaptive(light: 0x16A34A, dark: 0x30D158)
-    static let carb = Color.adaptive(light: 0xD97706, dark: 0xFF9F0A)
-    static let protein = Color.adaptive(light: 0xE11D48, dark: 0xFF375F)
-    static let fruit = Color.adaptive(light: 0x9333EA, dark: 0xBF5AF2)
+    // Food-group semantic palette (Crisp Editorial Jewel)
+    static let veg = Color.adaptive(light: 0x10B981, dark: 0x34D399)
+    static let carb = Color.adaptive(light: 0xD97706, dark: 0xFBBF24)
+    static let protein = Color.adaptive(light: 0xE11D48, dark: 0xFB7185)
+    static let fruit = Color.adaptive(light: 0x7C3AED, dark: 0xA78BFA)
     static let vegIcon = "leaf"
     static let carbIcon = "wheat"
     static let proteinIcon = "drumstick"
-    static let good = Color.adaptive(light: 0x16A34A, dark: 0x30D158)
-    static let ok = Color.adaptive(light: 0xD97706, dark: 0xFF9F0A)
-    static let low = Color.adaptive(light: 0xDC2626, dark: 0xFF453A)
-    static let destructive = Color.adaptive(light: 0xDC2626, dark: 0xFF453A)
+    static let good = Color.adaptive(light: 0x10B981, dark: 0x34D399)
+    static let ok = Color.adaptive(light: 0xD97706, dark: 0xFBBF24)
+    static let low = Color.adaptive(light: 0xE11D48, dark: 0xFB7185)
+    static let destructive = Color.adaptive(light: 0xDC2626, dark: 0xEF4444)
 
     static let ceramicSurface = Color.adaptive(light: 0xF7F8FA, dark: 0x1A1A1A)
     static let glassSurface = Color.adaptive(light: 0xF7F8FA, dark: 0x1A1A1A)
@@ -115,33 +115,162 @@ extension Color {
     }
 }
 
-struct CeramicCardModifier: ViewModifier {
+// MARK: - Design tokens
+
+/// 4-pt spacing scale. Screen margins are always `screen` so every page shares one left edge.
+enum KinWhySpacing {
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
+    static let screen: CGFloat = 20
+}
+
+/// Three corner radii only: small controls, cards, hero surfaces.
+enum KinWhyRadius {
+    static let chip: CGFloat = 12
+    static let card: CGFloat = 20
+    static let hero: CGFloat = 24
+}
+
+/// Three spring presets so every transition in the app shares one rhythm.
+enum KinWhyMotion {
+    static let snappy = Animation.spring(response: 0.3, dampingFraction: 0.86)
+    static let smooth = Animation.spring(response: 0.45, dampingFraction: 0.88)
+    static let gentle = Animation.spring(response: 0.6, dampingFraction: 0.9)
+    static let fade = Animation.easeInOut(duration: 0.2)
+}
+
+/// Central haptics so primary actions feel consistent (and can be tuned in one place).
+@MainActor
+enum KinWhyHaptics {
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func select() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+}
+
+// MARK: - Typography (Dynamic Type aware)
+
+enum KWMono { case none, digit, full }
+
+private extension DynamicTypeSize {
+    var uiCategory: UIContentSizeCategory {
+        switch self {
+        case .xSmall: return .extraSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .xLarge: return .extraLarge
+        case .xxLarge: return .extraExtraLarge
+        case .xxxLarge: return .extraExtraExtraLarge
+        case .accessibility1: return .accessibilityMedium
+        case .accessibility2: return .accessibilityLarge
+        case .accessibility3: return .accessibilityExtraLarge
+        case .accessibility4: return .accessibilityExtraExtraLarge
+        case .accessibility5: return .accessibilityExtraExtraExtraLarge
+        @unknown default: return .large
+        }
+    }
+}
+
+/// Base-size font that scales with the user's Dynamic Type setting, never drops below 11 pt for
+/// text, and uses lighter weights for a calmer, more editorial feel.
+struct KWFontModifier: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let size: CGFloat
+    let weight: Font.Weight
+    let mono: KWMono
+    let isText: Bool
+
+    private var textStyle: UIFont.TextStyle {
+        switch size {
+        case ..<12.5: return .caption2
+        case ..<14: return .footnote
+        case ..<16: return .subheadline
+        case ..<19: return .body
+        case ..<23: return .title3
+        case ..<28: return .title2
+        default: return .title1
+        }
+    }
+
+    private var softened: Font.Weight {
+        guard size >= 13 else { return weight == .bold ? .semibold : weight }
+        switch weight {
+        case .bold, .heavy, .black: return .semibold
+        case .semibold: return size >= 20 ? .semibold : .medium
+        default: return weight
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let base = isText ? max(size, 11) : size
+        let traits = UITraitCollection(preferredContentSizeCategory: dynamicTypeSize.uiCategory)
+        let scaled = UIFontMetrics(forTextStyle: textStyle).scaledValue(for: base, compatibleWith: traits)
+        var font = Font.system(size: min(scaled, base * 1.45), weight: softened)
+        switch mono {
+        case .none: break
+        case .digit: font = font.monospacedDigit()
+        case .full: font = font.monospaced()
+        }
+        return content.font(font)
+    }
+}
+
+extension View {
+    func kwFont(_ size: CGFloat, weight: Font.Weight = .regular, mono: KWMono = .none, isText: Bool = true) -> some View {
+        modifier(KWFontModifier(size: size, weight: weight, mono: mono, isText: isText))
+    }
+}
+
+// MARK: - Surfaces
+
+/// Hairline + very soft ambient shadow: depth without heavy chrome.
+private struct KWSurface: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
-    var cornerRadius: CGFloat = 24
+    let radius: CGFloat
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        content.background(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(fill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(KinWhyTheme.border, lineWidth: 0.5)
+                )
+                .shadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0 : 0.05),
+                    radius: 18,
+                    x: 0,
+                    y: 6
+                )
+        )
+    }
+}
+
+struct CeramicCardModifier: ViewModifier {
+    var cornerRadius: CGFloat = KinWhyRadius.card
     var paddingAmount: CGFloat = 18
 
     func body(content: Content) -> some View {
         content
             .padding(paddingAmount)
-            .background(
-                RoundedRectangle(cornerRadius: min(cornerRadius, 22), style: .continuous)
-                    .fill(KinWhyTheme.ceramicSurface)
-            )
+            .modifier(KWSurface(radius: cornerRadius, fill: KinWhyTheme.ceramicSurface))
     }
 }
 
 struct GlassPanelModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    var cornerRadius: CGFloat = 28
+    var cornerRadius: CGFloat = KinWhyRadius.hero
     var paddingAmount: CGFloat = 20
 
     func body(content: Content) -> some View {
         content
             .padding(paddingAmount)
-            .background(
-                RoundedRectangle(cornerRadius: min(cornerRadius, 24), style: .continuous)
-                    .fill(KinWhyTheme.glassSurface)
-            )
+            .modifier(KWSurface(radius: cornerRadius, fill: KinWhyTheme.glassSurface))
     }
 }
 
@@ -167,39 +296,42 @@ struct LiquidGlassDockModifier: ViewModifier {
 }
 
 struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.96
+    var scale: CGFloat = 0.98
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1.0)
-            .opacity(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? max(scale, 0.9) : 1.0)
+            .animation(KinWhyMotion.snappy, value: configuration.isPressed)
     }
 }
 
 struct StaggeredAppear: ViewModifier {
     let index: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 18)
-            .scaleEffect(shown ? 1 : 0.98)
+            .offset(y: shown || reduceMotion ? 0 : 12)
             .onAppear {
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.85).delay(Double(index) * 0.06)) {
+                if reduceMotion {
                     shown = true
+                } else {
+                    withAnimation(KinWhyMotion.gentle.delay(Double(min(index, 8)) * 0.05)) {
+                        shown = true
+                    }
                 }
             }
     }
 }
 
 extension View {
-    func ceramicCard(cornerRadius: CGFloat = 24, padding: CGFloat = 18) -> some View {
+    func ceramicCard(cornerRadius: CGFloat = KinWhyRadius.card, padding: CGFloat = 18) -> some View {
         modifier(CeramicCardModifier(cornerRadius: cornerRadius, paddingAmount: padding))
     }
 
-    func glassPanel(cornerRadius: CGFloat = 28, padding: CGFloat = 20) -> some View {
+    func glassPanel(cornerRadius: CGFloat = KinWhyRadius.hero, padding: CGFloat = 20) -> some View {
         modifier(GlassPanelModifier(cornerRadius: cornerRadius, paddingAmount: padding))
     }
 

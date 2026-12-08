@@ -61,7 +61,7 @@ struct AuthSheetView: View {
                 if showAddAccountForm && store.supabase.session != nil && !showNameOnboarding {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("ย้อนกลับ") {
-                            withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                            withAnimation(KinWhyMotion.snappy) {
                                 showAddAccountForm = false
                                 errorMsg = nil
                                 infoMsg = nil
@@ -81,6 +81,7 @@ struct AuthSheetView: View {
                                 .background(Circle().fill(KinWhyTheme.pillSurface))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("ปิด")
                     }
                 }
             }
@@ -94,7 +95,7 @@ struct AuthSheetView: View {
         VStack(spacing: 22) {
             VStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
                         .fill(KinWhyTheme.pillSurface)
                         .frame(width: 68, height: 68)
                     LucideIcon("user", size: 28)
@@ -102,7 +103,7 @@ struct AuthSheetView: View {
                 }
 
                 Text("ตั้งชื่อของคุณ")
-                    .font(.system(size: 24, weight: .bold))
+                    .kwFont(24, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
 
                 Text("ใช้เป็นชื่อบัญชีและชื่อแสดงผลให้ครอบครัวเห็น\n(เปลี่ยนชื่อแสดงผลได้ภายหลังในตั้งค่า)")
@@ -126,9 +127,9 @@ struct AuthSheetView: View {
                     .font(.subheadline)
                     .padding(.horizontal, 14)
                     .frame(height: 50)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(KinWhyTheme.pillSurface))
+                    .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous)
                             .stroke(onboardingFocused ? KinWhyTheme.primary : KinWhyTheme.border, lineWidth: onboardingFocused ? 1.4 : 1)
                     )
 
@@ -160,7 +161,7 @@ struct AuthSheetView: View {
                 .padding(.top, 2)
                 .disabled(isSavingOnboarding)
             }
-            .ceramicCard(cornerRadius: 24, padding: 18)
+            .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 18)
         }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -242,7 +243,7 @@ struct AuthSheetView: View {
 
                 // + Add Account Row
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    withAnimation(KinWhyMotion.snappy) {
                         email = ""
                         password = ""
                         isSignUp = false
@@ -272,7 +273,7 @@ struct AuthSheetView: View {
                 .buttonStyle(.plain)
                 .disabled(switchingUserId != nil)
             }
-            .ceramicCard(cornerRadius: 24, padding: 6)
+            .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 6)
 
             // Active Account Info & Actions
             VStack(spacing: 0) {
@@ -285,7 +286,7 @@ struct AuthSheetView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.foreground)
                             .frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(KinWhyTheme.pillSurface))
+                            .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("เปลี่ยนชื่อแสดงผล")
@@ -318,7 +319,7 @@ struct AuthSheetView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.destructive)
                             .frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(KinWhyTheme.destructive.opacity(0.10)))
+                            .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.destructive.opacity(0.10)))
 
                         Text("ออกจากระบบบัญชีนี้")
                             .font(.subheadline.weight(.semibold))
@@ -332,7 +333,7 @@ struct AuthSheetView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .ceramicCard(cornerRadius: 22, padding: 4)
+            .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 4)
             .disabled(switchingUserId != nil)
         }
         .padding(.top, 4)
@@ -344,7 +345,7 @@ struct AuthSheetView: View {
         VStack(alignment: .leading, spacing: 26) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(isSignUp ? "สร้างบัญชี KinWhy" : "ยินดีต้อนรับกลับ")
-                    .font(.system(size: 30, weight: .bold, design: .default))
+                    .kwFont(30, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
 
                 Text(isSignUp ? "เริ่มต้นดูแลโภชนาการของคุณและครอบครัว" : "ดูแลมื้ออาหารของคุณและคนที่คุณรัก")
@@ -422,6 +423,7 @@ struct AuthSheetView: View {
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน")
                 }
                 .padding(.horizontal, 18)
                 .frame(height: 54)
@@ -507,7 +509,7 @@ struct AuthSheetView: View {
                     .font(.caption)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                 Button(isSignUp ? "เข้าสู่ระบบ" : "สมัครสมาชิก") {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    withAnimation(KinWhyMotion.snappy) {
                         isSignUp.toggle()
                         errorMsg = nil
                         infoMsg = nil
@@ -535,7 +537,7 @@ struct AuthSheetView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(tint.opacity(0.10)))
+        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(tint.opacity(0.10)))
     }
 
     // MARK: - Actions
@@ -582,7 +584,7 @@ struct AuthSheetView: View {
             showAddAccountForm = false
             if store.needsInitialNameSetup {
                 onboardingName = ""
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                withAnimation(KinWhyMotion.snappy) {
                     showNameOnboarding = true
                 }
             } else {
@@ -618,7 +620,7 @@ struct AuthSheetView: View {
                     showAddAccountForm = false
                     if store.needsInitialNameSetup {
                         onboardingName = ""
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        withAnimation(KinWhyMotion.snappy) {
                             showNameOnboarding = true
                         }
                     } else {
@@ -641,7 +643,7 @@ struct AuthSheetView: View {
                 showAddAccountForm = false
                 if store.needsInitialNameSetup {
                     onboardingName = ""
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    withAnimation(KinWhyMotion.snappy) {
                         showNameOnboarding = true
                     }
                 } else {

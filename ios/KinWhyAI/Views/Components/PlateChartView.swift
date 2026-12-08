@@ -167,7 +167,7 @@ struct ProfilePickerView: View {
                 let prof = NutritionEngine.getProfile(pid)
                 let active = pid == selection
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    withAnimation(KinWhyMotion.snappy) {
                         onSelect(pid)
                     }
                 } label: {

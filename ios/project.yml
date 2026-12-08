@@ -68,6 +68,7 @@ targets:
           - CFBundleURLName: "ai.kinwhy.app"
             CFBundleURLSchemes:
               - kinwhy
+        UIRequiresFullScreen: true
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations:
