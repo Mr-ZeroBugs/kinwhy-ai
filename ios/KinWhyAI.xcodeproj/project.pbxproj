@@ -7,16 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		11E49E39C5DDF05205CC772E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 53A99EB4676DE5DA25284DE0 /* PrivacyInfo.xcprivacy */; };
 		1D51E31B461BECD1053DC4C1 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F7849F5CCDB80FEED098CE /* TodayView.swift */; };
 		27248C8135CBF4B9BEE2509D /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC36D872C6FDBEC2A512ADB /* HistoryView.swift */; };
 		2A79039C75C297670226B22B /* model.json in Resources */ = {isa = PBXBuildFile; fileRef = 29F15D90077D94482FC8A2DE /* model.json */; };
 		31FC5321702E1A26EF86E9C5 /* KinWhyTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7013394DDF46CD4EA343318 /* KinWhyTheme.swift */; };
 		349FB9A327736F50CF739C53 /* AuthSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADEBB52A64EF162D99D3D60 /* AuthSheetView.swift */; };
+		3555AE25CDB6E98092DDA5CD /* segformer_v8_fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 32CD763B544B1778F19239C1 /* segformer_v8_fp16.onnx */; };
 		379A01BCDE39CCF7F40044F6 /* CRC32.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09F3214CF1BC8BC8CC76561 /* CRC32.swift */; };
 		4F8B58AD980E2DEB2C5ADAC8 /* PlateChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CF9C5DD0AE9965DEEFC0B /* PlateChartView.swift */; };
 		5386CCD59D6D67884236554A /* ActivityRingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66D053671989D4C3CDA0E33 /* ActivityRingsView.swift */; };
 		5C29D65470DBC3C591BE911B /* SupabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D875CF0AA6753935598FAECE /* SupabaseService.swift */; };
-		679D8491460A7B48105AB82E /* segformer_v7_fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = A2AB656882706999690DC0CA /* segformer_v7_fp16.onnx */; };
 		7A656B67978DDACFE81C9153 /* DeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40184B674EA73FBA0FCE8A08 /* DeviceView.swift */; };
 		7C6396A8FA6D64AFB09AE173 /* NutritionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672DB39EB43A3AF1042D0018 /* NutritionEngine.swift */; };
 		810F100872B5BE069BB75E69 /* MealDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78C68095F7205843E24BBDD /* MealDetailView.swift */; };
@@ -41,8 +42,10 @@
 		1268F58C46E8DA3E913B0532 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
 		239BDA731A1304437E7857B6 /* StoredMeal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredMeal.swift; sourceTree = "<group>"; };
 		29F15D90077D94482FC8A2DE /* model.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = model.json; sourceTree = "<group>"; };
+		32CD763B544B1778F19239C1 /* segformer_v8_fp16.onnx */ = {isa = PBXFileReference; path = segformer_v8_fp16.onnx; sourceTree = "<group>"; };
 		40184B674EA73FBA0FCE8A08 /* DeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceView.swift; sourceTree = "<group>"; };
 		4CE3C7DC68178755E538AF29 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		53A99EB4676DE5DA25284DE0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		58687326A9E5102BBB16A091 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		609F82451726719DB3D1E6F0 /* KinWhyAI-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "KinWhyAI-Bridging-Header.h"; sourceTree = "<group>"; };
 		672DB39EB43A3AF1042D0018 /* NutritionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutritionEngine.swift; sourceTree = "<group>"; };
@@ -53,7 +56,6 @@
 		88F7849F5CCDB80FEED098CE /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		9D4ECB22D85F33F28A21CD2A /* ORTBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ORTBridge.h; sourceTree = "<group>"; };
 		9ED03140A1BEC7F6972269DB /* KinWhyAI.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KinWhyAI.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A2AB656882706999690DC0CA /* segformer_v7_fp16.onnx */ = {isa = PBXFileReference; path = segformer_v7_fp16.onnx; sourceTree = "<group>"; };
 		C09F3214CF1BC8BC8CC76561 /* CRC32.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRC32.swift; sourceTree = "<group>"; };
 		C2AA0F1921BC99492D79D022 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		C78C68095F7205843E24BBDD /* MealDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealDetailView.swift; sourceTree = "<group>"; };
@@ -85,7 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				29F15D90077D94482FC8A2DE /* model.json */,
-				A2AB656882706999690DC0CA /* segformer_v7_fp16.onnx */,
+				32CD763B544B1778F19239C1 /* segformer_v8_fp16.onnx */,
 			);
 			name = models;
 			path = ../public/models;
@@ -125,6 +127,7 @@
 				071E609EEECD7CA146CD061D /* Info.plist */,
 				609F82451726719DB3D1E6F0 /* KinWhyAI-Bridging-Header.h */,
 				DF95E6011BB1139C1CE56677 /* KinWhyAIApp.swift */,
+				53A99EB4676DE5DA25284DE0 /* PrivacyInfo.xcprivacy */,
 				5E0F43737CFF3082E39CEE2A /* Models */,
 				5E865F6A39A193CF5BCB34B7 /* Services */,
 				3654FF93C00AAC09794882A6 /* Theme */,
@@ -262,8 +265,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				D2E7D7D5EF43F5CC64BB2AC1 /* Assets.xcassets in Resources */,
+				11E49E39C5DDF05205CC772E /* PrivacyInfo.xcprivacy in Resources */,
 				2A79039C75C297670226B22B /* model.json in Resources */,
-				679D8491460A7B48105AB82E /* segformer_v7_fp16.onnx in Resources */,
+				3555AE25CDB6E98092DDA5CD /* segformer_v8_fp16.onnx in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

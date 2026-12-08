@@ -23,7 +23,7 @@ targets:
       Release: Secrets.xcconfig
     sources:
       - path: KinWhyAI
-      - path: ../public/models/segformer_v7_fp16.onnx
+      - path: ../public/models/segformer_v8_fp16.onnx
         buildPhase: resources
         optional: false
       - path: ../public/models/model.json

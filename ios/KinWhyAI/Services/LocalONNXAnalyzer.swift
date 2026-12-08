@@ -19,6 +19,7 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
     static let shared = LocalONNXAnalyzer()
 
     private struct ModelMeta: Decodable {
+        let file: String?
         let version: String
         let classes: [String]
         let input: Int
@@ -95,8 +96,14 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
         }
         guard let metaURL = Bundle.main.url(forResource: "model", withExtension: "json"),
               let metaData = try? Data(contentsOf: metaURL),
-              let decoded = try? JSONDecoder().decode(ModelMeta.self, from: metaData),
-              let onnxPath = Bundle.main.path(forResource: "segformer_v7_fp16", ofType: "onnx") else {
+              let decoded = try? JSONDecoder().decode(ModelMeta.self, from: metaData) else {
+            throw LocalONNXError.modelMissing
+        }
+        let onnxResource: String = {
+            guard let raw = decoded.file, !raw.isEmpty else { return "segformer_v8_fp16" }
+            return raw.hasSuffix(".onnx") ? String(raw.dropLast(5)) : raw
+        }()
+        guard let onnxPath = Bundle.main.path(forResource: onnxResource, ofType: "onnx") else {
             throw LocalONNXError.modelMissing
         }
         let created = try KinWhyONNXRunner(modelPath: onnxPath)
@@ -189,7 +196,7 @@ final class LocalONNXAnalyzer: @unchecked Sendable {
         }
 
         let gridSize = S / stride // 128
-        let numClasses = meta.classes.count // 11
+        let numClasses = meta.classes.count // 10 (v8)
         guard segData.count == numClasses * gridSize * gridSize * MemoryLayout<Float>.size else {
             throw LocalONNXError.invalidOutput
         }

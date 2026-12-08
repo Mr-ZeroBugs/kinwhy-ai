@@ -1,6 +1,6 @@
 {
-  "file": "segformer_v7_fp16.onnx",
-  "version": "v7",
+  "file": "segformer_v8_fp16.onnx",
+  "version": "v8",
   "classes": [
     "background",
     "rice",
@@ -10,7 +10,6 @@
     "plant_protein",
     "vegetable",
     "fruit",
-    "mixed_dish",
     "sweets",
     "liquid"
   ],
