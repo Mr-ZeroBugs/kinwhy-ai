@@ -38,7 +38,7 @@ function MealViewInner() {
     );
   }
 
-  return <MealDetailClient id={id} />;
+  return <MealDetailClient key={id} id={id} />;
 }
 
 export default function MealViewPage() {

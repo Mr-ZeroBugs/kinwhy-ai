@@ -69,6 +69,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [nativePostAuthPending, setNativePostAuthPending] = useState(false);
   const [showAddAccountForm, setShowAddAccountForm] = useState(false);
   const [switchingUserId, setSwitchingUserId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -102,6 +103,22 @@ export default function LoginPage() {
     }
   }, [profilesById, updateSavedAccountName, user]);
 
+  // Listen for deterministic native OAuth completion from CapacitorBridge
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onOAuthResult = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ ok?: boolean }>).detail;
+      setIsGoogleLoading(false);
+      if (detail?.ok) {
+        setNativePostAuthPending(true);
+      } else {
+        setErrorMsg("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+      }
+    };
+    window.addEventListener("kinwhy:oauth-result", onOAuthResult);
+    return () => window.removeEventListener("kinwhy:oauth-result", onOAuthResult);
+  }, []);
+
   // Handle query params (`error=auth_callback_failed`, `postAuth=1` from Google OAuth)
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -111,7 +128,7 @@ export default function LoginPage() {
       setErrorMsg("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     }
 
-    const postAuth = search.get("postAuth") === "1";
+    const postAuth = nativePostAuthPending || search.get("postAuth") === "1";
     if (postAuth && user && !handledPostAuthRef.current) {
       handledPostAuthRef.current = true;
       const checkOnboarding = async () => {
@@ -134,7 +151,7 @@ export default function LoginPage() {
       };
       void checkOnboarding();
     }
-  }, [notify, reload, router, user]);
+  }, [nativePostAuthPending, notify, reload, router, user]);
 
   // Auto-focus onboarding name field when shown
   useEffect(() => {

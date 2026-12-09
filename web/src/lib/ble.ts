@@ -1,7 +1,7 @@
 "use client";
 
 import { Capacitor } from "@capacitor/core";
-import { BleClient } from "@capacitor-community/bluetooth-le";
+import { BleClient, ConnectionPriority } from "@capacitor-community/bluetooth-le";
 
 // SSR-safe Web Bluetooth + Capacitor Native BLE receiver matching the locked ESP32-S3 GATT contract (docs/MACBOOK_IOS_HANDOFF.md).
 
@@ -82,6 +82,7 @@ export class WebBleCameraClient {
   private ctrlChar: BleCharLike | null = null;
   private nativeDeviceId: string | null = null;
   private nativeDeviceName: string | null = null;
+  private isConnecting = false;
   private callbacks: BleCallbacks;
 
   private chunks: Uint8Array[] = [];
@@ -187,62 +188,70 @@ export class WebBleCameraClient {
   };
 
   async connect(): Promise<void> {
-    if (isNativePlatform()) {
-      await this.connectNative();
+    if (this.isConnecting || this.device?.gatt?.connected || this.nativeDeviceId) {
       return;
     }
-
-    if (!isWebBluetoothSupported()) {
-      this.callbacks.onError("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — ใช้ Chrome บน Android/Desktop หรือแอป KinWhy AI");
-      return;
-    }
-
+    this.isConnecting = true;
     try {
-      this.callbacks.onState("scanning", null);
-      const nav = navigator as unknown as {
-        bluetooth: {
-          requestDevice: (opts: {
-            filters: { namePrefix?: string; services?: string[] }[];
-            optionalServices?: string[];
-          }) => Promise<BleDeviceLike>;
-        };
-      };
-      const dev = await nav.bluetooth.requestDevice({
-        filters: [{ namePrefix: "KinWhy-Cam-" }, { services: [KINWHY_SERVICE_UUID] }],
-        optionalServices: [KINWHY_SERVICE_UUID],
-      });
+      if (isNativePlatform()) {
+        await this.connectNative();
+        return;
+      }
 
-      this.device = dev;
-      this.callbacks.onState("connecting", dev.name ?? null);
-
-      dev.addEventListener("gattserverdisconnected", () => {
-        this.resetFrame();
-        this.photoChar = null;
-        this.ctrlChar = null;
-        this.callbacks.onState("disconnected", null);
-      });
-
-      const server = await dev.gatt?.connect();
-      if (!server) throw new Error("เชื่อมต่อ GATT ไม่สำเร็จ");
-      const service = await server.getPrimaryService(KINWHY_SERVICE_UUID);
-      const photoChar = await service.getCharacteristic(PHOTO_CHAR_UUID);
-      photoChar.addEventListener("characteristicvaluechanged", this.onPhotoNotification);
-      await photoChar.startNotifications();
-      this.photoChar = photoChar;
+      if (!isWebBluetoothSupported()) {
+        this.callbacks.onError("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — ใช้ Chrome บน Android/Desktop หรือแอป KinWhy AI");
+        return;
+      }
 
       try {
-        this.ctrlChar = await service.getCharacteristic(CTRL_CHAR_UUID);
-      } catch {
-        this.ctrlChar = null;
-      }
+        this.callbacks.onState("scanning", null);
+        const nav = navigator as unknown as {
+          bluetooth: {
+            requestDevice: (opts: {
+              filters: { namePrefix?: string; services?: string[] }[];
+              optionalServices?: string[];
+            }) => Promise<BleDeviceLike>;
+          };
+        };
+        const dev = await nav.bluetooth.requestDevice({
+          filters: [{ namePrefix: "KinWhy-Cam-" }, { services: [KINWHY_SERVICE_UUID] }],
+          optionalServices: [KINWHY_SERVICE_UUID],
+        });
 
-      this.callbacks.onState("connected", dev.name ?? "KinWhy-Cam");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.callbacks.onState("disconnected", null);
-      if (!/cancel/i.test(msg)) {
-        this.callbacks.onError(`เชื่อมกล้อง BLE ไม่สำเร็จ: ${msg}`);
+        this.device = dev;
+        this.callbacks.onState("connecting", dev.name ?? null);
+
+        dev.addEventListener("gattserverdisconnected", () => {
+          this.resetFrame();
+          this.photoChar = null;
+          this.ctrlChar = null;
+          this.callbacks.onState("disconnected", null);
+        });
+
+        const server = await dev.gatt?.connect();
+        if (!server) throw new Error("เชื่อมต่อ GATT ไม่สำเร็จ");
+        const service = await server.getPrimaryService(KINWHY_SERVICE_UUID);
+        const photoChar = await service.getCharacteristic(PHOTO_CHAR_UUID);
+        photoChar.addEventListener("characteristicvaluechanged", this.onPhotoNotification);
+        await photoChar.startNotifications();
+        this.photoChar = photoChar;
+
+        try {
+          this.ctrlChar = await service.getCharacteristic(CTRL_CHAR_UUID);
+        } catch {
+          this.ctrlChar = null;
+        }
+
+        this.callbacks.onState("connected", dev.name ?? "KinWhy-Cam");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.callbacks.onState("disconnected", null);
+        if (!/cancel/i.test(msg)) {
+          this.callbacks.onError(`เชื่อมกล้อง BLE ไม่สำเร็จ: ${msg}`);
+        }
       }
+    } finally {
+      this.isConnecting = false;
     }
   }
 
@@ -266,6 +275,11 @@ export class WebBleCameraClient {
         this.nativeDeviceName = null;
         this.callbacks.onState("disconnected", null);
       });
+
+      await BleClient.requestConnectionPriority(
+        dev.deviceId,
+        ConnectionPriority.CONNECTION_PRIORITY_HIGH,
+      ).catch(() => {});
 
       await BleClient.startNotifications(
         dev.deviceId,

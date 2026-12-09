@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
@@ -17,6 +17,7 @@ function normalizePath(p: string): string {
 export function CapacitorBridge() {
   const router = useRouter();
   const pathname = usePathname();
+  const handledAuthUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -24,46 +25,64 @@ export function CapacitorBridge() {
     let cancelled = false;
     const handles: PluginListenerHandle[] = [];
 
-    const setup = async () => {
-      const urlHandle = await App.addListener("appUrlOpen", async ({ url }) => {
-        if (!url.startsWith("kinwhy://auth-callback")) return;
+    const handleAuthCallbackUrl = async (url: string) => {
+      if (!url.startsWith("kinwhy://auth-callback")) return;
+      if (handledAuthUrlsRef.current.has(url)) return;
+      handledAuthUrlsRef.current.add(url);
 
-        await Browser.close().catch(() => {});
+      await Browser.close().catch(() => {});
 
-        const supabase = getSupabaseBrowserClient();
-        if (!supabase) {
-          router.replace("/login?error=auth_callback_failed");
-          return;
-        }
-
-        try {
-          const parsed = new URL(url);
-          const code = parsed.searchParams.get("code");
-          const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ""));
-          const accessToken = hashParams.get("access_token");
-          const refreshToken = hashParams.get("refresh_token");
-
-          if (code) {
-            const { error } = await supabase.auth.exchangeCodeForSession(code);
-            if (!error) {
-              router.replace("/login?postAuth=1");
-              return;
-            }
-          } else if (accessToken && refreshToken) {
-            const { error } = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: refreshToken,
-            });
-            if (!error) {
-              router.replace("/login?postAuth=1");
-              return;
-            }
-          }
-        } catch {
-          // Fall through to auth error route
-        }
-
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) {
+        window.dispatchEvent(
+          new CustomEvent("kinwhy:oauth-result", { detail: { ok: false } }),
+        );
         router.replace("/login?error=auth_callback_failed");
+        return;
+      }
+
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get("code");
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
+
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (!error) {
+            window.dispatchEvent(
+              new CustomEvent("kinwhy:oauth-result", { detail: { ok: true } }),
+            );
+            router.replace("/login?postAuth=1");
+            return;
+          }
+        } else if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (!error) {
+            window.dispatchEvent(
+              new CustomEvent("kinwhy:oauth-result", { detail: { ok: true } }),
+            );
+            router.replace("/login?postAuth=1");
+            return;
+          }
+        }
+      } catch {
+        // Fall through to auth error route
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("kinwhy:oauth-result", { detail: { ok: false } }),
+      );
+      router.replace("/login?error=auth_callback_failed");
+    };
+
+    const setup = async () => {
+      const urlHandle = await App.addListener("appUrlOpen", ({ url }) => {
+        void handleAuthCallbackUrl(url);
       });
 
       if (cancelled) {
@@ -71,6 +90,12 @@ export function CapacitorBridge() {
         return;
       }
       handles.push(urlHandle);
+
+      // Handle cold-start deep link if Android killed the WebView during OAuth
+      const launch = await App.getLaunchUrl().catch(() => null);
+      if (!cancelled && launch?.url) {
+        void handleAuthCallbackUrl(launch.url);
+      }
     };
 
     void setup();

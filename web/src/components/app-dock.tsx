@@ -13,7 +13,12 @@ export function AppDock() {
   const { user } = useAuth();
   const { triggerCapture } = useMealCapture();
 
-  if (pathname === "/login") return null;
+  const currentPath =
+    pathname && pathname !== "/" && pathname.endsWith("/")
+      ? pathname.slice(0, -1)
+      : pathname || "/";
+
+  if (currentPath === "/login") return null;
 
   const tabCls = (active: boolean) =>
     cn(
@@ -33,7 +38,7 @@ export function AppDock() {
     return ch ? ch.toUpperCase() : "U";
   })();
 
-  const profileActive = pathname === "/settings";
+  const profileActive = currentPath === "/settings";
 
   return (
     <nav
@@ -41,15 +46,15 @@ export function AppDock() {
       className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-4 pb-[env(safe-area-inset-bottom)]"
     >
       <div className="liquid-glass-dock pointer-events-auto flex w-full max-w-[448px] items-center rounded-full px-2 py-1.5">
-        <Link href="/" className={tabCls(pathname === "/")} aria-current={pathname === "/" ? "page" : undefined}>
+        <Link href="/" className={tabCls(currentPath === "/")} aria-current={currentPath === "/" ? "page" : undefined}>
           <Sun className="h-[19px] w-[19px]" strokeWidth={1.9} />
           <span className="truncate">วันนี้</span>
         </Link>
 
         <Link
           href="/history"
-          className={tabCls(pathname === "/history")}
-          aria-current={pathname === "/history" ? "page" : undefined}
+          className={tabCls(currentPath === "/history")}
+          aria-current={currentPath === "/history" ? "page" : undefined}
         >
           <Calendar className="h-[19px] w-[19px]" strokeWidth={1.9} />
           <span className="truncate">ประวัติ</span>
@@ -66,8 +71,8 @@ export function AppDock() {
 
         <Link
           href="/care"
-          className={tabCls(pathname === "/care")}
-          aria-current={pathname === "/care" ? "page" : undefined}
+          className={tabCls(currentPath === "/care")}
+          aria-current={currentPath === "/care" ? "page" : undefined}
         >
           <UserPlus className="h-[19px] w-[19px]" strokeWidth={1.9} />
           <span className="truncate">การดูแล</span>

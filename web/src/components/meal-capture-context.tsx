@@ -345,13 +345,16 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       try {
         const photo = await CapCamera.getPhoto({
           source,
-          resultType: CameraResultType.Base64,
-          quality: 90,
+          resultType: CameraResultType.Uri,
+          width: 1280,
+          height: 1280,
+          quality: 85,
           correctOrientation: true,
         });
-        if (!photo.base64String) return;
-        const mime = photo.format ? `image/${photo.format}` : "image/jpeg";
-        const blob = b64ToBlob(photo.base64String, mime);
+        if (!photo.webPath) return;
+        const res = await fetch(photo.webPath);
+        if (!res.ok) throw new Error("ไม่สามารถอ่านไฟล์ภาพที่เลือกได้");
+        const blob = await res.blob();
         await captureBlob(blob, { source: "web" });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

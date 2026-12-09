@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   webDir: "out",
   android: {
     backgroundColor: "#0a0a0b",
+    adjustMarginsForEdgeToEdge: "auto",
   },
 };
 

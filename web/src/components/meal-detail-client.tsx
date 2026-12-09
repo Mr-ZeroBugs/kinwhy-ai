@@ -61,6 +61,10 @@ export function MealDetailClient({ id }: { id: string }) {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    setLoading(true);
+    setMeal(null);
+    setConfirmDelete(false);
+
     const search = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
     const ro = search?.get("readonly") === "1";
     const profileParam = search?.get("profile");

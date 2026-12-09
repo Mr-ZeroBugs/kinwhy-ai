@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import android.util.Base64
 import androidx.exifinterface.media.ExifInterface
 import com.getcapacitor.JSObject
@@ -25,6 +27,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import java.util.Collections
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -93,6 +96,12 @@ class KinWhyONNXPlugin : Plugin() {
     private var normTables: NormTables? = null
     private var activeProvider: String = "cpu"
 
+    // Preallocated inference buffers reused on the single-threaded executor
+    private var cachedInputSize: Int = 0
+    private var cachedChw: FloatArray? = null
+    private var cachedInputBuffer: FloatBuffer? = null
+    private var cachedLogits: FloatArray? = null
+
     @PluginMethod
     fun warmup(call: PluginCall) {
         executor.execute {
@@ -135,6 +144,10 @@ class KinWhyONNXPlugin : Plugin() {
             } catch (_: Throwable) {
             } finally {
                 session = null
+                cachedChw = null
+                cachedInputBuffer = null
+                cachedLogits = null
+                cachedInputSize = 0
             }
         }
         executor.shutdown()
@@ -190,6 +203,20 @@ class KinWhyONNXPlugin : Plugin() {
         )
     }
 
+    private fun getApkLastUpdateTime(ctx: Context): Long {
+        return try {
+            val pm = ctx.packageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(0)).lastUpdateTime
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(ctx.packageName, 0).lastUpdateTime
+            }
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
     private fun ensureModelExtracted(ctx: Context, fileName: String): File {
         val assetPath = "models/$fileName"
         val outDir = File(ctx.filesDir, "models")
@@ -198,13 +225,26 @@ class KinWhyONNXPlugin : Plugin() {
         }
         val outFile = File(outDir, fileName)
 
+        // Prune stale model versions or leftover temp files from previous updates
+        outDir.listFiles()?.forEach { child ->
+            if (child.name != fileName && (child.name.endsWith(".onnx") || child.name.endsWith(".tmp"))) {
+                child.delete()
+            }
+        }
+
         val expectedSize = try {
             ctx.assets.openFd(assetPath).use { it.length }
         } catch (_: Throwable) {
             -1L
         }
+        val apkUpdateTime = getApkLastUpdateTime(ctx)
 
-        if (outFile.exists() && outFile.length() > 0L && (expectedSize <= 0L || outFile.length() == expectedSize)) {
+        val isFresh = outFile.exists() &&
+            outFile.length() > 0L &&
+            (expectedSize <= 0L || outFile.length() == expectedSize) &&
+            (apkUpdateTime <= 0L || outFile.lastModified() >= apkUpdateTime)
+
+        if (isFresh) {
             return outFile
         }
 
@@ -265,7 +305,7 @@ class KinWhyONNXPlugin : Plugin() {
         }
     }
 
-    private fun decodeOrientedBitmap(bytes: ByteArray): Bitmap {
+    private fun decodeOrientedBitmap(bytes: ByteArray, targetSize: Int): Bitmap {
         val orientation = try {
             ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
@@ -275,7 +315,19 @@ class KinWhyONNXPlugin : Plugin() {
             ExifInterface.ORIENTATION_NORMAL
         }
 
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        var inSampleSize = 1
+        if (boundsOpts.outHeight > targetSize && boundsOpts.outWidth > targetSize) {
+            val halfH = boundsOpts.outHeight / 2
+            val halfW = boundsOpts.outWidth / 2
+            while ((halfH / inSampleSize) >= targetSize && (halfW / inSampleSize) >= targetSize) {
+                inSampleSize *= 2
+            }
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
             ?: throw IllegalArgumentException("ไม่สามารถถอดรหัสไฟล์ภาพได้")
 
         val matrix = Matrix()
@@ -306,6 +358,32 @@ class KinWhyONNXPlugin : Plugin() {
         return rotated
     }
 
+    private fun getInputBuffers(inputSize: Int): Pair<FloatArray, FloatBuffer> {
+        val needed = 3 * inputSize * inputSize
+        var chw = cachedChw
+        var buf = cachedInputBuffer
+        if (cachedInputSize != inputSize || chw == null || buf == null || chw.size != needed) {
+            chw = FloatArray(needed)
+            buf = ByteBuffer.allocateDirect(needed * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+            cachedInputSize = inputSize
+            cachedChw = chw
+            cachedInputBuffer = buf
+        }
+        return Pair(chw, buf)
+    }
+
+    private fun getLogitsBuffer(size: Int): FloatArray {
+        val cur = cachedLogits
+        if (cur != null && cur.size == size) {
+            return cur
+        }
+        val created = FloatArray(size)
+        cachedLogits = created
+        return created
+    }
+
     private fun runSync(imageBytes: ByteArray): JSObject {
         val t0 = System.nanoTime()
         val (ortSession, modelMeta, tables) = loadIfNeeded()
@@ -320,7 +398,7 @@ class KinWhyONNXPlugin : Plugin() {
         val pixels: IntArray
 
         try {
-            oriented = decodeOrientedBitmap(imageBytes)
+            oriented = decodeOrientedBitmap(imageBytes, s)
             val origW = oriented.width
             val origH = oriented.height
             if (origW <= 0 || origH <= 0) {
@@ -346,7 +424,7 @@ class KinWhyONNXPlugin : Plugin() {
         }
 
         val planeSize = s * s
-        val chw = FloatArray(3 * planeSize)
+        val (chw, inputBuffer) = getInputBuffers(s)
         val lutR = tables.r
         val lutG = tables.g
         val lutB = tables.b
@@ -365,9 +443,7 @@ class KinWhyONNXPlugin : Plugin() {
             }
         }
 
-        val inputBuffer = ByteBuffer.allocateDirect(chw.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
+        inputBuffer.clear()
         inputBuffer.put(chw)
         inputBuffer.rewind()
 
@@ -400,7 +476,11 @@ class KinWhyONNXPlugin : Plugin() {
                 gridH = shape[2].toInt()
                 gridW = shape[3].toInt()
                 val segBuf = seg.floatBuffer
-                logits = FloatArray(segBuf.remaining())
+                val segCount = segBuf.remaining()
+                if (numClasses != modelMeta.classes.size || segCount != numClasses * gridH * gridW) {
+                    throw IllegalStateException("Model output dimensions do not match model.json")
+                }
+                logits = getLogitsBuffer(segCount)
                 segBuf.get(logits)
 
                 if (foodTensor != null) {
@@ -410,10 +490,6 @@ class KinWhyONNXPlugin : Plugin() {
                     }
                 }
             }
-        }
-
-        if (numClasses != modelMeta.classes.size || logits.size != numClasses * gridH * gridW) {
-            throw IllegalStateException("Model output dimensions do not match model.json")
         }
 
         val cw = max(1, (nw.toDouble() / stride.toDouble()).roundToInt()).coerceAtMost(gridW)
@@ -442,6 +518,7 @@ class KinWhyONNXPlugin : Plugin() {
 
         // Drop specks (< 0.3% of cropped output map becomes background)
         val speckLimit = SPECK_THRESHOLD * mapArea.toDouble()
+        var foodPixels = 0
         for (c in 1 until numClasses) {
             if (counts[c] > 0 && counts[c].toDouble() < speckLimit) {
                 for (i in 0 until mapArea) {
@@ -451,6 +528,8 @@ class KinWhyONNXPlugin : Plugin() {
                 }
                 counts[0] += counts[c]
                 counts[c] = 0
+            } else {
+                foodPixels += counts[c]
             }
         }
 
@@ -465,7 +544,11 @@ class KinWhyONNXPlugin : Plugin() {
         }
 
         val foodProb = 1.0 / (1.0 + exp(-foodLogit.toDouble()))
-        val overlayPngBase64 = renderOverlayPngBase64(labels, cw, ch, modelMeta.classes)
+        val overlayPngBase64 = if (foodPixels > 0) {
+            renderOverlayPngBase64(labels, cw, ch, modelMeta.classes)
+        } else {
+            ""
+        }
         val elapsedMs = ((System.nanoTime() - t0) / 1_000_000L).toInt()
 
         val out = JSObject()
