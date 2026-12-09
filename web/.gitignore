@@ -1,7 +1,17 @@
 node_modules/
 .next/
 out/
+.cap-tmp-backup/
 .env
 .env*.local
 next-env.d.ts
 *.tsbuildinfo
+
+# Android / Capacitor build & signing artifacts
+android/app/src/main/assets/models/
+android/app/build/
+android/.gradle/
+android/local.properties
+*.jks
+*.keystore
+keystore.properties

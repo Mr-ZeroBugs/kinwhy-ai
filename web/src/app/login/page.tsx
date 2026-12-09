@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Browser } from "@capacitor/browser";
+import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import {
   AlertCircle,
   AlertTriangle,
@@ -312,7 +314,30 @@ export default function LoginPage() {
     setIsGoogleLoading(true);
     setErrorMsg(null);
     setInfoMsg(null);
+    let finishedHandle: PluginListenerHandle | null = null;
     try {
+      if (Capacitor.isNativePlatform()) {
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: "kinwhy://auth-callback",
+            skipBrowserRedirect: true,
+          },
+        });
+        if (error) throw error;
+        if (!data?.url) throw new Error("ไม่พบลิงก์เข้าสู่ระบบ Google");
+
+        finishedHandle = await Browser.addListener("browserFinished", () => {
+          setIsGoogleLoading(false);
+          if (finishedHandle) {
+            void finishedHandle.remove();
+            finishedHandle = null;
+          }
+        });
+        await Browser.open({ url: data.url });
+        return;
+      }
+
       const origin = window.location.origin;
       const nextParam = encodeURIComponent("/login?postAuth=1");
       const { error } = await supabase.auth.signInWithOAuth({
@@ -321,6 +346,10 @@ export default function LoginPage() {
       });
       if (error) throw error;
     } catch (err) {
+      if (finishedHandle) {
+        void finishedHandle.remove();
+        finishedHandle = null;
+      }
       setErrorMsg(err instanceof Error ? err.message : "เข้าสู่ระบบด้วย Google ไม่สำเร็จ");
       setIsGoogleLoading(false);
     }

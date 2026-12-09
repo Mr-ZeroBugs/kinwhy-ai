@@ -1,10 +1,15 @@
 "use client";
 
-// SSR-safe Web Bluetooth receiver matching the locked ESP32-S3 GATT contract (docs/MACBOOK_IOS_HANDOFF.md).
+import { Capacitor } from "@capacitor/core";
+import { BleClient } from "@capacitor-community/bluetooth-le";
+
+// SSR-safe Web Bluetooth + Capacitor Native BLE receiver matching the locked ESP32-S3 GATT contract (docs/MACBOOK_IOS_HANDOFF.md).
 
 export const KINWHY_SERVICE_UUID = "9a520001-7c3d-4e92-b1a0-8f4d2e6c0001";
 export const PHOTO_CHAR_UUID = "9a520002-7c3d-4e92-b1a0-8f4d2e6c0001";
 export const CTRL_CHAR_UUID = "9a520003-7c3d-4e92-b1a0-8f4d2e6c0001";
+
+const MAX_FRAME_BYTES = 512 * 1024;
 
 export type BleConnectionState = "disconnected" | "scanning" | "connecting" | "connected" | "receiving";
 
@@ -59,14 +64,24 @@ export function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export function isWebBluetoothSupported(): boolean {
-  return typeof window !== "undefined" && typeof navigator !== "undefined" && "bluetooth" in navigator;
+function isNativePlatform(): boolean {
+  return typeof window !== "undefined" && Capacitor.isNativePlatform();
 }
+
+export function isWebBluetoothSupported(): boolean {
+  if (typeof window === "undefined") return false;
+  if (isNativePlatform()) return true;
+  return typeof navigator !== "undefined" && "bluetooth" in navigator;
+}
+
+export const isBleSupported = isWebBluetoothSupported;
 
 export class WebBleCameraClient {
   private device: BleDeviceLike | null = null;
   private photoChar: BleCharLike | null = null;
   private ctrlChar: BleCharLike | null = null;
+  private nativeDeviceId: string | null = null;
+  private nativeDeviceName: string | null = null;
   private callbacks: BleCallbacks;
 
   private chunks: Uint8Array[] = [];
@@ -85,9 +100,7 @@ export class WebBleCameraClient {
     this.receiving = false;
   }
 
-  private onPhotoNotification = (event: Event) => {
-    const target = event.target as unknown as BleCharLike | null;
-    const dv = target?.value;
+  private handleNotificationDataView(dv: DataView | null | undefined, deviceName: string | null) {
     if (!dv || dv.byteLength < 2) return;
 
     const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
@@ -97,7 +110,7 @@ export class WebBleCameraClient {
     if (seq === 0xffff) {
       if (!this.receiving || bytes.byteLength < 10) {
         this.resetFrame();
-        this.callbacks.onState("connected", this.device?.name ?? null);
+        this.callbacks.onState("connected", deviceName);
         this.callbacks.onError("ข้อมูลจบเฟรมภาพไม่สมบูรณ์");
         return;
       }
@@ -114,7 +127,6 @@ export class WebBleCameraClient {
         off += ch.length;
       }
 
-      const deviceName = this.device?.name ?? null;
       this.resetFrame();
       this.callbacks.onState("connected", deviceName);
 
@@ -144,27 +156,44 @@ export class WebBleCameraClient {
     if (seq === 0) {
       this.resetFrame();
       this.receiving = true;
-      this.callbacks.onState("receiving", this.device?.name ?? null);
+      this.callbacks.onState("receiving", deviceName);
     }
     if (!this.receiving) return;
 
     if (seq !== this.expectedSeq) {
       this.resetFrame();
-      this.callbacks.onState("connected", this.device?.name ?? null);
+      this.callbacks.onState("connected", deviceName);
       this.callbacks.onError("แพ็กเก็ตภาพขาดช่วงระหว่างส่งผ่าน BLE");
       return;
     }
 
     const payload = bytes.slice(2);
+    if (this.receivedLen + payload.length > MAX_FRAME_BYTES) {
+      this.resetFrame();
+      this.callbacks.onState("connected", deviceName);
+      this.callbacks.onError("ขนาดภาพเกินขีดจำกัด BLE กรุณาลองใหม่");
+      return;
+    }
+
     this.chunks.push(payload);
     this.receivedLen += payload.length;
     this.expectedSeq += 1;
     this.callbacks.onProgress(this.receivedLen);
+  }
+
+  private onPhotoNotification = (event: Event) => {
+    const target = event.target as unknown as BleCharLike | null;
+    this.handleNotificationDataView(target?.value, this.device?.name ?? null);
   };
 
   async connect(): Promise<void> {
+    if (isNativePlatform()) {
+      await this.connectNative();
+      return;
+    }
+
     if (!isWebBluetoothSupported()) {
-      this.callbacks.onError("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — ใช้ Chrome บน Android/Desktop หรือแอป iOS");
+      this.callbacks.onError("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — ใช้ Chrome บน Android/Desktop หรือแอป KinWhy AI");
       return;
     }
 
@@ -217,7 +246,81 @@ export class WebBleCameraClient {
     }
   }
 
+  private async connectNative(): Promise<void> {
+    try {
+      this.callbacks.onState("scanning", null);
+      await BleClient.initialize({ androidNeverForLocation: true });
+
+      const dev = await BleClient.requestDevice({
+        services: [KINWHY_SERVICE_UUID],
+      });
+
+      const devName = dev.name ?? "KinWhy-Cam";
+      this.nativeDeviceId = dev.deviceId;
+      this.nativeDeviceName = devName;
+      this.callbacks.onState("connecting", devName);
+
+      await BleClient.connect(dev.deviceId, () => {
+        this.resetFrame();
+        this.nativeDeviceId = null;
+        this.nativeDeviceName = null;
+        this.callbacks.onState("disconnected", null);
+      });
+
+      await BleClient.startNotifications(
+        dev.deviceId,
+        KINWHY_SERVICE_UUID,
+        PHOTO_CHAR_UUID,
+        (dv) => this.handleNotificationDataView(dv, this.nativeDeviceName),
+      );
+
+      this.callbacks.onState("connected", devName);
+    } catch (err) {
+      const partialId = this.nativeDeviceId;
+      this.nativeDeviceId = null;
+      this.nativeDeviceName = null;
+      this.resetFrame();
+      if (partialId) {
+        await BleClient.disconnect(partialId).catch(() => {});
+      }
+      this.callbacks.onState("disconnected", null);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/cancel|dismiss/i.test(msg)) {
+        this.callbacks.onError(`เชื่อมกล้อง BLE ไม่สำเร็จ: ${msg}`);
+      }
+    }
+  }
+
   async triggerCapture(): Promise<void> {
+    if (isNativePlatform()) {
+      if (!this.nativeDeviceId) {
+        this.callbacks.onError("กล้องยังไม่พร้อมรับคำสั่งถ่ายภาพ");
+        return;
+      }
+      const bytes = new TextEncoder().encode("CAP");
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      try {
+        await BleClient.writeWithoutResponse(
+          this.nativeDeviceId,
+          KINWHY_SERVICE_UUID,
+          CTRL_CHAR_UUID,
+          dv,
+        );
+      } catch {
+        try {
+          await BleClient.write(
+            this.nativeDeviceId,
+            KINWHY_SERVICE_UUID,
+            CTRL_CHAR_UUID,
+            dv,
+          );
+        } catch {
+          this.callbacks.onError("ส่งคำสั่งถ่ายภาพไม่สำเร็จ");
+        }
+      }
+      return;
+    }
+
     if (!this.ctrlChar) {
       this.callbacks.onError("กล้องยังไม่พร้อมรับคำสั่งถ่ายภาพ");
       return;
@@ -236,6 +339,21 @@ export class WebBleCameraClient {
 
   async disconnect(): Promise<void> {
     this.resetFrame();
+
+    if (isNativePlatform()) {
+      const devId = this.nativeDeviceId;
+      this.nativeDeviceId = null;
+      this.nativeDeviceName = null;
+      if (devId) {
+        await BleClient.stopNotifications(devId, KINWHY_SERVICE_UUID, PHOTO_CHAR_UUID).catch(
+          () => {},
+        );
+        await BleClient.disconnect(devId).catch(() => {});
+      }
+      this.callbacks.onState("disconnected", null);
+      return;
+    }
+
     try {
       if (this.photoChar) {
         this.photoChar.removeEventListener("characteristicvaluechanged", this.onPhotoNotification);

@@ -1,4 +1,9 @@
-// Client-side hybrid inference: Cloud (fp32 + parallel decision) with On-Device WASM (v8_fp16) fallback.
+// Client-side hybrid inference: Cloud (fp32 + parallel decision) with On-Device Native ONNX / WASM (v8_fp16) fallback.
+import {
+  isNativeOnnxAvailable,
+  nativeOnnxAnalyze,
+  nativeOnnxWarmup,
+} from "./native-onnx";
 import {
   DEFAULT_PROFILE,
   advice,
@@ -93,6 +98,26 @@ function setStatus(patch: Partial<ModelStatus>) {
 export function loadModel(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (ready) return ready;
+
+  if (isNativeOnnxAvailable()) {
+    setStatus({ state: "loading", message: undefined });
+    ready = nativeOnnxWarmup()
+      .then((res) => {
+        setStatus({
+          state: "ready",
+          threads: 4,
+          version: res.version || "v8",
+        });
+      })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        setStatus({ state: "error", message });
+        ready = null;
+        throw err;
+      });
+    return ready;
+  }
+
   setStatus({ state: "loading", message: undefined });
   worker = new Worker("/segmenter.worker.js");
   ready = new Promise<void>((resolve, reject) => {
@@ -237,6 +262,19 @@ export function b64ToBlob(b64: string, mime = "image/png"): Blob {
   return new Blob([bytes], { type: mime });
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = typeof reader.result === "string" ? reader.result : "";
+      const idx = res.indexOf("base64,");
+      resolve(idx >= 0 ? res.slice(idx + 7) : res);
+    };
+    reader.onerror = () => reject(new Error("อ่านไฟล์ภาพไม่สำเร็จ"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function formatServerResult(data: any, profileId: ProfileId = DEFAULT_PROFILE): AnalyzeOutput {
   const p211 = data?.plate?.plate_211 || {
@@ -336,15 +374,43 @@ async function overlayBlob(labels: Uint8Array, w: number, h: number, classes: st
   return canvasToBlob(big, "image/png");
 }
 
-/** Hybrid inference: Cloud (fp32 + Decision Layer) when configured & online, with On-Device WASM fallback. */
+/** Hybrid inference: Cloud (fp32 + Decision Layer) when configured & online, with On-Device Native ONNX / WASM fallback. */
 export async function analyze(blob: Blob, profileId: ProfileId = DEFAULT_PROFILE): Promise<AnalyzeOutput> {
   const cfg = cloudConfig();
   if (cfg.mode === "auto" && cfg.url && typeof navigator !== "undefined" && navigator.onLine) {
     try {
       return await analyzeViaCloud(blob, cfg, profileId);
     } catch {
-      /* Cloud unavailable or timed out: fall back cleanly to on-device WASM */
+      /* Cloud unavailable or timed out: fall back cleanly to on-device inference */
     }
+  }
+
+  if (isNativeOnnxAvailable()) {
+    const imageBase64 = await blobToBase64(blob);
+    const out = await nativeOnnxAnalyze(imageBase64);
+    const version = out.modelVersion || "v8";
+    setStatus({ state: "ready", threads: 4, version });
+
+    const plate = plateArea(out.classAreas, profileId);
+    const food = isFood(plate, out.foodProb);
+    const detected = detectedFromClassAreas(out.classAreas);
+
+    return {
+      isFood: food,
+      plate,
+      advice: food ? advice(plate, profileId) : [],
+      classAreas: out.classAreas,
+      detected,
+      overlay:
+        food && out.overlayPngBase64
+          ? b64ToBlob(out.overlayPngBase64, "image/png")
+          : null,
+      model: out.provider ? `${version}-${out.provider}` : version,
+      ms: Math.round(out.ms),
+      mealType: "main_meal",
+      mealWeight: 1.0,
+      via: "local",
+    };
   }
 
   await loadModel();

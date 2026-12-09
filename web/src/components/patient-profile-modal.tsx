@@ -14,6 +14,7 @@ import {
 import { MealMediaImg } from "@/components/meal-media-img";
 import { NutritionOverview } from "@/components/nutrition-overview";
 import { dailyBalance, dominantGroup, getProfile, type ProfileId } from "@/lib/plate";
+import { mealHref } from "@/lib/routes";
 import type { CaregiverLink, StoredMeal } from "@/lib/store";
 
 type FilterMode = "all" | "balanced" | "veg" | "protein" | "snack";
@@ -339,7 +340,7 @@ export function PatientProfileModal({
               {filteredMeals.map((meal) => (
                 <Link
                   key={meal.id}
-                  href={`/meal/${meal.id}?readonly=1&profile=${profileId}`}
+                  href={mealHref(meal.id, { readonly: true, profile: profileId })}
                   className="relative aspect-square overflow-hidden bg-muted"
                 >
                   <MealMediaImg

@@ -38,6 +38,7 @@ import {
   type ProfileId,
 } from "@/lib/plate";
 import { cloudConfig, setCloudConfig } from "@/lib/segment";
+import { mealHref } from "@/lib/routes";
 import { clearLocalMeals, deleteMyAccount, setPref, updateMyProfile } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
@@ -437,7 +438,7 @@ export default function ProfileSettingsPage() {
               return (
                 <Link
                   key={meal.id}
-                  href={`/meal/${meal.id}`}
+                  href={mealHref(meal.id)}
                   className="relative aspect-square overflow-hidden bg-muted"
                 >
                   <MealMediaImg

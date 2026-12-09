@@ -30,6 +30,7 @@ import {
   scoreWord,
 } from "@/lib/plate";
 import type { CaregiverLink, StoredMeal } from "@/lib/store";
+import { mealHref } from "@/lib/routes";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
 const SHORT_WEEKDAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -721,7 +722,7 @@ export default function TodayPage() {
                 </div>
 
                 <Link
-                  href={`/meal/${current.id}`}
+                  href={mealHref(current.id)}
                   onClick={() => setStoryModal(null)}
                   className="shrink-0 rounded-full bg-white px-3 py-2 text-xs font-bold text-black transition-transform active:scale-94"
                 >

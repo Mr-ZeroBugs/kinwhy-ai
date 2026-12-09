@@ -7,6 +7,7 @@ import { MealMediaImg } from "@/components/meal-media-img";
 import { PlateSvg, ScoreRing } from "@/components/plate-svg";
 import { dailyBalance, getProfile, plateSummaryTitle, scoreWord } from "@/lib/plate";
 import type { StoredMeal } from "@/lib/store";
+import { mealHref } from "@/lib/routes";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
 const FULL_MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -142,7 +143,7 @@ export default function HistoryPage() {
         return (
           <React.Fragment key={meal.id}>
             <Link
-              href={`/meal/${meal.id}`}
+              href={mealHref(meal.id)}
               className="flex items-center gap-3 px-3.5 py-3 transition-colors active:bg-accent"
             >
               <MealMediaImg

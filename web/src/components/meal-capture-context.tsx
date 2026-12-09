@@ -2,6 +2,8 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Camera as CapCamera, CameraResultType, CameraSource } from "@capacitor/camera";
+import { Capacitor } from "@capacitor/core";
 import { Camera, Image as ImageIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import {
@@ -10,6 +12,7 @@ import {
   type BleConnectionState,
 } from "@/lib/ble";
 import { DEFAULT_PROFILE, type ProfileId } from "@/lib/plate";
+import { mealHref } from "@/lib/routes";
 import {
   analyze,
   b64ToBlob,
@@ -101,6 +104,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const [bleReceivedBytes, setBleReceivedBytes] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [captureSheetOpen, setCaptureSheetOpen] = useState(false);
+  const [isNativeCap, setIsNativeCap] = useState(false);
 
   const notify = useCallback((msg: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -175,7 +179,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         source: options?.source ?? "web",
       };
       await putLocalMeal(meal);
-      router.push(`/meal/${meal.id}`);
+      router.push(mealHref(meal.id));
       void runAnalysis(meal);
     },
     [notify, router, runAnalysis],
@@ -258,7 +262,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         if (user && supabase && meal.isFood) {
           await syncMealToCloud(supabase, user.id, meal, formatted.plate.score);
         }
-        router.push(`/meal/${meal.id}`);
+        router.push(mealHref(meal.id));
         notify("รับภาพจากกล้องห้อยคอแล้ว");
       } catch {
         /* ignore malformed SSE payload */
@@ -267,6 +271,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   }, [notify, router, user]);
 
   useEffect(() => {
+    setIsNativeCap(Capacitor.isNativePlatform());
     setBleSupported(isWebBluetoothSupported());
     bleRef.current = new WebBleCameraClient({
       onState: (nextState, name) => {
@@ -324,6 +329,40 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
     await bleRef.current?.triggerCapture();
   }, []);
 
+  useEffect(() => {
+    if (!captureSheetOpen) return;
+    const onHwBack = (ev: Event) => {
+      ev.preventDefault();
+      setCaptureSheetOpen(false);
+    };
+    window.addEventListener("kinwhy:hardware-back", onHwBack);
+    return () => window.removeEventListener("kinwhy:hardware-back", onHwBack);
+  }, [captureSheetOpen]);
+
+  const pickNativePhoto = useCallback(
+    async (source: CameraSource) => {
+      setCaptureSheetOpen(false);
+      try {
+        const photo = await CapCamera.getPhoto({
+          source,
+          resultType: CameraResultType.Base64,
+          quality: 90,
+          correctOrientation: true,
+        });
+        if (!photo.base64String) return;
+        const mime = photo.format ? `image/${photo.format}` : "image/jpeg";
+        const blob = b64ToBlob(photo.base64String, mime);
+        await captureBlob(blob, { source: "web" });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/cancel|dismiss|no image/i.test(msg)) {
+          notify("เปิดกล้องหรือคลังรูปภาพไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ของแอป");
+        }
+      }
+    },
+    [captureBlob, notify],
+  );
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -334,12 +373,12 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const handleCaptureTrigger = useCallback(() => {
     const isAndroid =
       typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
-    if (isAndroid) {
+    if (isNativeCap || isAndroid) {
       setCaptureSheetOpen(true);
       return;
     }
     galleryRef.current?.click();
-  }, []);
+  }, [isNativeCap]);
 
   return (
     <MealCaptureContext.Provider
@@ -394,23 +433,49 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
             className="liquid-glass-dock w-full max-w-[340px] overflow-hidden rounded-[24px] p-1.5 backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <label
-              htmlFor="kw-camera-input"
-              className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
-            >
-              <span>ถ่ายภาพ</span>
-              <Camera className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
-            </label>
+            {isNativeCap ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void pickNativePhoto(CameraSource.Camera)}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
+                >
+                  <span>ถ่ายภาพ</span>
+                  <Camera className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
+                </button>
 
-            <div className="mx-4 h-px bg-foreground/10" />
+                <div className="mx-4 h-px bg-foreground/10" />
 
-            <label
-              htmlFor="kw-gallery-input"
-              className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
-            >
-              <span>เลือกจากคลังรูปภาพ</span>
-              <ImageIcon className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
-            </label>
+                <button
+                  type="button"
+                  onClick={() => void pickNativePhoto(CameraSource.Photos)}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
+                >
+                  <span>เลือกจากคลังรูปภาพ</span>
+                  <ImageIcon className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
+                </button>
+              </>
+            ) : (
+              <>
+                <label
+                  htmlFor="kw-camera-input"
+                  className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
+                >
+                  <span>ถ่ายภาพ</span>
+                  <Camera className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
+                </label>
+
+                <div className="mx-4 h-px bg-foreground/10" />
+
+                <label
+                  htmlFor="kw-gallery-input"
+                  className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
+                >
+                  <span>เลือกจากคลังรูปภาพ</span>
+                  <ImageIcon className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
+                </label>
+              </>
+            )}
           </div>
         </div>
       )}
