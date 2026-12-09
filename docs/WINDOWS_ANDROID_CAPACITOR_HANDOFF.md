@@ -75,7 +75,7 @@ This document guides **you** (on your Windows machine) and the **next AI coding 
      - `webDir: "out"`
      - `android: { backgroundColor: "#0a0a0b" }`
    - Add `"build:cap"` script in `web/package.json` using `cross-env CAPACITOR_BUILD=1 NEXT_PUBLIC_CAPACITOR=1 next build && npx cap sync android` (use `cross-env` so scripts work identically on Windows PowerShell/CMD and macOS/Linux).
-   - Generate launcher icons & adaptive icons from `web/public/icons/icon-512.png` + `maskable-512.png`.
+   - Master app icon is already staged at `web/resources/icon.png` (`1024×1024`, alongside `web/public/icons/icon-512.png` and `maskable-512.png`) — run `npx capacitor-assets generate --android` after `npx cap add android` to populate Android launcher & adaptive mipmap icons.
    - Configure `web/android/app/src/main/AndroidManifest.xml`:
      - Deep link intent filter for scheme `kinwhy` (`host="auth-callback"`).
      - Camera & photo permissions (`CAMERA`).

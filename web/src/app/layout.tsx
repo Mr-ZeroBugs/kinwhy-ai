@@ -23,11 +23,22 @@ const fontBody = IBM_Plex_Sans_Thai_Looped({
 const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('kinwhy:themeMode');var m=raw?JSON.parse(raw):'system';var d=m==='dark'||(m!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.toggle('dark',d);r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 export const metadata: Metadata = {
-  title: "KinWhy AI · สมดุลจานอาหารไทย",
+  title: "KinWhy AI",
+  applicationName: "KinWhy AI",
   description:
     "ประเมินสัดส่วนผัก ข้าว-แป้ง โปรตีน เทียบจานสุขภาพ 2:1:1 และงบดุลสะสมรายวัน พร้อมเชื่อมกล้องห้อยคอและโหมดผู้ดูแล",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "KinWhy AI",
+    statusBarStyle: "default",
+  },
   icons: {
-    icon: "/icons/icon-192.png",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
     apple: "/icons/icon-180.png",
   },
 };
