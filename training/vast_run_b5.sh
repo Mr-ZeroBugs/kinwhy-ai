@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+for p in /venv/main/bin /opt/conda/bin; do
+  if [[ -d "$p" && ":$PATH:" != *":$p:"* ]]; then
+    export PATH="$p:$PATH"
+  fi
+done
+
 cd "$(dirname "$0")/.."
 mkdir -p models datasets_cache
 
 echo "=== GPU & Environment ==="
 nvidia-smi
+which python pip
 python -c "import torch; print('PyTorch:', torch.__version__, 'CUDA:', torch.cuda.is_available(), 'BF16:', torch.cuda.is_bf16_supported() if torch.cuda.is_available() else False)"
 
 echo "=== Installing lightweight dependencies ==="
-pip install -q --upgrade transformers pyarrow opencv-python-headless pillow huggingface_hub
+python -m pip install -q --upgrade transformers pyarrow opencv-python-headless pillow huggingface_hub
 
 echo "=== Checking datasets_cache ==="
 REQ_FILES=(

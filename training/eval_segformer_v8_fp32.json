@@ -4,137 +4,137 @@
   "use_tta": false,
   "thai_test": {
     "n": 149,
-    "plate_group_mIoU": 75.0,
+    "plate_group_mIoU": 74.81,
     "plate_group_IoU": {
-      "background": 85.41,
-      "protein": 82.33,
-      "carb": 50.66,
-      "veg": 71.22,
-      "fruit": 85.39
+      "background": 87.58,
+      "protein": 83.42,
+      "carb": 52.76,
+      "veg": 71.68,
+      "fruit": 78.61
     },
-    "ratio_211_MAE_pp": 7.32,
+    "ratio_211_MAE_pp": 7.23,
     "ratio_211_MAE_median_pp": 2.73,
     "worst_dishes_211_MAE": {
-      "Joke": 25.0,
-      "TomKhaGai": 24.4,
-      "TomYumGoong": 23.7,
-      "YamWoonSen": 22.3,
-      "FriedMusselPancakes": 21.5,
-      "MassamanGai": 21.5,
-      "FriedKale": 19.6,
-      "Suki": 19.1
+      "TomKhaGai": 24.7,
+      "TomYumGoong": 23.6,
+      "YamWoonSen": 23.3,
+      "Joke": 23.0,
+      "FriedMusselPancakes": 22.6,
+      "MassamanGai": 21.8,
+      "Suki": 18.6,
+      "FriedKale": 16.8
     },
-    "class_mIoU": 62.4,
+    "class_mIoU": 59.92,
     "class_IoU": {
-      "background": 83.61,
-      "rice": 63.84,
-      "other_starch": 34.73,
-      "animal_protein": 78.17,
-      "egg": 62.0,
-      "plant_protein": 28.17,
-      "vegetable": 71.11,
-      "fruit": 84.24,
-      "sweets": 84.01,
-      "liquid": 34.1
+      "background": 85.18,
+      "rice": 66.68,
+      "other_starch": 37.58,
+      "animal_protein": 78.74,
+      "egg": 61.93,
+      "plant_protein": 31.09,
+      "vegetable": 71.56,
+      "fruit": 76.59,
+      "sweets": 56.62,
+      "liquid": 33.27
     }
   },
   "thai_daily_test": {
     "n": 110,
-    "plate_group_mIoU": 61.02,
+    "plate_group_mIoU": 59.31,
     "plate_group_IoU": {
-      "background": 83.68,
-      "protein": 80.73,
-      "carb": 49.01,
-      "veg": 74.86,
-      "fruit": 16.8
+      "background": 85.7,
+      "protein": 81.45,
+      "carb": 50.62,
+      "veg": 74.93,
+      "fruit": 3.87
     },
-    "ratio_211_MAE_pp": 7.75,
-    "ratio_211_MAE_median_pp": 2.77,
+    "ratio_211_MAE_pp": 7.88,
+    "ratio_211_MAE_median_pp": 3.0,
     "worst_dishes_211_MAE": {
-      "Joke": 25.0,
-      "TomKhaGai": 24.4,
-      "TomYumGoong": 23.7,
-      "YamWoonSen": 22.3,
-      "MassamanGai": 21.5,
-      "FriedKale": 19.6,
-      "Suki": 19.1,
-      "PorkStickyNoodles": 12.7
+      "TomKhaGai": 24.7,
+      "TomYumGoong": 23.6,
+      "YamWoonSen": 23.3,
+      "Joke": 23.0,
+      "MassamanGai": 21.8,
+      "Suki": 18.6,
+      "FriedKale": 16.8,
+      "PorkStickyNoodles": 16.5
     },
-    "class_mIoU": 53.49,
+    "class_mIoU": 53.01,
     "class_IoU": {
-      "background": 81.32,
-      "rice": 59.98,
-      "other_starch": 33.7,
-      "animal_protein": 77.41,
-      "egg": 73.24,
-      "plant_protein": 28.17,
-      "vegetable": 74.73,
-      "fruit": 16.8,
+      "background": 82.57,
+      "rice": 63.15,
+      "other_starch": 34.99,
+      "animal_protein": 78.11,
+      "egg": 74.38,
+      "plant_protein": 31.09,
+      "vegetable": 74.78,
+      "fruit": 3.87,
       "sweets": null,
-      "liquid": 36.06
+      "liquid": 34.12
     }
   },
   "foodcal_test": {
     "n": 66,
-    "plate_group_mIoU": 69.44,
+    "plate_group_mIoU": 69.76,
     "plate_group_IoU": {
-      "background": 95.14,
-      "protein": 88.3,
-      "carb": 80.16,
-      "veg": 83.61,
+      "background": 95.62,
+      "protein": 89.02,
+      "carb": 80.64,
+      "veg": 83.51,
       "fruit": 0.0
     },
-    "ratio_211_MAE_pp": 3.33,
-    "ratio_211_MAE_median_pp": 2.2,
+    "ratio_211_MAE_pp": 3.19,
+    "ratio_211_MAE_median_pp": 1.98,
     "worst_dishes_211_MAE": {
-      "KaoManGai": 4.3,
+      "KaoManGai": 3.8,
       "StewedPorkLeg": 3.7,
       "KaoMooDang": 2.3,
-      "KhaoMooTodGratiem": 2.1
+      "KhaoMooTodGratiem": 1.2
     },
-    "class_mIoU": 51.26,
+    "class_mIoU": 52.02,
     "class_IoU": {
-      "background": 94.94,
-      "rice": 80.57,
+      "background": 95.36,
+      "rice": 80.94,
       "other_starch": 0.0,
-      "animal_protein": 87.49,
-      "egg": 77.51,
+      "animal_protein": 88.64,
+      "egg": 79.94,
       "plant_protein": 0.0,
-      "vegetable": 83.6,
+      "vegetable": 83.51,
       "fruit": 0.0,
       "sweets": null,
-      "liquid": 37.25
+      "liquid": 39.77
     }
   },
   "foodseg103_val": {
     "n": 2135,
-    "plate_group_mIoU": 77.36,
+    "plate_group_mIoU": 77.9,
     "plate_group_IoU": {
-      "background": 90.26,
-      "protein": 74.72,
-      "carb": 71.67,
-      "veg": 77.16,
-      "fruit": 72.97
+      "background": 90.67,
+      "protein": 75.86,
+      "carb": 72.08,
+      "veg": 77.59,
+      "fruit": 73.29
     },
-    "ratio_211_MAE_pp": 8.77,
-    "ratio_211_MAE_median_pp": 2.87,
-    "class_mIoU": 63.59,
+    "ratio_211_MAE_pp": 8.3,
+    "ratio_211_MAE_median_pp": 2.6,
+    "class_mIoU": 64.86,
     "class_IoU": {
-      "background": 89.46,
-      "rice": 70.3,
-      "other_starch": 65.78,
-      "animal_protein": 76.06,
-      "egg": 32.61,
-      "plant_protein": 39.1,
-      "vegetable": 76.84,
-      "fruit": 71.33,
-      "sweets": 55.67,
-      "liquid": 58.73
+      "background": 89.81,
+      "rice": 71.46,
+      "other_starch": 65.98,
+      "animal_protein": 76.21,
+      "egg": 39.33,
+      "plant_protein": 38.79,
+      "vegetable": 77.33,
+      "fruit": 72.02,
+      "sweets": 55.97,
+      "liquid": 61.67
     }
   },
   "uecfoodpix_val": {
     "n": 1000,
-    "food_IoU": 86.36
+    "food_IoU": 87.29
   },
   "nonfood_tiny_imagenet": {
     "n": 300,
@@ -144,5 +144,5 @@
     "n": 50,
     "recognised_as_food_pct": 100.0
   },
-  "cpu_ms_median": 686.6
+  "cpu_ms_median": 601.6
 }
