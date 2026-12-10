@@ -347,8 +347,18 @@ def _update_ema(ema_model: nn.Module, model: nn.Module, decay: float = 0.996) ->
             b_ema.copy_(b)
 
 
+def _val_score(th: Dict[str, object], fs: Dict[str, object]) -> float:
+    return (
+        0.30 * float(th["plate_group_mIoU"])
+        + 0.25 * float(th["class_mIoU"])
+        - 1.25 * float(th["ratio_211_MAE_pp"])
+        + 0.25 * float(fs["plate_group_mIoU"])
+        + 0.20 * float(fs["class_mIoU"])
+    )
+
+
 def train() -> None:
-    epochs = int(os.environ.get("EPOCHS", "5"))
+    epochs = int(os.environ.get("EPOCHS", "6"))
     batch_size = int(os.environ.get("BATCH_SIZE", "4"))
     grad_accum = int(os.environ.get("GRAD_ACCUM", "3"))
     num_workers = int(os.environ.get("NUM_WORKERS", "2"))
@@ -379,13 +389,13 @@ def train() -> None:
 
     backbone = list(model.segformer.segformer.parameters())
     heads = list(model.segformer.decode_head.parameters()) + list(model.food_head.parameters())
-    opt = torch.optim.AdamW([{"params": backbone, "lr": 3e-5}, {"params": heads, "lr": 2e-4}], weight_decay=0.02)
+    opt = torch.optim.AdamW([{"params": backbone, "lr": 2.5e-5}, {"params": heads, "lr": 1.6e-4}], weight_decay=0.02)
     total = epochs * math.ceil(len(loader) / grad_accum)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[3e-5, 2e-4], total_steps=total, pct_start=0.06)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[2.5e-5, 1.6e-4], total_steps=total, pct_start=0.08)
     scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
 
     # bg, rice, other_starch, animal_protein, egg, plant_protein, vegetable, fruit, sweets, liquid
-    weights = torch.tensor([0.55, 1.40, 1.35, 1.00, 1.50, 1.70, 1.00, 1.30, 1.20, 1.35], device=device)
+    weights = torch.tensor([0.55, 1.40, 1.35, 1.00, 1.50, 1.70, 1.00, 1.20, 1.20, 1.25], device=device)
     ce = nn.CrossEntropyLoss(weight=weights, ignore_index=255, label_smoothing=0.03)
     bce = nn.BCEWithLogitsLoss()
 
@@ -396,10 +406,10 @@ def train() -> None:
 
     init_th = _eval_thai_val(model, device, thai_val_rows)
     init_fs = _eval_foodseg_and_nonfood(model, device, limit=500)
-    init_score = 0.50 * float(init_th["core4_mIoU"]) - 1.5 * float(init_th["ratio_211_MAE_pp"]) + 0.35 * float(init_fs["plate_group_mIoU"])
+    init_score = _val_score(init_th, init_fs)
     history.append({"epoch": 0, "init": {"thai_val": init_th, "fs_val": init_fs, "score": round(init_score, 3)}})
     print(
-        f"[epoch 0] INIT score={init_score:.2f} (core4={init_th['core4_mIoU']} MAE={init_th['ratio_211_MAE_pp']}, fs={init_fs['plate_group_mIoU']}, nf={init_fs['nonfood_reject']})",
+        f"[epoch 0] INIT score={init_score:.2f} (pg={init_th['plate_group_mIoU']} cls={init_th['class_mIoU']} core4={init_th['core4_mIoU']} MAE={init_th['ratio_211_MAE_pp']}, fs={init_fs['plate_group_mIoU']}, nf={init_fs['nonfood_reject']})",
         flush=True,
     )
     if device.type == "cuda":
@@ -458,11 +468,11 @@ def train() -> None:
 
         raw_th = _eval_thai_val(model, device, thai_val_rows)
         raw_fs = _eval_foodseg_and_nonfood(model, device, limit=500)
-        raw_score = 0.50 * float(raw_th["core4_mIoU"]) - 1.5 * float(raw_th["ratio_211_MAE_pp"]) + 0.35 * float(raw_fs["plate_group_mIoU"])
+        raw_score = _val_score(raw_th, raw_fs)
 
         ema_th = _eval_thai_val(ema_model, device, thai_val_rows)
         ema_fs = _eval_foodseg_and_nonfood(ema_model, device, limit=500)
-        ema_score = 0.50 * float(ema_th["core4_mIoU"]) - 1.5 * float(ema_th["ratio_211_MAE_pp"]) + 0.35 * float(ema_fs["plate_group_mIoU"])
+        ema_score = _val_score(ema_th, ema_fs)
 
         ep_rec = {
             "epoch": ep,
@@ -472,18 +482,20 @@ def train() -> None:
         }
         history.append(ep_rec)
         print(
-            f"[epoch {ep}] RAW score={raw_score:.2f} (core4={raw_th['core4_mIoU']} MAE={raw_th['ratio_211_MAE_pp']}, fs={raw_fs['plate_group_mIoU']}, nf={raw_fs['nonfood_reject']})"
-            f" | EMA score={ema_score:.2f} (core4={ema_th['core4_mIoU']} MAE={ema_th['ratio_211_MAE_pp']}, fs={ema_fs['plate_group_mIoU']}, nf={ema_fs['nonfood_reject']})",
+            f"[epoch {ep}] RAW score={raw_score:.2f} (pg={raw_th['plate_group_mIoU']} cls={raw_th['class_mIoU']} core4={raw_th['core4_mIoU']} MAE={raw_th['ratio_211_MAE_pp']}, fs={raw_fs['plate_group_mIoU']}, nf={raw_fs['nonfood_reject']})"
+            f" | EMA score={ema_score:.2f} (pg={ema_th['plate_group_mIoU']} cls={ema_th['class_mIoU']} core4={ema_th['core4_mIoU']} MAE={ema_th['ratio_211_MAE_pp']}, fs={ema_fs['plate_group_mIoU']}, nf={ema_fs['nonfood_reject']})",
             flush=True,
         )
 
-        candidates = []
-        if float(raw_fs["nonfood_reject"]) >= 99.0:
-            candidates.append((raw_score, "raw", model))
+        # Prefer smooth EMA whenever it clears the 99% non-food gate; fallback to raw only if EMA fails it.
         if float(ema_fs["nonfood_reject"]) >= 99.0:
-            candidates.append((ema_score, "ema", ema_model))
+            candidates = [(ema_score, "ema", ema_model)]
+        elif float(raw_fs["nonfood_reject"]) >= 99.0:
+            candidates = [(raw_score, "raw", model)]
+        else:
+            candidates = []
         if candidates:
-            win_score, win_kind, win_m = max(candidates, key=lambda x: x[0])
+            win_score, win_kind, win_m = candidates[0]
             if win_score > best:
                 best = win_score
                 torch.save(win_m.state_dict(), CKPT)
@@ -495,6 +507,10 @@ def train() -> None:
             json.dump(history, f, ensure_ascii=False, indent=2)
         if device.type == "cuda":
             torch.cuda.empty_cache()
+
+    last_ema_ckpt = os.path.join(MODELS, f"segformer_{os.environ.get('SEG_BACKBONE', 'b2')}_{TAG}_last_ema.pt")
+    torch.save(ema_model.state_dict(), last_ema_ckpt)
+    print(f"Saved final EMA checkpoint -> {last_ema_ckpt}", flush=True)
 
 
 if __name__ == "__main__":

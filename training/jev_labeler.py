@@ -57,14 +57,14 @@ STRICT_SOUP_DISHES = {
 CLASS_CRITERIA: Dict[str, str] = {
     "R": "Steamed rice, sticky rice, fried rice grains, or porridge/congee rice (ข้าวสวย ข้าวเหนียว โจ๊ก).",
     "S": "Noodles, vermicelli, glass noodles, bread, pasta, potato, taro, corn, crispy dough (เส้นก๋วยเตี๋ยว วุ้นเส้น ขนมปัง มันฝรั่ง).",
-    "P": "Animal protein: pork, minced pork, chicken, duck, beef, fish, shrimp, squid, shellfish meat, meatballs, sausage, dumplings (เนื้อสัตว์ หมูสับ ไก่ ปลา อาหารทะเล).",
+    "P": "Animal protein: pork, minced pork, chicken, duck, beef, fish, shrimp, squid, crab, clams/cockles, meatballs, sausage, seafood (เนื้อสัตว์ หมู ไก่ เป็ด ปลา กุ้ง หมึก ปู หอย).",
     "E": "Eggs: fried egg, boiled/stewed egg, omelette, steamed egg custard, salted egg, son-in-law egg (ไข่ดาว ไข่เจียว ไข่ต้ม ไข่ตุ๋น ไข่พะโล้).",
     "T": "Plant protein: tofu, tempeh, beans, peanuts, cashews (เต้าหู้ ถั่ว).",
-    "V": "Vegetables, leafy greens, herbs, mushrooms, chilies, cucumber, cabbage, green papaya, garlic (ผัก เห็ด พริก สมุนไพร).",
+    "V": "Solid vegetables, leafy greens, herbs, mushrooms, chilies, cucumber, cabbage, green papaya, garlic (ผัก เห็ด พริก สมุนไพร; NOT green curry liquid).",
     "F": "Fruit or lime/lemon wedges (ผลไม้ มะนาวซีก).",
     "W": "Desserts, cakes, sweet toppings, Thai sweets (ขนมหวาน).",
-    "L": "Liquid broth, soup, coconut curry liquid, gravy, beverages (น้ำซุป น้ำแกง น้ำราด เครื่องดื่ม).",
-    "b": "Background: empty plate, bowl, table, cutlery, chopsticks, cloth, hands, empty shells (จาน ชาม โต๊ะ ช้อนส้อม).",
+    "L": "Distinct visible pools of liquid broth, soup, coconut/green curry liquid, gravy, beverages (น้ำซุป น้ำแกง น้ำกะทิ; NOT white ceramic bowl rims/interiors, shadows, or thin stir-fry oil glaze on plates).",
+    "b": "Background: empty plate, white ceramic bowl rim/interior, table, cutlery, chopsticks, cloth, hands (จาน ชาม ขอบชาม โต๊ะ ช้อนส้อม).",
     "X": "Uncertain: dipping sauce cup, smeared oily sauce, shadow/glare, blurry/unidentifiable, or mixed inseparable foods.",
 }
 
@@ -362,11 +362,19 @@ def label_single_item(
 def atomic_write_json(path: Path, data: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
+    payload = json.dumps(data, ensure_ascii=False, indent=2)
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write(json.dumps(data, ensure_ascii=False, indent=2))
+        f.write(payload)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    for attempt in range(15):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 14:
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 def run_benchmark(n: int, workers: int, usable_thresh: float, clean_thresh: float, only_uncertain: bool) -> None:
@@ -424,7 +432,7 @@ def main() -> None:
         return
 
     if args.list.strip().lower() == "all":
-        raw_lists = [str(WORK / fn) for fn in ("list7.json", "list6.json", "list5.json", "list2.json", "list4.json", "list3.json", "list.json")]
+        raw_lists = [str(WORK / fn) for fn in ("list8.json", "list7.json", "list6.json", "list5.json", "list2.json", "list4.json", "list3.json", "list.json")]
     else:
         raw_lists = [s.strip() for s in args.list.split(",") if s.strip()]
 
@@ -508,7 +516,9 @@ def main() -> None:
         )
         return it, entry, stats
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.image_workers)) as img_pool:
+    dirty = False
+    img_pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.image_workers))
+    try:
         fut_map = {img_pool.submit(_run_one, it): it for it in todo}
         for fut in concurrent.futures.as_completed(fut_map):
             it = fut_map[fut]
@@ -522,8 +532,11 @@ def main() -> None:
 
             with lock:
                 labels[it["id"]] = entry
-                atomic_write_json(out_path, labels)
+                dirty = True
                 batch_ids.append(it["id"])
+                if len(batch_ids) % 5 == 0:
+                    atomic_write_json(out_path, labels)
+                    dirty = False
                 if len(batch_ids) % 10 == 0:
                     LAST_BATCH_FILE.write_text(json.dumps(batch_ids, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -539,6 +552,13 @@ def main() -> None:
                     f"checked={stats['checked']}/{stats['regions']} overrides={stats['overrides']} calls={stats['calls']}",
                     flush=True,
                 )
+    finally:
+        if dirty:
+            try:
+                atomic_write_json(out_path, labels)
+            except Exception as exc:
+                print(f"Warning: final atomic_write_json failed: {exc}", flush=True)
+        img_pool.shutdown(wait=False, cancel_futures=True)
 
     if batch_ids:
         LAST_BATCH_FILE.write_text(json.dumps(batch_ids, ensure_ascii=False, indent=2), encoding="utf-8")
