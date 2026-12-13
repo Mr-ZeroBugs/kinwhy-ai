@@ -134,8 +134,6 @@ void sendPhotoHeader(NimBLECharacteristic* pPhotoChar, uint32_t photoId, uint8_t
 }
 ```
 
-> คู่มือฮาร์ดแวร์เดิมดูได้ที่ [KinWhy-ESP32-BLE-Hardware-Spec.pdf](KinWhy-ESP32-BLE-Hardware-Spec.pdf)
-
 ---
 
 ## 4. สถานะองค์ประกอบทั้งหมดในระบบ (Implementation Status)

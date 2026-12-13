@@ -17,7 +17,7 @@
 #define BOARD_XIAO_ESP32S3_SENSE
 // #define BOARD_FREENOVE_ESP32S3_WROOM
 
-// ---- 2. Locked KinWhy BLE GATT Contract (Section 3 of MACBOOK_IOS_HANDOFF.md) ----
+// ---- 2. Locked KinWhy BLE GATT Contract (docs/WEARABLE_BLE_ARCHITECTURE.md) ----
 static const char* KINWHY_SERVICE_UUID = "9a520001-7c3d-4e92-b1a0-8f4d2e6c0001";
 static const char* PHOTO_CHAR_UUID     = "9a520002-7c3d-4e92-b1a0-8f4d2e6c0001";
 static const char* CTRL_CHAR_UUID      = "9a520003-7c3d-4e92-b1a0-8f4d2e6c0001";

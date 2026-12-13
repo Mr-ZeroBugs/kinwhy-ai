@@ -62,7 +62,7 @@ ios/KinWhyAI/         Native SwiftUI App (CoreBluetooth BLE v2, ORTBridge ONNX, 
 backend/              FastAPI Server (POST /api/analyze-image, GET /api/health, SSE /api/device/stream)
 hardware/             เฟิร์มแวร์กล้อง ESP32-S3-CAM
 training/             สคริปต์เตรียมข้อมูล, Teacher SegFormer-B5 640×640, Knowledge Distillation → v8_fp16
-docs/                 เอกสารสเปกฮาร์ดแวร์ BLE v2, คู่มือบิลด์ Android/iOS และรายงานเทคนิค
+docs/                 คู่มือระบบฉบับเต็ม (KINWHY_AI_COMPLETE_GUIDE.md), สเปก BLE v2, คู่มือบิลด์ Android และเทรน B5
 tests/                ชุดทดสอบ Python (pytest)
 ```
 
@@ -114,7 +114,7 @@ python -m pytest -q tests
 - **สเปก ESP32-S3 BLE Protocol v2 (`TM`, `0xFFFE`, `AK`, Overview):** [`docs/WEARABLE_BLE_ARCHITECTURE.md`](docs/WEARABLE_BLE_ARCHITECTURE.md)
 - **คู่มือบิลด์ Android Capacitor & Native ONNX:** [`docs/WINDOWS_ANDROID_CAPACITOR_HANDOFF.md`](docs/WINDOWS_ANDROID_CAPACITOR_HANDOFF.md)
 - **คู่มือเทรน Teacher B5 + Knowledge Distillation v8:** [`docs/VAST_AI_B5_TEACHER_GUIDE.md`](docs/VAST_AI_B5_TEACHER_GUIDE.md)
-- **รายงานเทคนิคฉบับเต็ม:** [`docs/KinWhy-AI-Technical-Report.pdf`](docs/KinWhy-AI-Technical-Report.pdf)
+- **คู่มือและรายงานเทคนิคฉบับเต็ม:** [`docs/KINWHY_AI_COMPLETE_GUIDE.md`](docs/KINWHY_AI_COMPLETE_GUIDE.md)
 
 ---
 

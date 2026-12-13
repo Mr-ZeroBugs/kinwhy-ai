@@ -3,7 +3,7 @@
 import { Capacitor } from "@capacitor/core";
 import { BleClient, ConnectionPriority } from "@capacitor-community/bluetooth-le";
 
-// SSR-safe Web Bluetooth + Capacitor Native BLE receiver matching the locked ESP32-S3 GATT contract (docs/MACBOOK_IOS_HANDOFF.md).
+// SSR-safe Web Bluetooth + Capacitor Native BLE receiver matching the locked ESP32-S3 GATT contract (docs/WEARABLE_BLE_ARCHITECTURE.md).
 
 export const KINWHY_SERVICE_UUID = "9a520001-7c3d-4e92-b1a0-8f4d2e6c0001";
 export const PHOTO_CHAR_UUID = "9a520002-7c3d-4e92-b1a0-8f4d2e6c0001";
