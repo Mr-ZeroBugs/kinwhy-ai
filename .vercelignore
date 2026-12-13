@@ -1,7 +1,5 @@
-# Allow legacy static demo (public/) AND Next.js production app (web/)
+# Allow Next.js production app (web/) + shared model assets
 *
-!public
-!public/**
 !vercel.json
 !web
 !web/**
@@ -9,6 +7,3 @@ web/node_modules
 web/.next
 web/.env
 web/.env*.local
-public/models/segformer_v3.json
-public/models/segformer_v4.json
-public/models/segformer_v4_int8.onnx
