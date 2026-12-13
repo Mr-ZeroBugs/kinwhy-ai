@@ -418,15 +418,14 @@ export default function TodayPage() {
 
       {/* Stats Section */}
       <section className="space-y-3">
-          <h3 className="px-1 text-[13px] font-medium text-muted-foreground">สถิติของคุณ</h3>
+          <h3 className="px-1 text-[13px] font-medium text-muted-foreground">ภาพรวม 7 วันล่าสุด</h3>
 
           <div className="grid grid-cols-2 gap-3">
             {/* 7-Day Average Score */}
             <div className="ceramic-card flex min-h-[140px] flex-col justify-between rounded-[20px] p-3.5">
               <div>
                 <p className="text-xs font-medium leading-snug text-muted-foreground">
-                  ความใกล้เคียงเป้า {prof.code}{" "}
-                  <span className="whitespace-nowrap text-muted-foreground/75">(7 วัน)</span>
+                  ความใกล้เคียงเป้า {prof.code}
                 </p>
                 <p className="num font-head mt-1 text-[30px] font-light leading-none text-foreground">
                   {snap.avgScore7d !== null ? `${snap.avgScore7d}%` : "—"}

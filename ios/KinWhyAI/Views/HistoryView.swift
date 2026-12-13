@@ -17,9 +17,6 @@ struct HistoryView: View {
     private struct HistorySnapshot {
         let groups: [DayGroup]
         let dayMap: [Date: DayGroup]
-        let monthAvgScore: Int?
-        let monthGoodDays: Int
-        let monthLoggedDays: Int
     }
 
     private static let buddhistCalendar = Calendar(identifier: .buddhist)
@@ -50,18 +47,9 @@ struct HistoryView: View {
             map[day] = group
         }
 
-        let monthGroups = groups.filter { cal.isDate($0.id, equalTo: displayedMonth, toGranularity: .month) }
-        let monthScores = monthGroups.compactMap { $0.balance?.score }
-        let monthAvgScore = monthScores.isEmpty ? nil : Int((Double(monthScores.reduce(0, +)) / Double(monthScores.count)).rounded())
-        let monthGoodDays = monthScores.filter { $0 >= 70 }.count
-        let monthLoggedDays = monthGroups.filter { $0.meals.contains { $0.status == .done && $0.isFood } }.count
-
         return HistorySnapshot(
             groups: groups,
-            dayMap: map,
-            monthAvgScore: monthAvgScore,
-            monthGoodDays: monthGoodDays,
-            monthLoggedDays: monthLoggedDays
+            dayMap: map
         )
     }
 
@@ -73,14 +61,7 @@ struct HistoryView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     headerBar
 
-                    kpiStrip(snap)
-
-                    weekCard(snap)
-
-                    if showCalendar {
-                        calendarCard(snap)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
+                    overviewCard(snap)
 
                     if let selectedDay {
                         selectedDaySection(selectedDay, snap: snap)
@@ -115,7 +96,7 @@ struct HistoryView: View {
                 Text("ประวัติ")
                     .kwFont(32, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
-                Text("สถิติและบันทึกอาหารรายวัน")
+                Text("บันทึกอาหารรายวัน")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
@@ -144,73 +125,24 @@ struct HistoryView: View {
         }
     }
 
-    // MARK: - Monthly History KPI Strip
+    // MARK: - Date Picker Card (7-Day <-> Calendar)
 
-    private func kpiStrip(_ snap: HistorySnapshot) -> some View {
-        let profile = NutritionEngine.getProfile(store.profileId)
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("สรุป\(monthYearTh(displayedMonth))")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(KinWhyTheme.mutedForeground)
-
-            HStack(alignment: .top, spacing: 0) {
-                kpiCell(
-                    title: "เฉลี่ยเดือนนี้",
-                    value: snap.monthAvgScore.map { "\($0)%" } ?? "—",
-                    subtext: "ความใกล้เคียงเป้า \(profile.code)",
-                    valueColor: snap.monthAvgScore.map { KinWhyTheme.scoreColor($0) } ?? KinWhyTheme.mutedForeground
-                )
-
-                dividerLine
-
-                kpiCell(
-                    title: "สมดุลดี",
-                    value: "\(snap.monthGoodDays)",
-                    subtext: "วัน (≥70%)",
-                    valueColor: snap.monthGoodDays > 0 ? KinWhyTheme.good : KinWhyTheme.mutedForeground
-                )
-
-                dividerLine
-
-                kpiCell(
-                    title: "บันทึกแล้ว",
-                    value: "\(snap.monthLoggedDays)",
-                    subtext: "วันในเดือนนี้",
-                    valueColor: KinWhyTheme.foreground
-                )
+    private func overviewCard(_ snap: HistorySnapshot) -> some View {
+        Group {
+            if showCalendar {
+                calendarContent(snap)
+                    .transition(.opacity)
+            } else {
+                weekContent(snap)
+                    .transition(.opacity)
             }
         }
         .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 14)
     }
 
-    private var dividerLine: some View {
-        Capsule()
-            .fill(KinWhyTheme.border)
-            .frame(width: 1, height: 42)
-    }
+    // MARK: - Interactive 7-Day Strip (Inline)
 
-    private func kpiCell(title: String, value: String, subtext: String, valueColor: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(title)
-                .kwFont(11, weight: .medium)
-                .foregroundStyle(KinWhyTheme.mutedForeground)
-            Text(value)
-                .kwFont(22, weight: .bold, mono: .digit)
-                .foregroundStyle(valueColor)
-            Text(subtext)
-                .kwFont(10, weight: .medium, mono: .digit)
-                .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.85))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: - Interactive 7-Day Strip
-
-    private func weekCard(_ snap: HistorySnapshot) -> some View {
+    private func weekContent(_ snap: HistorySnapshot) -> some View {
         let dayScores = snap.dayMap.compactMapValues { $0.balance?.score }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -240,12 +172,11 @@ struct HistoryView: View {
                 }
             }
         }
-        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 14)
     }
 
-    // MARK: - Expandable Monthly Calendar
+    // MARK: - Expandable Monthly Calendar (Inline)
 
-    private func calendarCard(_ snap: HistorySnapshot) -> some View {
+    private func calendarContent(_ snap: HistorySnapshot) -> some View {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         let monthStart = cal.date(from: cal.dateComponents([.year, .month], from: displayedMonth)) ?? today
@@ -329,7 +260,6 @@ struct HistoryView: View {
                 }
             }
         }
-        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 16)
     }
 
     private func calendarDayCell(date: Date, dayNum: Int, today: Date, group: DayGroup?) -> some View {
@@ -414,25 +344,32 @@ struct HistoryView: View {
             .padding(.horizontal, 4)
 
             if let group {
-                if let bal = group.balance {
-                    HStack(spacing: 14) {
-                        ScoreRingView(score: bal.score, size: 52)
+                VStack(spacing: 0) {
+                    if let bal = group.balance {
+                        HStack(spacing: 14) {
+                            ScoreRingView(score: bal.score, size: 52)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(NutritionEngine.scoreWord(bal.score))
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(KinWhyTheme.foreground)
-                            Text("ผัก \(Int(bal.ratio.veg.rounded()))% · แป้ง \(Int(bal.ratio.carb.rounded()))% · โปรตีน \(Int(bal.ratio.protein.rounded()))%")
-                                .font(.caption.weight(.medium).monospacedDigit())
-                                .foregroundStyle(KinWhyTheme.mutedForeground)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(NutritionEngine.scoreWord(bal.score))
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(KinWhyTheme.foreground)
+                                Text("ผัก \(Int(bal.ratio.veg.rounded()))% · แป้ง \(Int(bal.ratio.carb.rounded()))% · โปรตีน \(Int(bal.ratio.protein.rounded()))%")
+                                    .font(.caption.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(KinWhyTheme.mutedForeground)
+                            }
+
+                            Spacer()
                         }
+                        .padding(14)
 
-                        Spacer()
+                        if !group.meals.isEmpty {
+                            Divider().overlay(KinWhyTheme.border)
+                        }
                     }
-                    .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
-                }
 
-                mealGroupListCard(group.meals)
+                    mealRows(group.meals)
+                }
+                .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 2)
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "fork.knife.circle")
@@ -480,7 +417,7 @@ struct HistoryView: View {
                         .foregroundStyle(KinWhyTheme.foreground)
                     Spacer()
                     if let bal = group.balance {
-                        Text("\(bal.score)")
+                        Text("\(bal.score)%")
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 10)
@@ -496,6 +433,11 @@ struct HistoryView: View {
     }
 
     private func mealGroupListCard(_ meals: [StoredMeal]) -> some View {
+        mealRows(meals)
+            .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 2)
+    }
+
+    private func mealRows(_ meals: [StoredMeal]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(meals.enumerated()), id: \.element.id) { idx, meal in
                 Button {
@@ -573,7 +515,6 @@ struct HistoryView: View {
                 }
             }
         }
-        .ceramicCard(cornerRadius: KinWhyRadius.hero, padding: 2)
     }
 
     private func mealRowTitle(_ meal: StoredMeal) -> String {

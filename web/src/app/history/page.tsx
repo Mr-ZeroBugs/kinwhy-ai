@@ -139,7 +139,7 @@ export default function HistoryPage() {
     notify("ยืนยันวันที่บันทึกอาหารแล้ว");
   };
 
-  const { groups, dayMap, monthAvgScore, monthGoodDays, monthLoggedDays } = useMemo(() => {
+  const { groups, dayMap } = useMemo(() => {
     const map = new Map<string, { id: string; date: Date; meals: StoredMeal[]; balance: ReturnType<typeof dailyBalance> }>();
     const byDay = new Map<string, StoredMeal[]>();
     for (const m of meals) {
@@ -163,25 +163,11 @@ export default function HistoryPage() {
       map.set(k, g);
     }
 
-    const ty = monthCursor.getFullYear();
-    const tm = monthCursor.getMonth();
-    const monthGroups = list.filter((g) => g.date.getFullYear() === ty && g.date.getMonth() === tm);
-    const monthScores = monthGroups.map((g) => g.balance?.score).filter((s): s is number => s !== undefined);
-    const avg =
-      monthScores.length > 0
-        ? Math.round(monthScores.reduce((a, b) => a + b, 0) / monthScores.length)
-        : null;
-    const good = monthScores.filter((s) => s >= 70).length;
-    const logged = monthGroups.filter((g) => g.meals.some((m) => m.status === "done" && m.isFood)).length;
-
     return {
       groups: list,
       dayMap: map,
-      monthAvgScore: avg,
-      monthGoodDays: good,
-      monthLoggedDays: logged,
     };
-  }, [meals, monthCursor, profileId]);
+  }, [meals, profileId]);
 
   const last7Days = useMemo(() => {
     const items: { key: string; label: string; dayNumber: number; score: number | null; isToday: boolean }[] = [];
@@ -216,70 +202,73 @@ export default function HistoryPage() {
     monthCursor.getFullYear() < now.getFullYear() ||
     (monthCursor.getFullYear() === now.getFullYear() && monthCursor.getMonth() < now.getMonth());
 
+  const renderMealRows = (groupMeals: StoredMeal[]) =>
+    groupMeals.map((meal, idx) => {
+      const hasRatio = meal.ratio.veg + meal.ratio.carb + meal.ratio.protein > 0;
+      return (
+        <React.Fragment key={meal.id}>
+          <Link
+            href={mealHref(meal.id)}
+            className="flex items-center gap-3 px-3.5 py-3 transition-colors active:bg-accent"
+          >
+            <MealMediaImg
+              blob={meal.photoBlob}
+              fallbackSrc={meal.photoSrc}
+              storagePath={meal.photoPath}
+              alt={mealRowTitle(meal)}
+              className="h-12 w-12 shrink-0 rounded-[12px]"
+            />
+
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-semibold text-foreground">
+                  {mealRowTitle(meal)}
+                </span>
+                {meal.mealType !== "main_meal" && (
+                  <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                    ของว่าง
+                  </span>
+                )}
+                {meal.capturedRange && (
+                  <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                    ซิงก์ออฟไลน์
+                  </span>
+                )}
+                {meal.needsDateConfirm && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCustomDateInput(thaiDateKey(meal.createdAt));
+                      setDateConfirmMeal(meal);
+                    }}
+                    className="shrink-0 cursor-pointer rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok"
+                  >
+                    ยืนยันวัน
+                  </button>
+                )}
+              </div>
+              <p className="num text-[11px] text-muted-foreground">
+                {meal.capturedRange ? formatCaptureRange(meal.capturedRange) : fmtTime(meal.createdAt)}
+              </p>
+            </div>
+
+            {meal.status === "done" && meal.isFood && hasRatio && (
+              <PlateSvg ratio={meal.ratio} size={34} target={prof.target} />
+            )}
+
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+          </Link>
+
+          {idx < groupMeals.length - 1 && <hr className="ml-[74px] border-border" />}
+        </React.Fragment>
+      );
+    });
+
   const renderMealGroupCard = (groupMeals: StoredMeal[]) => (
     <div className="ceramic-card overflow-hidden rounded-[24px] p-0.5">
-      {groupMeals.map((meal, idx) => {
-        const hasRatio = meal.ratio.veg + meal.ratio.carb + meal.ratio.protein > 0;
-        return (
-          <React.Fragment key={meal.id}>
-            <Link
-              href={mealHref(meal.id)}
-              className="flex items-center gap-3 px-3.5 py-3 transition-colors active:bg-accent"
-            >
-              <MealMediaImg
-                blob={meal.photoBlob}
-                fallbackSrc={meal.photoSrc}
-                storagePath={meal.photoPath}
-                alt={mealRowTitle(meal)}
-                className="h-12 w-12 shrink-0 rounded-[12px]"
-              />
-
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate text-sm font-semibold text-foreground">
-                    {mealRowTitle(meal)}
-                  </span>
-                  {meal.mealType !== "main_meal" && (
-                    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                      ของว่าง
-                    </span>
-                  )}
-                  {meal.capturedRange && (
-                    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                      ซิงก์ออฟไลน์
-                    </span>
-                  )}
-                  {meal.needsDateConfirm && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setCustomDateInput(thaiDateKey(meal.createdAt));
-                        setDateConfirmMeal(meal);
-                      }}
-                      className="shrink-0 cursor-pointer rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok"
-                    >
-                      ยืนยันวัน
-                    </button>
-                  )}
-                </div>
-                <p className="num text-[11px] text-muted-foreground">
-                  {meal.capturedRange ? formatCaptureRange(meal.capturedRange) : fmtTime(meal.createdAt)}
-                </p>
-              </div>
-
-              {meal.status === "done" && meal.isFood && hasRatio && (
-                <PlateSvg ratio={meal.ratio} size={34} target={prof.target} />
-              )}
-
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-            </Link>
-
-            {idx < groupMeals.length - 1 && <hr className="ml-[74px] border-border" />}
-          </React.Fragment>
-        );
-      })}
+      {renderMealRows(groupMeals)}
     </div>
   );
 
@@ -293,7 +282,7 @@ export default function HistoryPage() {
           <h1 className="font-head text-[32px] font-bold leading-tight tracking-tight text-foreground">
             ประวัติ
           </h1>
-          <p className="text-xs font-medium text-muted-foreground">สถิติและบันทึกอาหารรายวัน</p>
+          <p className="text-xs font-medium text-muted-foreground">บันทึกอาหารรายวัน</p>
         </div>
 
         <button
@@ -311,259 +300,217 @@ export default function HistoryPage() {
         </button>
       </header>
 
-      {/* Monthly History KPI Strip */}
-      <section className="ceramic-card space-y-2.5 rounded-[24px] p-3.5">
-        <p suppressHydrationWarning className="text-xs font-semibold text-muted-foreground">
-          สรุป{FULL_MONTHS_TH[monthCursor.getMonth()]} {monthCursor.getFullYear() + 543}
-        </p>
+      {/* Date Picker Card (7-Day Strip <-> Monthly Calendar) */}
+      <section className="ceramic-card rounded-[24px] p-3.5">
 
-        <div className="grid grid-cols-3 items-start divide-x divide-border text-center">
-          <div className="space-y-0.5 px-1">
-            <p className="text-[11px] font-medium text-muted-foreground">เฉลี่ยเดือนนี้</p>
-            <p
-              className="num font-head text-[22px] font-semibold leading-tight"
-              style={{
-                color:
-                  monthAvgScore !== null ? scoreColorVar(monthAvgScore) : "var(--muted-foreground)",
-              }}
-            >
-              {monthAvgScore !== null ? `${monthAvgScore}%` : "—"}
-            </p>
-            <p className="text-[10.5px] font-medium leading-tight text-muted-foreground/85">
-              ความใกล้เคียงเป้า {prof.code}
-            </p>
-          </div>
-
-          <div className="space-y-0.5 px-1">
-            <p className="text-[11px] font-medium text-muted-foreground">สมดุลดี</p>
-            <p
-              className="num font-head text-[22px] font-semibold leading-tight"
-              style={{ color: monthGoodDays > 0 ? "var(--good)" : "var(--muted-foreground)" }}
-            >
-              {monthGoodDays}
-            </p>
-            <p className="num text-[11px] font-medium text-muted-foreground/85">วัน (≥70%)</p>
-          </div>
-
-          <div className="space-y-0.5 px-1">
-            <p className="text-[11px] font-medium text-muted-foreground">บันทึกแล้ว</p>
-            <p className="num font-head text-[22px] font-semibold leading-tight text-foreground">
-              {monthLoggedDays}
-            </p>
-            <p className="text-[11px] font-medium text-muted-foreground/85">วันในเดือนนี้</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Interactive 7-Day Strip (1:1 WeekStripView with day numbers inside 32x32 rings) */}
-      <section className="ceramic-card space-y-2.5 rounded-[24px] p-3.5">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold text-muted-foreground">7 วันล่าสุด</p>
-          {selectedDayKey && (
-            <button
-              type="button"
-              onClick={() => setSelectedDayKey(null)}
-              className="cursor-pointer text-[11px] font-semibold text-foreground"
-            >
-              ดูทั้งหมด
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-7 gap-1">
-          {last7Days.map((day) => {
-            const active = selectedDayKey === day.key;
-            const ringSize = 32;
-            const stroke = day.score !== null ? 3.5 : 2;
-            const r = (ringSize - stroke) / 2;
-            const circ = 2 * Math.PI * r;
-            const pct = day.score !== null ? Math.min(1, Math.max(0.05, day.score / 100)) : 0;
-            const color = day.score !== null ? scoreColorVar(day.score) : "var(--muted-foreground)";
-
-            return (
+        {showCalendar ? (
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between">
               <button
-                key={day.key}
                 type="button"
-                onClick={() => setSelectedDayKey((cur) => (cur === day.key ? null : day.key))}
-                className={`flex cursor-pointer flex-col items-center gap-[5px] rounded-[12px] py-1.5 transition-all active:scale-92 ${
-                  active
-                    ? "border border-foreground/35 bg-foreground/14"
-                    : "border border-transparent"
+                aria-label="เดือนก่อนหน้า"
+                onClick={() =>
+                  setMonthCursor((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))
+                }
+                className="grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground transition-transform active:scale-90"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              <h2 suppressHydrationWarning className="font-head text-sm font-bold text-foreground">
+                {FULL_MONTHS_TH[monthCursor.getMonth()]} {monthCursor.getFullYear() + 543}
+              </h2>
+
+              <button
+                type="button"
+                disabled={!canGoNext}
+                aria-label="เดือนถัดไป"
+                onClick={() =>
+                  canGoNext && setMonthCursor((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+                }
+                className={`grid h-[30px] w-[30px] place-items-center rounded-full ${
+                  canGoNext
+                    ? "cursor-pointer bg-(--pill) text-foreground active:scale-90"
+                    : "cursor-default bg-(--pill)/40 text-muted-foreground/35"
                 }`}
               >
-                <div
-                  className={`relative grid h-8 w-8 place-items-center transition-transform ${
-                    day.isToday || active ? "scale-105" : ""
-                  }`}
-                >
-                  <svg width={ringSize} height={ringSize} className="-rotate-90">
-                    {day.score !== null ? (
-                      <>
-                        <circle
-                          cx={ringSize / 2}
-                          cy={ringSize / 2}
-                          r={r}
-                          fill="none"
-                          stroke={color}
-                          strokeOpacity={0.18}
-                          strokeWidth={stroke}
-                        />
-                        <circle
-                          cx={ringSize / 2}
-                          cy={ringSize / 2}
-                          r={r}
-                          fill="none"
-                          stroke={color}
-                          strokeWidth={stroke}
-                          strokeLinecap="round"
-                          strokeDasharray={circ}
-                          strokeDashoffset={circ * (1 - pct)}
-                        />
-                      </>
-                    ) : (
-                      <circle
-                        cx={ringSize / 2}
-                        cy={ringSize / 2}
-                        r={r}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={stroke}
-                        strokeDasharray="2 4"
-                        className={active ? "text-foreground/60" : "text-muted-foreground/25"}
-                      />
-                    )}
-                  </svg>
-                  <span
-                    suppressHydrationWarning
-                    className={`num absolute text-[11px] ${
-                      day.score !== null
-                        ? "font-bold text-foreground"
-                        : active
-                          ? "font-medium text-foreground"
-                          : "font-medium text-muted-foreground"
-                    }`}
-                  >
-                    {day.dayNumber}
-                  </span>
-                </div>
-
-                <span
-                  suppressHydrationWarning
-                  className={`text-[11px] ${
-                    day.isToday || active
-                      ? "font-bold text-foreground"
-                      : "font-medium text-muted-foreground"
-                  }`}
-                >
-                  {day.label}
-                </span>
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            );
-          })}
-        </div>
-      </section>
+            </div>
 
-      {/* Expandable Monthly Calendar Card */}
-      {showCalendar && (
-        <section className="ceramic-card space-y-3.5 rounded-[24px] p-4">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              aria-label="เดือนก่อนหน้า"
-              onClick={() =>
-                setMonthCursor((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))
-              }
-              className="grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground transition-transform active:scale-90"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted-foreground">
+              {WEEKDAYS_TH.map((w) => (
+                <span key={w}>{w}</span>
+              ))}
+            </div>
 
-            <h2 suppressHydrationWarning className="font-head text-sm font-bold text-foreground">
-              {FULL_MONTHS_TH[monthCursor.getMonth()]} {monthCursor.getFullYear() + 543}
-            </h2>
+            <div className="grid grid-cols-7 gap-x-1 gap-y-2 text-center">
+              {monthCells.map((date, idx) => {
+                if (!date) return <span key={`empty-${idx}`} className="h-9" />;
+                const k = startOfDayKey(date.getTime());
+                const isFuture = date.getTime() > todayStart;
+                const isToday = k === todayKey;
+                const isSelected = selectedDayKey === k;
+                const grp = dayMap.get(k);
+                const score = grp?.balance?.score;
+                const hasAnyMeal = Boolean(grp && grp.meals.length > 0);
 
-            <button
-              type="button"
-              disabled={!canGoNext}
-              aria-label="เดือนถัดไป"
-              onClick={() =>
-                canGoNext && setMonthCursor((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))
-              }
-              className={`grid h-[30px] w-[30px] place-items-center rounded-full ${
-                canGoNext
-                  ? "cursor-pointer bg-(--pill) text-foreground active:scale-90"
-                  : "cursor-default bg-(--pill)/40 text-muted-foreground/35"
-              }`}
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted-foreground">
-            {WEEKDAYS_TH.map((w) => (
-              <span key={w}>{w}</span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-x-1 gap-y-2 text-center">
-            {monthCells.map((date, idx) => {
-              if (!date) return <span key={`empty-${idx}`} className="h-9" />;
-              const k = startOfDayKey(date.getTime());
-              const isFuture = date.getTime() > todayStart;
-              const isToday = k === todayKey;
-              const isSelected = selectedDayKey === k;
-              const grp = dayMap.get(k);
-              const score = grp?.balance?.score;
-              const hasAnyMeal = Boolean(grp && grp.meals.length > 0);
-
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  disabled={isFuture}
-                  onClick={() => setSelectedDayKey((cur) => (cur === k ? null : k))}
-                  className={`flex h-[38px] flex-col items-center justify-center gap-0.5 ${
-                    isFuture ? "cursor-default" : "cursor-pointer"
-                  }`}
-                >
-                  <span
-                    suppressHydrationWarning
-                    className={`num grid h-[30px] w-[30px] place-items-center rounded-full text-[13px] transition-colors ${
-                      isSelected
-                        ? "bg-primary font-bold text-primary-foreground"
-                        : score !== undefined
-                          ? "border-2 font-bold text-foreground"
-                          : isToday
-                            ? "bg-accent font-bold text-foreground"
-                            : isFuture
-                              ? "font-medium text-muted-foreground/35"
-                              : "font-medium text-foreground"
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={isFuture}
+                    onClick={() => setSelectedDayKey((cur) => (cur === k ? null : k))}
+                    className={`flex h-[38px] flex-col items-center justify-center gap-0.5 ${
+                      isFuture ? "cursor-default" : "cursor-pointer"
                     }`}
-                    style={
-                      !isSelected && score !== undefined
-                        ? { borderColor: scoreColorVar(score) }
-                        : undefined
-                    }
                   >
-                    {date.getDate()}
-                  </span>
-                  <span
-                    className="h-1 w-1 rounded-full"
-                    style={{
-                      background:
-                        score !== undefined
-                          ? scoreColorVar(score)
-                          : hasAnyMeal
-                            ? "color-mix(in srgb, var(--foreground) 55%, transparent)"
-                            : "transparent",
-                    }}
-                  />
-                </button>
-              );
-            })}
+                    <span
+                      suppressHydrationWarning
+                      className={`num grid h-[30px] w-[30px] place-items-center rounded-full text-[13px] transition-colors ${
+                        isSelected
+                          ? "bg-primary font-bold text-primary-foreground"
+                          : score !== undefined
+                            ? "border-2 font-bold text-foreground"
+                            : isToday
+                              ? "bg-accent font-bold text-foreground"
+                              : isFuture
+                                ? "font-medium text-muted-foreground/35"
+                                : "font-medium text-foreground"
+                      }`}
+                      style={
+                        !isSelected && score !== undefined
+                          ? { borderColor: scoreColorVar(score) }
+                          : undefined
+                      }
+                    >
+                      {date.getDate()}
+                    </span>
+                    <span
+                      className="h-1 w-1 rounded-full"
+                      style={{
+                        background:
+                          score !== undefined
+                            ? scoreColorVar(score)
+                            : hasAnyMeal
+                              ? "color-mix(in srgb, var(--foreground) 55%, transparent)"
+                              : "transparent",
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </section>
-      )}
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-muted-foreground">7 วันล่าสุด</p>
+              {selectedDayKey && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayKey(null)}
+                  className="cursor-pointer text-[11px] font-semibold text-foreground"
+                >
+                  ดูทั้งหมด
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {last7Days.map((day) => {
+                const active = selectedDayKey === day.key;
+                const ringSize = 32;
+                const stroke = day.score !== null ? 3.5 : 2;
+                const r = (ringSize - stroke) / 2;
+                const circ = 2 * Math.PI * r;
+                const pct = day.score !== null ? Math.min(1, Math.max(0.05, day.score / 100)) : 0;
+                const color = day.score !== null ? scoreColorVar(day.score) : "var(--muted-foreground)";
+
+                return (
+                  <button
+                    key={day.key}
+                    type="button"
+                    onClick={() => setSelectedDayKey((cur) => (cur === day.key ? null : day.key))}
+                    className={`flex cursor-pointer flex-col items-center gap-[5px] rounded-[12px] py-1.5 transition-all active:scale-92 ${
+                      active
+                        ? "border border-foreground/35 bg-foreground/14"
+                        : "border border-transparent"
+                    }`}
+                  >
+                    <div
+                      className={`relative grid h-8 w-8 place-items-center transition-transform ${
+                        day.isToday || active ? "scale-105" : ""
+                      }`}
+                    >
+                      <svg width={ringSize} height={ringSize} className="-rotate-90">
+                        {day.score !== null ? (
+                          <>
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={r}
+                              fill="none"
+                              stroke={color}
+                              strokeOpacity={0.18}
+                              strokeWidth={stroke}
+                            />
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={r}
+                              fill="none"
+                              stroke={color}
+                              strokeWidth={stroke}
+                              strokeLinecap="round"
+                              strokeDasharray={circ}
+                              strokeDashoffset={circ * (1 - pct)}
+                            />
+                          </>
+                        ) : (
+                          <circle
+                            cx={ringSize / 2}
+                            cy={ringSize / 2}
+                            r={r}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={stroke}
+                            strokeDasharray="2 4"
+                            className={active ? "text-foreground/60" : "text-muted-foreground/25"}
+                          />
+                        )}
+                      </svg>
+                      <span
+                        suppressHydrationWarning
+                        className={`num absolute text-[11px] ${
+                          day.score !== null
+                            ? "font-bold text-foreground"
+                            : active
+                              ? "font-medium text-foreground"
+                              : "font-medium text-muted-foreground"
+                        }`}
+                      >
+                        {day.dayNumber}
+                      </span>
+                    </div>
+
+                    <span
+                      suppressHydrationWarning
+                      className={`text-[11px] ${
+                        day.isToday || active
+                          ? "font-bold text-foreground"
+                          : "font-medium text-muted-foreground"
+                      }`}
+                    >
+                      {day.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Content: Selected Day OR All Days List / Empty State */}
       {selectedDayKey ? (
@@ -582,25 +529,28 @@ export default function HistoryPage() {
           </div>
 
           {selectedGroup ? (
-            <>
+            <div className="ceramic-card overflow-hidden rounded-[24px] p-0.5">
               {selectedGroup.balance && (
-                <div className="ceramic-card flex items-center gap-3.5 rounded-[20px] p-3.5">
-                  <ScoreRing score={selectedGroup.balance.score} size={52} />
-                  <div className="space-y-1">
-                    <p className="text-sm font-bold text-foreground">
-                      {scoreWord(selectedGroup.balance.score)}
-                    </p>
-                    <p className="num text-xs font-medium text-muted-foreground">
-                      ผัก {Math.round(selectedGroup.balance.ratio.veg)}% · แป้ง{" "}
-                      {Math.round(selectedGroup.balance.ratio.carb)}% · โปรตีน{" "}
-                      {Math.round(selectedGroup.balance.ratio.protein)}%
-                    </p>
+                <>
+                  <div className="flex items-center gap-3.5 px-3.5 py-3.5">
+                    <ScoreRing score={selectedGroup.balance.score} size={52} />
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-foreground">
+                        {scoreWord(selectedGroup.balance.score)}
+                      </p>
+                      <p className="num text-xs font-medium text-muted-foreground">
+                        ผัก {Math.round(selectedGroup.balance.ratio.veg)}% · แป้ง{" "}
+                        {Math.round(selectedGroup.balance.ratio.carb)}% · โปรตีน{" "}
+                        {Math.round(selectedGroup.balance.ratio.protein)}%
+                      </p>
+                    </div>
                   </div>
-                </div>
+                  {selectedGroup.meals.length > 0 && <hr className="border-border" />}
+                </>
               )}
 
-              {renderMealGroupCard(selectedGroup.meals)}
-            </>
+              {renderMealRows(selectedGroup.meals)}
+            </div>
           ) : (
             <div className="glass-panel space-y-2.5 rounded-[24px] py-8 text-center">
               <Utensils className="mx-auto h-[30px] w-[30px] text-muted-foreground/55" strokeWidth={1.6} />
@@ -626,7 +576,7 @@ export default function HistoryPage() {
                     className="num rounded-full px-2.5 py-1 text-xs font-bold text-white"
                     style={{ background: scoreColorVar(grp.balance.score) }}
                   >
-                    {grp.balance.score}
+                    {grp.balance.score}%
                   </span>
                 )}
               </div>

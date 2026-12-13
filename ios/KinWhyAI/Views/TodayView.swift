@@ -634,7 +634,7 @@ struct TodayView: View {
 
     private func bentoStatsGrid(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("สถิติของคุณ")
+            Text("ภาพรวม 7 วันล่าสุด")
                 .kwFont(13, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .padding(.horizontal, 4)
@@ -650,7 +650,7 @@ struct TodayView: View {
 
     private func scoreTrendBentoCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ความใกล้เคียงเป้า \(currentProfile.code) (7 วัน)")
+            Text("ความใกล้เคียงเป้า \(currentProfile.code)")
                 .kwFont(12, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .lineLimit(2)
