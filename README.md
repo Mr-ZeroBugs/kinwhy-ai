@@ -1,163 +1,124 @@
 # KinWhy AI
 
-ถ่ายรูปอาหาร 1 มื้อ แล้วดูว่าได้อาหารหลัก 5 หมู่ครบไหม และจานใกล้สูตร 2:1:1 แค่ไหน
+ถ่ายภาพจานอาหารเพื่อประเมินสัดส่วน **ผัก · ข้าว-แป้ง · โปรตีน** เทียบสูตรจานสุขภาพ **2:1:1** (และโปรไฟล์ทางเลือก `1.5:1.5:1` / `1:2:1`) พร้อมงบดุลสะสมรายวัน โหมดครอบครัว/ผู้ดูแล และกล้องห้อยคอ **ESP32-S3 BLE** ที่ใช้งานได้ทั้งตอนออนไลน์และออฟไลน์
 
-**ใช้งานจริงได้ที่ https://kinwhy-ai.vercel.app** (เว็บ PWA กด "เพิ่มไปยังหน้าจอโฮม" ได้เหมือนแอป)
+**ใช้งานจริงบนเว็บ (PWA):** https://kinwhy-ai.vercel.app
 
-| ส่วน | อยู่ที่ | สถานะ |
+| ส่วนประกอบ | อยู่ที่ | สถานะ |
 |---|---|---|
-| **เว็บ (ใช้งานหลักตอนนี้)** | `public/` → Vercel | ออนไลน์แล้ว โมเดล v4 รันในเบราว์เซอร์ รูปไม่ออกจากเครื่อง ไม่ต้องมีเซิร์ฟเวอร์ |
-| แอปมือถือ (iOS + Android) | [mobile/](mobile/README.md) | พร้อม build แต่พักไว้ก่อน (ยังไม่ส่งสโตร์) |
-| เซิร์ฟเวอร์วิเคราะห์ภาพ | `backend/` + `Dockerfile` | พร้อม deploy บน Cloud Run แต่ยังไม่ได้ deploy เพราะบัญชี Google Cloud ยังไม่มี billing ใช้กับแอปมือถือและตัวอุปกรณ์ห้อยคอ |
+| **Web PWA (Next.js 15)** | [`web/`](web/) → Vercel | ออนไลน์แล้ว · UI แบบ 1:1 กับ iOS, Supabase Auth & Caregiver Sync, Web Bluetooth BLE v2, Fallback ONNX WASM (`v8-fp16`) |
+| **iOS Native App (SwiftUI)** | [`ios/KinWhyAI/`](ios/KinWhyAI/) | พร้อมบิลด์ด้วย Xcode · CoreBluetooth BLE v2 (`TM`/`0xFFFE`/`AK`), ONNX Runtime ในเครื่อง (`segformer_v8_fp16`), Offline Auto-Sync |
+| **Android Native App (Capacitor)** | [`web/android/`](web/android/) | ห่อจาก `web/` พร้อม [`KinWhyONNXPlugin.kt`](web/android/app/src/main/java/ai/kinwhy/app/KinWhyONNXPlugin.kt) (ONNX v8 ในเครื่อง), Native Camera & Native BLE v2 (`@capacitor-community/bluetooth-le`) |
+| **Cloud Inference API (FastAPI)** | [`backend/`](backend/) + [`Dockerfile`](Dockerfile) → Railway | ออนไลน์ที่ `https://kinwhy-ai-production.up.railway.app` (`/api/health` → **`v8-fp16`**) รันคู่ Decision Layer (`jev-latest`) |
+| **กล้องห้อยคอ (ESP32-S3-CAM)** | [`hardware/esp32_s3_cam/`](hardware/esp32_s3_cam/) | เชื่อมต่อผ่าน **BLE Protocol v2** ดูสเปกใน [`docs/WEARABLE_BLE_ARCHITECTURE.md`](docs/WEARABLE_BLE_ARCHITECTURE.md) |
 
-## ทำงานอย่างไร (เว็บ)
+---
 
-```
- เบราว์เซอร์ของผู้ใช้ (ทั้งหมดอยู่ในเครื่อง)
- ┌──────────────────────────────────────────────────────────────────────┐
- │ 1. รูปจากกล้องหรือคลังภาพ → ย่อเหลือด้านยาว 1280 px                         │
- │ 2. SegFormer-B2 v4 (int8, 55 MB, โหลดครั้งเดียวแล้วเก็บใน Cache API)          │
- │    รันใน Web Worker ด้วย onnxruntime-web (WASM หลายเธรด)                    │
- │    → ระบายสีทุกพิกเซล → พื้นที่ต่อคลาส                                        │
- │ 3. public/lib/plate.js: แปลงเป็นหมู่อาหาร คะแนน 2:1:1 คำแนะนำ                │
- │    (เป็นโค้ดชุดเดียวกับ backend/nutrition.py มีเทสต์เทียบให้ผลตรงกัน)            │
- │ 4. เก็บรูปและผลใน IndexedDB ของเครื่องนี้                                    │
- └──────────────────────────────────────────────────────────────────────┘
-```
+## สถาปัตยกรรมและการทำงาน (Online Main + On-Device Fallback)
 
-**หมู่ 5 ไขมัน** มองไม่เห็นเป็นพื้นที่ในภาพ จึงไม่อยู่ในสัดส่วน ส่วนเสริมอ่านเมนู/ปริมาณด้วย Claude (`backend/vlm.py`) ยังปิดอยู่และไม่ได้อยู่ในเว็บ
-
-## หลักโภชนาการที่ใช้
-
-- **อาหารหลัก 5 หมู่** (กระทรวงสาธารณสุข): หมู่ 1 เนื้อสัตว์ นม ไข่ ถั่ว · หมู่ 2 ข้าว แป้ง น้ำตาล เผือก มัน · หมู่ 3 ผัก · หมู่ 4 ผลไม้ · หมู่ 5 ไขมัน
-- **ธงโภชนาการ** (กรมอนามัย) ต่อวัน ที่ 1,600 / 2,000 / 2,400 kcal: ข้าว-แป้ง 8/10/12 ทัพพี, ผัก 4/5/6 ทัพพี, ผลไม้ 3/4/5 ส่วน, เนื้อสัตว์ 6/9/12 ช้อนกินข้าว
-- **หวาน มัน เค็ม 6:6:1**: น้ำตาล ≤ 6 ช้อนชา, น้ำมัน ≤ 6 ช้อนชา, เกลือ ≤ 1 ช้อนชา ต่อวัน
-- **จาน 2:1:1** (สสส./กรมอนามัย): ผัก 2 ส่วน : ข้าว-แป้ง 1 ส่วน : เนื้อสัตว์ 1 ส่วน ของพื้นที่จาน ผลไม้กินแยกหลังอาหาร จึงไม่นับในอัตราส่วน
-- คะแนน 2:1:1 = `100 × (1 − ผลรวมส่วนต่างจากเป้า / 150)` (150 คือส่วนต่างที่มากที่สุดที่เป็นไปได้)
-
-ค่าทั้งหมดอยู่ใน [backend/nutrition.py](backend/nutrition.py)
-
-## โครงสร้าง
-
-```
-public/                    เว็บ (static, Vercel)
-  index.html, styles.css   หน้าเว็บ (liquid glass, PWA)
-  app.js                   หน้าวันนี้ / ผลของมื้อ / ประวัติ / เกี่ยวกับ
-  lib/plate.js             สัดส่วนจาน คะแนน 2:1:1 คำแนะนำ (พอร์ตจาก backend/nutrition.py)
-  lib/segment.js           ต่อกับ worker, ย่อรูป, ภาพซ้อนสี
-  lib/store.js             เก็บมื้ออาหารใน IndexedDB
-  segmenter.worker.js      รันโมเดลในเบราว์เซอร์ (onnxruntime-web)
-  sw.js, manifest          ใช้แบบออฟไลน์และติดตั้งเป็นแอป
-  models/model.json        บอกว่าใช้ไฟล์โมเดลไหน (ตอนนี้ v4)
-  privacy.html             นโยบายความเป็นส่วนตัว
-mobile/                    แอป Expo (iOS + Android)
-backend/                   FastAPI สำหรับแอป/อุปกรณ์: inference.py, nutrition.py, taxonomy.py, vlm.py
-training/                  เทรน, pseudo-label, เครื่องมือ label ด้วย SAM, วัดผล
-docs/                      เอกสารทางเทคนิค (PDF)
-tests/                     pytest (รวมเทสต์ที่เทียบ plate.js กับ Python)
+```text
+  ภาพอาหาร (กล้องมือถือ / คลังรูป / กล้องห้อยคอ ESP32-S3 BLE v2)
+         │
+         ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ 1. โหมดออนไลน์ (ค่าเริ่มต้นเมื่อมีเน็ต + Cloud พร้อมใช้งาน)              │
+  │    POST /api/analyze-image → Railway FastAPI                        │
+  │    • SegFormer-B2 v8_fp16 (Knowledge Distillation จาก B5-640)       │
+  │    • Decision Layer (แยกอาหาร/ไม่ใช่อาหาร, มื้อหลัก/ของว่าง, คำแนะนำ)   │
+  │                                                                     │
+  │ 2. โหมดในเครื่อง / ออฟไลน์ (Fallback อัตโนมัติเมื่อไม่มีเน็ตหรือช้า)     │
+  │    • iOS: ONNX Runtime (CoreML/CPU)                                 │
+  │    • Android: KinWhyONNXPlugin.kt (NNAPI/CPU)                       │
+  │    • Web: onnxruntime-web (Web Worker WASM)                         │
+  └─────────────────────────────────────────────────────────────────────┘
+         │
+         ▼
+  บันทึกผลในเครื่อง (LocalStore / IndexedDB) ⇄ ซิงก์ Supabase Storage + Caregiver RLS
 ```
 
-## รันในเครื่อง
+---
+
+## หลักโภชนาการและโมเดล Segmentation (`v8`)
+
+- **อาหารหลัก 5 หมู่** (กระทรวงสาธารณสุข): เนื้อสัตว์/ไข่/นม/ถั่ว · ข้าว/แป้ง/เผือก/มัน · ผัก · ผลไม้ · ไขมัน *(ไขมันที่ละลายในอาหารมองไม่เห็นเป็นพื้นที่ จึงให้คำแนะนำเสริม)*
+- **โปรไฟล์จานสุขภาพ:** `2:1:1` (ผัก 50% · แป้ง 25% · โปรตีน 25%), `1.5:1.5:1`, และ `1:2:1`
+- **คะแนนสมดุล 2:1:1:** `100 × (1 − ผลรวมส่วนต่างจากเป้า / 150)`
+- **ถ่วงน้ำหนักมื้ออาหารรายวัน:** มื้อหลักน้ำหนัก `1.0` · ของว่างน้ำหนัก `0.35`
+- **10 คลาสของโมเดล `segformer_v8_fp16.onnx` (`512×512`, `~53 MB`):**
+  `background`, `rice`, `other_starch`, `animal_protein`, `egg`, `plant_protein`, `vegetable`, `fruit`, `sweets`, `liquid` *(ไม่นับ `background` และ `liquid` เข้าสัดส่วนจาน)*
+
+ดูไฟล์ตั้งค่ากลางได้ที่ [`public/models/model.json`](public/models/model.json), [`backend/nutrition.py`](backend/nutrition.py), [`web/src/lib/plate.ts`](web/src/lib/plate.ts), และ [`ios/KinWhyAI/Models/NutritionEngine.swift`](ios/KinWhyAI/Models/NutritionEngine.swift)
+
+---
+
+## โครงสร้างโปรเจกต์
+
+```text
+web/                  Next.js 15 App Router (Vercel PWA + Capacitor WebView source)
+  src/app/            หน้าหลัก (/), ประวัติ (/history), การดูแล (/care), โปรไฟล์ (/settings), รายละเอียดมื้อ (/meal/[id])
+  src/lib/ble.ts      Web Bluetooth + Capacitor Native BLE v2 (TM / 0xFFFE / AK / CRC32)
+  android/            โปรเจกต์ Android (Capacitor + KinWhyONNXPlugin.kt + Adaptive Launcher Icons)
+ios/KinWhyAI/         Native SwiftUI App (CoreBluetooth BLE v2, ORTBridge ONNX, Supabase Auth & RLS)
+backend/              FastAPI Server (POST /api/analyze-image, GET /api/health, SSE /api/device/stream)
+hardware/             เฟิร์มแวร์กล้อง ESP32-S3-CAM
+training/             สคริปต์เตรียมข้อมูล, Teacher SegFormer-B5 640×640, Knowledge Distillation → v8_fp16
+docs/                 เอกสารสเปกฮาร์ดแวร์ BLE v2, คู่มือบิลด์ Android/iOS และรายงานเทคนิค
+tests/                ชุดทดสอบ Python (pytest)
+```
+
+---
+
+## คำสั่งรันและพัฒนา
+
+### 1. Web PWA (`web/`)
 
 ```bash
-pip install -r requirements.txt
+cd web
+npm install
+npm run dev      # รันที่ http://localhost:3000
+npm run build    # ทดสอบ production build
 ```
 
+### 2. Android APK (Capacitor + Windows/Android Studio)
+
 ```bash
-python -m uvicorn backend.app:app --port 8000
+cd web
+npm run build:cap   # Static export (CAPACITOR_BUILD=1) + sync ไฟล์และโมเดลเข้า web/android/
 ```
 
-เปิด http://localhost:8000 แล้วรันเทสต์ด้วย:
+รายละเอียดการตั้งค่า Environment และบิลด์ `.apk` ดูใน [`docs/WINDOWS_ANDROID_CAPACITOR_HANDOFF.md`](docs/WINDOWS_ANDROID_CAPACITOR_HANDOFF.md)
+
+### 3. Cloud Backend (`backend/`) & Tests (`tests/`)
 
 ```bash
+pip install -r requirements-server.txt
+python -m uvicorn backend.app:app --port 8080
 python -m pytest -q tests
 ```
 
-## Deploy เว็บบน Vercel
-
-เว็บเป็น static ทั้งหมด (`vercel.json` ตั้ง `outputDirectory: public` และ `.vercelignore` ให้อัปโหลดเฉพาะ `public/`)
-
-```bash
-npx vercel deploy --prod
-```
-
-`vercel.json` ใส่ header COOP/COEP ให้หน้าเว็บเป็น cross-origin isolated เพื่อให้ onnxruntime-web ใช้หลายเธรดได้ ถ้าเทรนโมเดลใหม่ ให้ตั้งชื่อไฟล์ .onnx ใหม่ทุกครั้ง แล้วแก้ `public/models/model.json` เพราะไฟล์โมเดลถูก cache แบบถาวรตามชื่อไฟล์
-
-ทดสอบในเครื่อง: รัน `python -m uvicorn backend.app:app --port 8000` แล้วเปิด http://localhost:8000
-
-## Deploy เซิร์ฟเวอร์บน Google Cloud Run (สำหรับแอปและตัวอุปกรณ์)
-
-ต้องมี Google Cloud project ที่เปิด billing ไว้ และติดตั้ง `gcloud` แล้ว ไม่ต้องมี Docker ในเครื่อง เพราะ Cloud Build จะ build ให้
-
-```bash
-gcloud auth login
-```
-
-```bash
-gcloud config set project <PROJECT_ID>
-```
-
-```bash
-APP_ACCESS_CODE=<สุ่มข้อความยาวๆ> deploy/cloudrun.sh v3
-```
-
-สคริปต์นี้ทำอะไร:
-- เก็บ `APP_ACCESS_CODE` ไว้ใน Secret Manager
-- deploy ไปที่ region asia-southeast1 (สิงคโปร์ ใกล้ไทยที่สุด) ด้วย 2 vCPU / 2 GiB
-- ตั้ง `min-instances=0` จึงไม่เสียเงินตอนไม่มีคนใช้ แต่คำขอแรกหลังว่างนานจะรอราว 10 วินาที
-- จำกัด 20 รูปต่อนาทีต่อ IP
-- ไม่เก็บรูปที่ส่งเข้ามา
-
-เมื่อ deploy เสร็จ สคริปต์จะพิมพ์ URL ออกมา ให้เอาไปตั้งในแอปตาม [mobile/README.md](mobile/README.md)
-
-| ตัวแปรของเซิร์ฟเวอร์ | ค่าเริ่มต้น | ความหมาย |
+| ตัวแปรสภาพแวดล้อมของ Backend | ค่าเริ่มต้นใน Dockerfile | ความหมาย |
 |---|---|---|
-| `APP_ACCESS_CODE` | (ว่าง = ไม่ต้องใช้รหัส) | คีย์ที่แอปต้องส่งมาใน header `X-Access-Code` |
-| `RATE_LIMIT_PER_MIN` | 20 | จำนวนรูปต่อนาทีต่อ IP (0 = ไม่จำกัด) |
-| `FOOD_MODEL_ONNX` / `FOOD_MODEL_META` | fp32 ของ `public/models/model.json` | เลือกไฟล์โมเดล |
-| `PRELOAD_MODEL` | 0 (ใน image เป็น 1) | โหลดโมเดลตั้งแต่ตอนเปิดเซิร์ฟเวอร์ |
+| `FOOD_MODEL_ONNX` | `/app/model/segformer_v8_fp16.onnx` | พาธไฟล์โมเดล ONNX |
+| `FOOD_MODEL_META` | `/app/model/model.json` | ไฟล์เมทาดาต้าคลาสและ normalization |
+| `PRELOAD_MODEL` | `1` | โหลดโมเดลทันทีตอนเปิดเซิร์ฟเวอร์ |
+| `APP_ACCESS_CODE` | (ว่าง = ไม่บังคับ) | รหัสผ่านสำหรับ header `X-Access-Code` |
 
-## เทรนโมเดลใหม่ (ต้องมี GPU + datasets_cache/)
+### 4. iOS (`ios/KinWhyAI.xcodeproj`)
 
-```bash
-pip install -r requirements-train.txt
-```
+เปิด `ios/KinWhyAI.xcodeproj` ใน Xcode 16+ (ต้องมี `ios/Secrets.xcconfig` จาก `ios/Secrets.xcconfig.example`) แล้วบิลด์ลงเครื่องจริงเพื่อทดสอบกล้องและ CoreBluetooth
 
-```bash
-python training/train_segformer_v3.py build
-```
+---
 
-```bash
-python training/train_segformer_v3.py train
-```
+## เอกสารเพิ่มเติม (สำหรับทีมฮาร์ดแวร์และนักพัฒนา)
 
-ตั้งชื่อรุ่นด้วย `RUN_TAG` (เช่น `RUN_TAG=v5`) จะได้ `public/models/segformer_v5_int8.onnx` + `segformer_v5.json` และ `models/segformer_v5_fp32.onnx`
-วัดผลด้วย `python training/evaluate.py models/segformer_v5_fp32.onnx public/models/segformer_v5.json` (รวมชุดทดสอบอาหารไทย) ถ้าดีกว่าเดิม ให้คัดลอก `segformer_v5.json` ไปเป็น `public/models/model.json`
-**ทุกครั้งที่เทรนใหม่ ต้องใช้ชื่อไฟล์ .onnx ใหม่** เพราะเบราว์เซอร์ cache ไฟล์ตามชื่อแบบถาวร
-รายละเอียดทั้งหมดอยู่ใน [docs/KinWhy-AI-Technical-Report.pdf](docs/KinWhy-AI-Technical-Report.pdf)
+- **สเปก ESP32-S3 BLE Protocol v2 (`TM`, `0xFFFE`, `AK`, Overview):** [`docs/WEARABLE_BLE_ARCHITECTURE.md`](docs/WEARABLE_BLE_ARCHITECTURE.md)
+- **คู่มือบิลด์ Android Capacitor & Native ONNX:** [`docs/WINDOWS_ANDROID_CAPACITOR_HANDOFF.md`](docs/WINDOWS_ANDROID_CAPACITOR_HANDOFF.md)
+- **คู่มือเทรน Teacher B5 + Knowledge Distillation v8:** [`docs/VAST_AI_B5_TEACHER_GUIDE.md`](docs/VAST_AI_B5_TEACHER_GUIDE.md)
+- **รายงานเทคนิคฉบับเต็ม:** [`docs/KinWhy-AI-Technical-Report.pdf`](docs/KinWhy-AI-Technical-Report.pdf)
 
-### คลาสของโมเดล (v3 ขึ้นไป)
+---
 
-`background, rice, other_starch, animal_protein, egg, plant_protein, vegetable, fruit, mixed_dish, sweets, liquid`
+## ข้อจำกัดของระบบ
 
-- อาหารคลุก (`mixed_dish` เช่น ข้าวผัด ผัดไทย) แบ่งเข้าหมู่ตามสัดส่วนที่ Claude ประเมิน ถ้าไม่มี Claude ใช้ค่าทั่วไป (แป้ง 65% โปรตีน 25% ผัก 10%)
-- `liquid` (น้ำซุป เครื่องดื่ม) ไม่นับในสัดส่วนพื้นที่จาน
-
-### ข้อมูลที่ใช้เทรน
-
-| ชุดข้อมูล | จำนวน | mask |
-|---|---|---|
-| FoodSeg103 train | 4,982 | มนุษย์ติดป้าย |
-| THFOOD-50 (อาหารไทย 50 เมนู) | 2,393 → 5,808 (v3b) | pseudo-label จากโมเดลรุ่นก่อน |
-| อาหารไทยที่ตรวจแล้ว (v4) | 345 (ใส่ซ้ำ ×4) | SAM 2.1 ลากขอบ แล้วตรวจและแก้ทีละส่วน ([training/sam_label.py](training/sam_label.py)) |
-| Nutrition5k | 888 | pseudo-label จากโมเดลรุ่นก่อน |
-| Tiny-ImageNet (ไม่ใช่อาหาร) | 800 | ทั้งภาพเป็นพื้นหลัง |
-
-## ข้อจำกัดที่ควรรู้
-
-- ระบบวัดสัดส่วนพื้นที่ที่มองเห็น ไม่ใช่น้ำหนักหรือแคลอรี อาหารที่ซ้อนกันหรือจมในน้ำแกงจะถูกนับตามที่เห็นเท่านั้น
-- ชุดทดสอบอาหารไทยมี 149 รูป (`datasets_cache/thai_sam_test.parquet`, `python training/evaluate.py ...` จะวัดให้อัตโนมัติ) ขอบภาพวาดด้วย SAM และป้ายตรวจด้วยมือ แต่ยังไม่ได้ให้นักโภชนาการตรวจซ้ำ
-  บนชุดนี้ v4 คลาดเคลื่อน 2:1:1 เฉลี่ย 10.7 จุด (fp32) / 12.3 จุด (int8 ในเว็บ) ขณะที่ v3 อยู่ที่ 14-16 จุด และบน FoodSeg103 อยู่ที่ 8 จุด อาหารไทยยังยากกว่าชัดเจน
-  เมนูที่ยังพลาดมาก: โจ๊ก หอยลายผัดพริกเผา เกี๊ยว · คลาสที่ยังอ่อน: เต้าหู้/ถั่ว น้ำซุป อาหารคลุก
-- ชุดทดสอบ "ไม่ใช่อาหาร" เป็นภาพ Tiny-ImageNet ขนาด 64×64 ซึ่งต่างจากรูปถ่ายมือถือจริง ควรเก็บรูปจริงมาทดสอบเพิ่ม
-- โค้ดรุ่นก่อน (v1/v2: Mask2Former, depth 2.5D) อยู่ใน git history ก่อน commit นี้
+- ระบบประเมิน **สัดส่วนพื้นที่ที่มองเห็นบนจาน** ไม่ใช่การชั่งน้ำหนักกรัมหรือคำนวณแคลอรีโดยตรง อาหารที่ซ้อนทับกันหรือจมในน้ำแกงจะนับตามพื้นที่ที่มองเห็นในภาพเท่านั้น
+- ผลลัพธ์ใช้เพื่อช่วยติดตามสมดุลโภชนาการทั่วไป ไม่ใช่เครื่องมือวินิจฉัยหรือสั่งการรักษาทางการแพทย์
