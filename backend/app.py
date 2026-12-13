@@ -1,16 +1,16 @@
 """HTTP API.
 
 Endpoints
-  GET  /api/health         -> which parts are available
-  POST /api/analyze        -> web app: the browser segments, sends per-class areas (+ optional VLM)
-  POST /api/analyze-image  -> mobile app / wearable: send the photo, segmentation runs on this server
+  GET  /api/health         -> service & model readiness
+  POST /api/analyze-image  -> analyze meal photo (SegFormer-B2 ONNX + parallel TypeSafe Jev decision layer)
+  GET  /api/device/latest  -> latest BLE/wearable capture result (60s in-memory cache)
+  GET  /api/device/stream  -> Server-Sent Events live stream for wearable captures
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
-import binascii
 import hmac
 import io
 import json
@@ -19,21 +19,19 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Dict, Optional, Set, Tuple
+from typing import Optional, Set, Tuple
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
-from backend import decision, vlm
+from backend import decision
 from backend.nutrition import DAILY_TARGETS, build_result
 from backend.ratelimit import client_key, limiter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUBLIC_DIR = os.path.join(ROOT, "public")
-MAX_IMAGE_B64_CHARS = 2_500_000  # ~1.8 MB JPEG; the browser sends ~150-400 KB
 
 log = logging.getLogger("kinwhy")
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(levelname)s %(name)s %(message)s")
@@ -114,26 +112,6 @@ def _encode_display_b64(im) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-class SegSummary(BaseModel):
-    model_version: str = "unknown"
-    class_areas: Dict[str, float] = Field(default_factory=dict)
-    food_prob: float = Field(1.0, ge=0.0, le=1.0)
-
-
-class AnalyzeRequest(BaseModel):
-    image_b64: Optional[str] = None
-    seg: SegSummary
-    energy_level: int = 2000
-    use_vlm: bool = True
-
-
-def _check_access(code: Optional[str]) -> None:
-    """Optional shared code so a public deployment can't be used to run up the API bill."""
-    expected = os.environ.get("APP_ACCESS_CODE", "")
-    if expected and not hmac.compare_digest(expected, code or ""):
-        raise HTTPException(status_code=401, detail="ต้องใส่รหัสเข้าใช้งาน")
-
-
 @app.get("/api/health")
 def health():
     model = None
@@ -145,8 +123,6 @@ def health():
         "status": "ok",
         "model": model,
         "version": app.version,
-        "vlm_configured": vlm.is_configured(),
-        "vlm_model": vlm.MODEL,
         "decision_configured": decision.is_configured(),
         "access_code_required": bool(os.environ.get("APP_ACCESS_CODE")),
         "energy_levels": sorted(DAILY_TARGETS),
@@ -198,36 +174,6 @@ async def device_stream(
     )
 
 
-@app.post("/api/analyze")
-def analyze(req: AnalyzeRequest, x_access_code: Optional[str] = Header(default=None)):
-    _check_access(x_access_code)
-    if req.energy_level not in DAILY_TARGETS:
-        raise HTTPException(status_code=400, detail="energy_level ต้องเป็น 1600, 2000 หรือ 2400")
-    for name, frac in req.seg.class_areas.items():
-        if not (0.0 <= frac <= 1.0) or len(name) > 40:
-            raise HTTPException(status_code=400, detail="ข้อมูลพื้นที่ไม่ถูกต้อง")
-
-    vlm_result, vlm_error = None, None
-    if req.use_vlm and req.image_b64:
-        payload = req.image_b64.split(",", 1)[-1]
-        if len(payload) > MAX_IMAGE_B64_CHARS:
-            raise HTTPException(status_code=413, detail="ภาพใหญ่เกินไป")
-        try:
-            jpeg = base64.b64decode(payload, validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise HTTPException(status_code=400, detail="อ่านไฟล์ภาพไม่ได้") from exc
-        if not jpeg.startswith(b"\xff\xd8"):
-            raise HTTPException(status_code=400, detail="ต้องเป็นภาพ JPEG")
-        top = sorted(((k, v) for k, v in req.seg.class_areas.items() if k != "background" and v > 0.01),
-                     key=lambda kv: -kv[1])[:6]
-        hint = ", ".join(f"{k} {v * 100:.0f}% ของภาพ" for k, v in top) or None
-        vlm_result, vlm_error = vlm.analyze_image(jpeg, seg_hint=hint)
-    elif req.use_vlm:
-        vlm_error = "ไม่ได้ส่งภาพมา"
-
-    return build_result(req.seg.model_dump(), vlm_result, energy_level=req.energy_level, vlm_error=vlm_error)
-
-
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 
@@ -275,10 +221,9 @@ async def analyze_image(
         }
     else:
         seg = await seg_task
-    result = build_result(seg, None, energy_level=energy_level)
+    result = build_result(seg)
     result["class_areas"] = seg.get("class_areas", {})
     result["model_version"] = seg.get("model_version")
-    result["warnings"] = [w for w in result.get("warnings", []) if "ประเมินปริมาณ" not in w]
 
     meal_type = "main_meal"
     meal_weight = 1.0

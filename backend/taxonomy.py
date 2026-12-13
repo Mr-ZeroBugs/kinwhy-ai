@@ -8,8 +8,7 @@ The Thai Ministry of Public Health's 5 groups (อาหารหลัก 5 ห
   หมู่ 5  ไขมัน          oils and fats
 
 หมู่ 5 is almost never visible as its own region (it is cooking oil, coconut milk, fatty
-cuts), so the segmenter never claims to measure it. Fat is estimated separately from the
-dish and cooking method (see backend/vlm.py) and reported in teaspoons.
+cuts), so the segmenter never claims to measure it.
 """
 
 from __future__ import annotations
@@ -89,8 +88,7 @@ CLASS_NAMES_TH: Dict[str, str] = {
 }
 
 # How a class's visible area is split across the plate groups (หมู่ 1-4 only).
-# A pure class goes 100% to one group. Mixed dishes use a typical split; when the
-# vision-language model has identified the dish, its own composition replaces this default.
+# A pure class goes 100% to one group. Mixed dishes use a typical split.
 CLASS_TO_GROUP_SPLIT: Dict[str, Dict[str, float]] = {
     "rice": {"g2_carb": 1.0},
     "other_starch": {"g2_carb": 1.0},
