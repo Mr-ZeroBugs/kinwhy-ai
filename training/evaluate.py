@@ -54,6 +54,12 @@ DAILY_THAI_DISHES = {
     "KuaKling", "SonInLawEggs",
 }
 
+COMPLEX_THAI_DISHES = {
+    "TomKhaGai", "TomYumGoong", "GaengJued", "GaengKeawWan", "BitterMelonSoup",
+    "MassamanGai", "Joke", "YamWoonSen", "Suki", "KuayTeowReua", "KuayJab",
+    "Yentafo", "PorkStickyNoodles", "FriedMusselPancakes", "BooPadPongali",
+}
+
 FS_LUT = np.zeros(256, dtype=np.uint8)
 for _k, _v in FOODSEG103_TO_V3.items():
     FS_LUT[_k] = _v
@@ -137,6 +143,17 @@ def _iou(cm: np.ndarray) -> np.ndarray:
         return np.where(u > 0, d / u, np.nan)
 
 
+def _pass_rates(maes: List[float]) -> Dict[str, float]:
+    if not maes:
+        return {}
+    n = len(maes)
+    return {
+        "within_5pp_pct": round(sum(1 for e in maes if e <= 5.0) / n * 100, 1),
+        "within_10pp_pct": round(sum(1 for e in maes if e <= 10.0) / n * 100, 1),
+        "bad_over_20pp_pct": round(sum(1 for e in maes if e > 20.0) / n * 100, 1),
+    }
+
+
 def eval_foodseg(m: Model, limit: int | None) -> Dict[str, object]:
     cm = np.zeros((5, 6), dtype=np.int64)
     is_v8 = m.classes == CLASSES_V8
@@ -190,6 +207,7 @@ def eval_foodseg(m: Model, limit: int | None) -> Dict[str, object]:
         "plate_group_IoU": {EVAL_GROUPS[i]: round(float(iou[i]) * 100, 2) for i in range(5)},
         "ratio_211_MAE_pp": round(float(np.mean(maes)), 2),
         "ratio_211_MAE_median_pp": round(float(np.median(maes)), 2),
+        "pass_rates_211": _pass_rates(maes),
     }
     if use_cls:
         ci = _iou(cm_cls)
@@ -202,6 +220,7 @@ def eval_masked_parquet(
     m: Model,
     path: str,
     filter_dishes: set[str] | None = None,
+    exclude_dishes: set[str] | None = None,
     _cached: list | None = None,
 ) -> Dict[str, object]:
     """Evaluate a parquet test set containing image_bytes, mask_bytes, and dish columns.
@@ -214,6 +233,8 @@ def eval_masked_parquet(
     ncls = len(cls_names)
     cm = np.zeros((5, 6), dtype=np.int64)
     cm_cls = np.zeros((ncls, ncls), dtype=np.int64)
+    dish_cm_grp: Dict[str, np.ndarray] = {}
+    dish_cm_cls: Dict[str, np.ndarray] = {}
     maes: List[float] = []
     per_dish: Dict[str, List[float]] = {}
     n_rows = 0
@@ -233,6 +254,8 @@ def eval_masked_parquet(
     for dish, gt_full, lab in entries:
         if filter_dishes is not None and dish not in filter_dishes:
             continue
+        if exclude_dishes is not None and dish in exclude_dishes:
+            continue
         n_rows += 1
         gt = np.asarray(Image.fromarray(gt_full).resize(lab.shape[::-1], Image.NEAREST), dtype=np.uint8)
         valid = gt != IGNORE
@@ -240,12 +263,20 @@ def eval_masked_parquet(
         p = m.to_eval[lab].ravel()
         keep = g != IGNORE
         p = np.where(p == IGNORE, 5, p)
-        cm += np.bincount(g[keep] * 6 + p[keep], minlength=30).reshape(5, 6)
+        grp_bc = np.bincount(g[keep] * 6 + p[keep], minlength=30).reshape(5, 6)
+        cm += grp_bc
+        if dish not in dish_cm_grp:
+            dish_cm_grp[dish] = np.zeros((5, 6), dtype=np.int64)
+        dish_cm_grp[dish] += grp_bc
         if use_cls:
             gt_cls = V3_TO_V8_LUT[np.minimum(gt, 255)] if is_v8 else gt
             valid_cls = gt_cls != IGNORE
             gg, pp = gt_cls.ravel()[valid_cls.ravel()].astype(np.int64), lab.ravel()[valid_cls.ravel()].astype(np.int64)
-            cm_cls += np.bincount(gg * ncls + pp, minlength=ncls * ncls).reshape(ncls, ncls)
+            cls_bc = np.bincount(gg * ncls + pp, minlength=ncls * ncls).reshape(ncls, ncls)
+            cm_cls += cls_bc
+            if dish not in dish_cm_cls:
+                dish_cm_cls[dish] = np.zeros((ncls, ncls), dtype=np.int64)
+            dish_cm_cls[dish] += cls_bc
         # 2:1:1 on the reviewed pixels only (uncertain pixels removed from both sides).
         gt_area = {CLASSES_V3[i]: float(v) for i, v in enumerate(np.bincount(gt[valid], minlength=len(CLASSES_V3)) / max(valid.sum(), 1)) if v > 0}
         pl = lab[valid]
@@ -258,18 +289,75 @@ def eval_masked_parquet(
     d = np.diag(cm[:, :5]).astype(float)
     union = cm.sum(1) + cm[:, :5].sum(0) - d
     iou = np.where(union > 0, d / np.maximum(union, 1), np.nan)
+
+    dish_grp_vals: Dict[int, List[float]] = {i: [] for i in range(5)}
+    for dcm in dish_cm_grp.values():
+        dd = np.diag(dcm[:, :5]).astype(float)
+        uu = dcm.sum(1) + dcm[:, :5].sum(0) - dd
+        for i in range(5):
+            if uu[i] >= 100:
+                dish_grp_vals[i].append(float(dd[i] / uu[i]) * 100.0)
+    macro_grp = {EVAL_GROUPS[i]: (round(float(np.mean(dish_grp_vals[i])), 2) if dish_grp_vals[i] else None) for i in range(5)}
+    macro_grp_vals = [v for v in macro_grp.values() if v is not None]
+
+    dish_mae_means = [(k, round(float(np.mean(v)), 1)) for k, v in per_dish.items()]
     out: Dict[str, object] = {
         "n": n_rows,
         "plate_group_mIoU": round(float(np.nanmean(iou)) * 100, 2),
         "plate_group_IoU": {EVAL_GROUPS[i]: round(float(iou[i]) * 100, 2) for i in range(5)},
+        "macro_dish_plate_group_mIoU": round(float(np.mean(macro_grp_vals)), 2) if macro_grp_vals else None,
+        "macro_dish_plate_group_IoU": macro_grp,
         "ratio_211_MAE_pp": round(float(np.mean(maes)), 2) if maes else None,
         "ratio_211_MAE_median_pp": round(float(np.median(maes)), 2) if maes else None,
-        "worst_dishes_211_MAE": dict(sorted(((k, round(float(np.mean(v)), 1)) for k, v in per_dish.items()), key=lambda x: -x[1])[:8]),
+        "pass_rates_211": _pass_rates(maes),
+        "best_dishes_211_MAE": dict(sorted(dish_mae_means, key=lambda x: x[1])[:15]),
+        "worst_dishes_211_MAE": dict(sorted(dish_mae_means, key=lambda x: -x[1])[:15]),
     }
     if use_cls:
         ci = _iou(cm_cls)
         out["class_mIoU"] = round(float(np.nanmean(ci)) * 100, 2)
         out["class_IoU"] = {cls_names[i]: (None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2)) for i in range(ncls)}
+
+        dish_cls_vals: Dict[int, List[float]] = {i: [] for i in range(ncls)}
+        dish_cls_rows: Dict[int, List[Dict[str, object]]] = {i: [] for i in range(ncls)}
+        for dish_name, dcm in dish_cm_cls.items():
+            dd = np.diag(dcm).astype(float)
+            gt_s = dcm.sum(1)
+            pr_s = dcm.sum(0)
+            uu = gt_s + pr_s - dd
+            for i in range(ncls):
+                if uu[i] >= 100:
+                    val = float(dd[i] / uu[i]) * 100.0
+                    dish_cls_vals[i].append(val)
+                    if uu[i] >= 200:
+                        dish_cls_rows[i].append({
+                            "dish": dish_name,
+                            "iou": round(val, 1),
+                            "gt_px": int(gt_s[i]),
+                            "pr_px": int(pr_s[i]),
+                        })
+        macro_cls = {cls_names[i]: (round(float(np.mean(dish_cls_vals[i])), 2) if dish_cls_vals[i] else None) for i in range(ncls)}
+        macro_cls_vals = [v for v in macro_cls.values() if v is not None]
+        out["macro_dish_class_mIoU"] = round(float(np.mean(macro_cls_vals)), 2) if macro_cls_vals else None
+        out["macro_dish_class_IoU"] = macro_cls
+
+        diag: Dict[str, object] = {}
+        for i in range(ncls):
+            gt_tot = int(cm_cls[i].sum())
+            confs = [
+                {"pred": cls_names[j], "pct": round(float(cm_cls[i, j]) / max(gt_tot, 1) * 100.0, 1)}
+                for j in range(ncls) if j != i and cm_cls[i, j] > 0
+            ]
+            confs = [c for c in sorted(confs, key=lambda x: -float(x["pct"])) if float(c["pct"]) >= 1.0][:2]
+            worst_c = sorted(dish_cls_rows[i], key=lambda x: float(x["iou"]))[:3]
+            diag[cls_names[i]] = {
+                "micro_iou": None if np.isnan(ci[i]) else round(float(ci[i]) * 100, 2),
+                "macro_dish_iou": macro_cls[cls_names[i]],
+                "n_dishes": len(dish_cls_vals[i]),
+                "top_confusions": confs,
+                "worst_dishes": worst_c,
+            }
+        out["class_diagnostics"] = diag
     return out
 
 
@@ -324,6 +412,89 @@ def eval_thfood(m: Model) -> Dict[str, object]:
     return {"n": len(files), "recognised_as_food_pct": round(ok / max(len(files), 1) * 100, 1)}
 
 
+def write_markdown_report(res: Dict[str, object], report_path: str) -> None:
+    lines: List[str] = [
+        f"# Evaluation Report: `{res.get('model')}` ({res.get('version')}, TTA={res.get('use_tta')})",
+        "",
+        "## 1. Overall & Stratified Summary (Product Pass Rates)",
+        "",
+        "| Dataset Slice | N | Plate mIoU (Macro Dish) | 2:1:1 MAE (Mean / Med) | `<= 5 pp` | `<= 10 pp` | `> 20 pp` |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    slice_order = [
+        ("foodcal_test", "FoodCal Real Plates"),
+        ("thai_everyday_clean", "Thai Everyday Clean"),
+        ("thai_test", "THFOOD-50 All Test"),
+        ("thai_daily_test", "THFOOD-50 Daily Dishes"),
+        ("thai_complex_soup_mixed", "Thai Complex (Soup / Mixed / Curry)"),
+        ("foodseg103_val", "FoodSeg103 Val"),
+    ]
+    for key, label in slice_order:
+        d = res.get(key)
+        if not isinstance(d, dict) or not d:
+            continue
+        pr = d.get("pass_rates_211") or {}
+        macro = d.get("macro_dish_plate_group_mIoU")
+        pg_str = f"{d.get('plate_group_mIoU')}%" + (f" ({macro}%)" if macro is not None else "")
+        mae_str = f"{d.get('ratio_211_MAE_pp')} / {d.get('ratio_211_MAE_median_pp')} pp"
+        lines.append(
+            f"| **{label}** (`{key}`) | {d.get('n')} | {pg_str} | {mae_str} | "
+            f"{pr.get('within_5pp_pct', '-')}% | {pr.get('within_10pp_pct', '-')}% | {pr.get('bad_over_20pp_pct', '-')}% |"
+        )
+    uec = res.get("uecfoodpix_val") or {}
+    nf = res.get("nonfood_tiny_imagenet") or {}
+    thf = res.get("thfood50_samples") or {}
+    lines.append("")
+    lines.append(
+        f"- **UECFoodPix (`n={uec.get('n')}`):** `food_IoU = {uec.get('food_IoU')}%` | "
+        f"**Non-food reject (`n={nf.get('n')}`):** `{nf.get('reject_pct')}%` | "
+        f"**THFOOD food gate (`n={thf.get('n')}`):** `{thf.get('recognised_as_food_pct')}%` | "
+        f"**CPU median:** `{res.get('cpu_ms_median')} ms`"
+    )
+
+    th = res.get("thai_test") or {}
+    diag = th.get("class_diagnostics") if isinstance(th, dict) else None
+    if isinstance(diag, dict) and diag:
+        lines.extend([
+            "",
+            "## 2. Per-Class Honest Diagnostics (`thai_test`: Micro vs Macro Per-Dish IoU)",
+            "",
+            f"- Overall `class_mIoU`: **Micro `{th.get('class_mIoU')}%`** | **Macro Per-Dish `{th.get('macro_dish_class_mIoU')}%`** *(1 dish = 1 equal vote)*",
+            "",
+            "| Class | Micro IoU | Macro Dish IoU (Dishes) | Top Confusions (`GT -> Pred`) | Worst Culprit Dishes |",
+            "| :--- | :---: | :---: | :--- | :--- |",
+        ])
+        for cls_name, info in diag.items():
+            confs = ", ".join(f"`{c['pred']}` ({c['pct']}%)" for c in info.get("top_confusions", [])) or "—"
+            worsts = ", ".join(
+                f"{w['dish']} ({w['iou']}%, gt={w['gt_px']}/pr={w['pr_px']})"
+                for w in info.get("worst_dishes", [])
+            ) or "—"
+            mi = f"{info['micro_iou']}%" if info.get("micro_iou") is not None else "—"
+            ma = f"{info['macro_dish_iou']}%" if info.get("macro_dish_iou") is not None else "—"
+            lines.append(f"| `{cls_name}` | {mi} | {ma} (`{info.get('n_dishes', 0)}`) | {confs} | {worsts} |")
+
+    if isinstance(th, dict) and (th.get("best_dishes_211_MAE") or th.get("worst_dishes_211_MAE")):
+        lines.extend(["", "## 3. Per-Dish 2:1:1 MAE Breakdown (`thai_test`)", ""])
+        best_d = th.get("best_dishes_211_MAE") or {}
+        worst_d = th.get("worst_dishes_211_MAE") or {}
+        lines.append("### Top 15 Best Everyday / Clean Dishes")
+        lines.append("")
+        lines.append("| Dish | 2:1:1 MAE | | Worst Dish | 2:1:1 MAE |")
+        lines.append("| :--- | :---: | :---: | :--- | :---: |")
+        b_items = list(best_d.items())
+        w_items = list(worst_d.items())
+        for idx in range(max(len(b_items), len(w_items))):
+            bd, bv = b_items[idx] if idx < len(b_items) else ("—", "—")
+            wd, wv = w_items[idx] if idx < len(w_items) else ("—", "—")
+            bv_s = f"{bv} pp" if bv != "—" else "—"
+            wv_s = f"{wv} pp" if wv != "—" else "—"
+            lines.append(f"| {bd} | {bv_s} | | {wd} | {wv_s} |")
+
+    with open(report_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def main() -> None:
     onnx_path, meta_path = sys.argv[1], sys.argv[2]
     limit = int(sys.argv[3]) if len(sys.argv) > 3 else None
@@ -333,6 +504,8 @@ def main() -> None:
     thai_path = os.path.join(CACHE, "thai_sam_test.parquet")
     foodcal_path = os.path.join(CACHE, "foodcal_test.parquet")
     res["thai_test"] = eval_masked_parquet(m, thai_path, _cached=thai_cache)
+    res["thai_everyday_clean"] = eval_masked_parquet(m, thai_path, exclude_dishes=COMPLEX_THAI_DISHES, _cached=thai_cache)
+    res["thai_complex_soup_mixed"] = eval_masked_parquet(m, thai_path, filter_dishes=COMPLEX_THAI_DISHES, _cached=thai_cache)
     res["thai_daily_test"] = eval_masked_parquet(m, thai_path, filter_dishes=DAILY_THAI_DISHES, _cached=thai_cache)
     res["foodcal_test"] = eval_masked_parquet(m, foodcal_path)
     if os.environ.get("THAI_ONLY"):
@@ -347,9 +520,13 @@ def main() -> None:
     res["thfood50_samples"] = eval_thfood(m)
     res["cpu_ms_median"] = round(float(np.median(m.ms)), 1)
     suffix = "_tta" if m.use_tta else ""
-    out = os.path.join(ROOT, "training", f"eval_{os.path.splitext(os.path.basename(onnx_path))[0]}{suffix}.json")
+    stem = os.path.splitext(os.path.basename(onnx_path))[0]
+    out = os.path.join(ROOT, "training", f"eval_{stem}{suffix}.json")
+    report_path = os.path.join(ROOT, "training", f"eval_report_{stem}{suffix}.md")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=2)
+    write_markdown_report(res, report_path)
+    print(f"Wrote Markdown report -> {report_path}", flush=True)
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 

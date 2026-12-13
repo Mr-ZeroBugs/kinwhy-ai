@@ -12,8 +12,38 @@
       "veg": 71.68,
       "fruit": 78.61
     },
+    "macro_dish_plate_group_mIoU": 59.12,
+    "macro_dish_plate_group_IoU": {
+      "background": 88.13,
+      "protein": 77.23,
+      "carb": 49.23,
+      "veg": 60.91,
+      "fruit": 20.12
+    },
     "ratio_211_MAE_pp": 7.23,
     "ratio_211_MAE_median_pp": 2.73,
+    "pass_rates_211": {
+      "within_5pp_pct": 64.4,
+      "within_10pp_pct": 77.2,
+      "bad_over_20pp_pct": 10.1
+    },
+    "best_dishes_211_MAE": {
+      "GoongPao": 0.0,
+      "PadPakBung": 0.0,
+      "Roast_fish": 0.0,
+      "EggsStewed": 0.6,
+      "CurriedFishCake": 0.7,
+      "KuaKling": 1.1,
+      "KhaoMooTodGratiem": 1.2,
+      "KhaoNiewMaMuang": 1.2,
+      "Somtam": 1.2,
+      "GaiYang": 1.3,
+      "KaiThoon": 1.3,
+      "KaoMooDang": 1.4,
+      "StewedPorkLeg": 1.5,
+      "NamTokMoo": 1.7,
+      "KaiJeowMooSaap": 1.8
+    },
     "worst_dishes_211_MAE": {
       "TomKhaGai": 24.7,
       "TomYumGoong": 23.6,
@@ -22,7 +52,14 @@
       "FriedMusselPancakes": 22.6,
       "MassamanGai": 21.8,
       "Suki": 18.6,
-      "FriedKale": 16.8
+      "FriedKale": 16.8,
+      "PorkStickyNoodles": 16.5,
+      "Roast_duck": 9.7,
+      "GaengKeawWan": 9.4,
+      "GoongObWoonSen": 9.4,
+      "Yentafo": 9.3,
+      "KuayJab": 8.9,
+      "PadPakRuamMit": 8.7
     },
     "class_mIoU": 59.92,
     "class_IoU": {
@@ -36,6 +73,1168 @@
       "fruit": 76.59,
       "sweets": 56.62,
       "liquid": 33.27
+    },
+    "macro_dish_class_mIoU": 45.76,
+    "macro_dish_class_IoU": {
+      "background": 85.51,
+      "rice": 72.7,
+      "other_starch": 31.55,
+      "animal_protein": 68.77,
+      "egg": 46.08,
+      "plant_protein": 30.36,
+      "vegetable": 60.8,
+      "fruit": 19.51,
+      "sweets": 24.07,
+      "liquid": 18.21
+    },
+    "class_diagnostics": {
+      "background": {
+        "micro_iou": 85.18,
+        "macro_dish_iou": 85.51,
+        "n_dishes": 50,
+        "top_confusions": [
+          {
+            "pred": "liquid",
+            "pct": 4.3
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 2.2
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Joke",
+            "iou": 24.3,
+            "gt_px": 8957,
+            "pr_px": 18049
+          },
+          {
+            "dish": "BitterMelonSoup",
+            "iou": 42.8,
+            "gt_px": 4550,
+            "pr_px": 10054
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 54.9,
+            "gt_px": 23597,
+            "pr_px": 16824
+          }
+        ]
+      },
+      "rice": {
+        "micro_iou": 66.68,
+        "macro_dish_iou": 72.7,
+        "n_dishes": 13,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 20.7
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 2.5
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Joke",
+            "iou": 33.2,
+            "gt_px": 20341,
+            "pr_px": 12027
+          },
+          {
+            "dish": "GaengKeawWan",
+            "iou": 52.4,
+            "gt_px": 860,
+            "pr_px": 451
+          },
+          {
+            "dish": "PhatKaphrao",
+            "iou": 72.2,
+            "gt_px": 1921,
+            "pr_px": 1863
+          }
+        ]
+      },
+      "other_starch": {
+        "micro_iou": 37.58,
+        "macro_dish_iou": 31.55,
+        "n_dishes": 18,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 13.9
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 11.8
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "GaengKeawWan",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1959
+          },
+          {
+            "dish": "MassamanGai",
+            "iou": 0.0,
+            "gt_px": 1026,
+            "pr_px": 0
+          },
+          {
+            "dish": "PorkStickyNoodles",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3234
+          }
+        ]
+      },
+      "animal_protein": {
+        "micro_iou": 78.74,
+        "macro_dish_iou": 68.77,
+        "n_dishes": 47,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 2.8
+          },
+          {
+            "pred": "egg",
+            "pct": 2.6
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaiJeowMooSaap",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3198
+          },
+          {
+            "dish": "KaiThoon",
+            "iou": 0.0,
+            "gt_px": 275,
+            "pr_px": 0
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 0.0,
+            "gt_px": 283,
+            "pr_px": 1726
+          }
+        ]
+      },
+      "egg": {
+        "micro_iou": 61.93,
+        "macro_dish_iou": 46.08,
+        "n_dishes": 23,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 14.2
+          },
+          {
+            "pred": "vegetable",
+            "pct": 3.0
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "BooPadPongali",
+            "iou": 0.0,
+            "gt_px": 8988,
+            "pr_px": 0
+          },
+          {
+            "dish": "Dumpling",
+            "iou": 0.0,
+            "gt_px": 41,
+            "pr_px": 6466
+          },
+          {
+            "dish": "FriedMusselPancakes",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 956
+          }
+        ]
+      },
+      "plant_protein": {
+        "micro_iou": 31.09,
+        "macro_dish_iou": 30.36,
+        "n_dishes": 7,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 23.5
+          },
+          {
+            "pred": "other_starch",
+            "pct": 16.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "EggsStewed",
+            "iou": 0.0,
+            "gt_px": 2092,
+            "pr_px": 187
+          },
+          {
+            "dish": "Yentafo",
+            "iou": 0.0,
+            "gt_px": 696,
+            "pr_px": 0
+          },
+          {
+            "dish": "KkaoKlukKaphi",
+            "iou": 1.4,
+            "gt_px": 7,
+            "pr_px": 509
+          }
+        ]
+      },
+      "vegetable": {
+        "micro_iou": 71.56,
+        "macro_dish_iou": 60.8,
+        "n_dishes": 48,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 9.4
+          },
+          {
+            "pred": "other_starch",
+            "pct": 5.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Dumpling",
+            "iou": 0.0,
+            "gt_px": 59,
+            "pr_px": 3751
+          },
+          {
+            "dish": "KhaoNiewMaMuang",
+            "iou": 0.0,
+            "gt_px": 252,
+            "pr_px": 0
+          },
+          {
+            "dish": "BooPadPongali",
+            "iou": 16.9,
+            "gt_px": 2024,
+            "pr_px": 436
+          }
+        ]
+      },
+      "fruit": {
+        "micro_iou": 76.59,
+        "macro_dish_iou": 19.51,
+        "n_dishes": 5,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 2.9
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KkaoKlukKaphi",
+            "iou": 3.1,
+            "gt_px": 271,
+            "pr_px": 1235
+          },
+          {
+            "dish": "KhaoNiewMaMuang",
+            "iou": 93.2,
+            "gt_px": 8489,
+            "pr_px": 9034
+          }
+        ]
+      },
+      "sweets": {
+        "micro_iou": 56.62,
+        "macro_dish_iou": 24.07,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "fruit",
+            "pct": 20.0
+          },
+          {
+            "pred": "egg",
+            "pct": 7.0
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Roast_duck",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 250
+          },
+          {
+            "dish": "KhaoNiewMaMuang",
+            "iou": 72.2,
+            "gt_px": 1436,
+            "pr_px": 1042
+          }
+        ]
+      },
+      "liquid": {
+        "micro_iou": 33.27,
+        "macro_dish_iou": 18.21,
+        "n_dishes": 24,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 37.2
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 4.2
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "BooPadPongali",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1395
+          },
+          {
+            "dish": "CurriedFishCake",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 322
+          },
+          {
+            "dish": "FriedKale",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3741
+          }
+        ]
+      }
+    }
+  },
+  "thai_everyday_clean": {
+    "n": 105,
+    "plate_group_mIoU": 80.94,
+    "plate_group_IoU": {
+      "background": 92.28,
+      "protein": 85.98,
+      "carb": 69.58,
+      "veg": 78.19,
+      "fruit": 78.69
+    },
+    "macro_dish_plate_group_mIoU": 64.12,
+    "macro_dish_plate_group_IoU": {
+      "background": 92.12,
+      "protein": 82.52,
+      "carb": 61.57,
+      "veg": 64.29,
+      "fruit": 20.12
+    },
+    "ratio_211_MAE_pp": 3.91,
+    "ratio_211_MAE_median_pp": 1.6,
+    "pass_rates_211": {
+      "within_5pp_pct": 76.2,
+      "within_10pp_pct": 88.6,
+      "bad_over_20pp_pct": 2.9
+    },
+    "best_dishes_211_MAE": {
+      "GoongPao": 0.0,
+      "PadPakBung": 0.0,
+      "Roast_fish": 0.0,
+      "EggsStewed": 0.6,
+      "CurriedFishCake": 0.7,
+      "KuaKling": 1.1,
+      "KhaoMooTodGratiem": 1.2,
+      "KhaoNiewMaMuang": 1.2,
+      "Somtam": 1.2,
+      "GaiYang": 1.3,
+      "KaiThoon": 1.3,
+      "KaoMooDang": 1.4,
+      "StewedPorkLeg": 1.5,
+      "NamTokMoo": 1.7,
+      "KaiJeowMooSaap": 1.8
+    },
+    "worst_dishes_211_MAE": {
+      "FriedKale": 16.8,
+      "Roast_duck": 9.7,
+      "GoongObWoonSen": 9.4,
+      "PadPakRuamMit": 8.7,
+      "PadThai": 8.5,
+      "KhanomJeenNamYaKati": 8.4,
+      "Dumpling": 8.2,
+      "LarbMoo": 7.2,
+      "SonInLawEggs": 6.1,
+      "PhatKaphrao": 5.3,
+      "KhaoMokGai": 4.8,
+      "KkaoKlukKaphi": 4.4,
+      "MooSatay": 4.4,
+      "HoyKraeng": 4.0,
+      "FriedChicken": 3.8
+    },
+    "class_mIoU": 64.57,
+    "class_IoU": {
+      "background": 91.8,
+      "rice": 87.0,
+      "other_starch": 51.46,
+      "animal_protein": 83.03,
+      "egg": 70.21,
+      "plant_protein": 20.36,
+      "vegetable": 78.19,
+      "fruit": 76.65,
+      "sweets": 56.62,
+      "liquid": 30.4
+    },
+    "macro_dish_class_mIoU": 47.52,
+    "macro_dish_class_IoU": {
+      "background": 91.64,
+      "rice": 77.16,
+      "other_starch": 46.16,
+      "animal_protein": 72.73,
+      "egg": 58.42,
+      "plant_protein": 12.53,
+      "vegetable": 64.28,
+      "fruit": 19.51,
+      "sweets": 24.07,
+      "liquid": 8.66
+    },
+    "class_diagnostics": {
+      "background": {
+        "micro_iou": 91.8,
+        "macro_dish_iou": 91.64,
+        "n_dishes": 35,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 2.3
+          },
+          {
+            "pred": "egg",
+            "pct": 1.6
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaiThoon",
+            "iou": 71.4,
+            "gt_px": 19132,
+            "pr_px": 13739
+          },
+          {
+            "dish": "FriedKale",
+            "iou": 74.0,
+            "gt_px": 15358,
+            "pr_px": 11406
+          },
+          {
+            "dish": "KhanomJeenNamYaKati",
+            "iou": 75.0,
+            "gt_px": 12866,
+            "pr_px": 15606
+          }
+        ]
+      },
+      "rice": {
+        "micro_iou": 87.0,
+        "macro_dish_iou": 77.16,
+        "n_dishes": 10,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 2.8
+          },
+          {
+            "pred": "vegetable",
+            "pct": 1.6
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "PhatKaphrao",
+            "iou": 72.2,
+            "gt_px": 1921,
+            "pr_px": 1863
+          },
+          {
+            "dish": "KaoManGai",
+            "iou": 78.8,
+            "gt_px": 3127,
+            "pr_px": 3457
+          },
+          {
+            "dish": "KhaoMokGai",
+            "iou": 80.4,
+            "gt_px": 3741,
+            "pr_px": 4171
+          }
+        ]
+      },
+      "other_starch": {
+        "micro_iou": 51.46,
+        "macro_dish_iou": 46.16,
+        "n_dishes": 10,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 13.6
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 10.4
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Somtam",
+            "iou": 0.0,
+            "gt_px": 378,
+            "pr_px": 0
+          },
+          {
+            "dish": "PadYordMala",
+            "iou": 0.7,
+            "gt_px": 3,
+            "pr_px": 420
+          },
+          {
+            "dish": "FriedKale",
+            "iou": 42.0,
+            "gt_px": 3363,
+            "pr_px": 1413
+          }
+        ]
+      },
+      "animal_protein": {
+        "micro_iou": 83.03,
+        "macro_dish_iou": 72.73,
+        "n_dishes": 32,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 2.9
+          },
+          {
+            "pred": "egg",
+            "pct": 2.7
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaiJeowMooSaap",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3198
+          },
+          {
+            "dish": "KaiThoon",
+            "iou": 0.0,
+            "gt_px": 275,
+            "pr_px": 0
+          },
+          {
+            "dish": "PadPakRuamMit",
+            "iou": 0.1,
+            "gt_px": 11,
+            "pr_px": 3261
+          }
+        ]
+      },
+      "egg": {
+        "micro_iou": 70.21,
+        "macro_dish_iou": 58.42,
+        "n_dishes": 15,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 4.9
+          },
+          {
+            "pred": "vegetable",
+            "pct": 1.8
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Dumpling",
+            "iou": 0.0,
+            "gt_px": 41,
+            "pr_px": 6466
+          },
+          {
+            "dish": "GoongObWoonSen",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1230
+          },
+          {
+            "dish": "GoongPao",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 444
+          }
+        ]
+      },
+      "plant_protein": {
+        "micro_iou": 20.36,
+        "macro_dish_iou": 12.53,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 30.9
+          },
+          {
+            "pred": "other_starch",
+            "pct": 25.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "EggsStewed",
+            "iou": 0.0,
+            "gt_px": 2092,
+            "pr_px": 187
+          },
+          {
+            "dish": "KkaoKlukKaphi",
+            "iou": 1.4,
+            "gt_px": 7,
+            "pr_px": 509
+          },
+          {
+            "dish": "PadThai",
+            "iou": 36.2,
+            "gt_px": 2426,
+            "pr_px": 2388
+          }
+        ]
+      },
+      "vegetable": {
+        "micro_iou": 78.19,
+        "macro_dish_iou": 64.28,
+        "n_dishes": 33,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 7.2
+          },
+          {
+            "pred": "other_starch",
+            "pct": 1.9
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Dumpling",
+            "iou": 0.0,
+            "gt_px": 59,
+            "pr_px": 3751
+          },
+          {
+            "dish": "KhaoNiewMaMuang",
+            "iou": 0.0,
+            "gt_px": 252,
+            "pr_px": 0
+          },
+          {
+            "dish": "FriedChicken",
+            "iou": 23.9,
+            "gt_px": 867,
+            "pr_px": 1240
+          }
+        ]
+      },
+      "fruit": {
+        "micro_iou": 76.65,
+        "macro_dish_iou": 19.51,
+        "n_dishes": 5,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 2.9
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KkaoKlukKaphi",
+            "iou": 3.1,
+            "gt_px": 271,
+            "pr_px": 1235
+          },
+          {
+            "dish": "KhaoNiewMaMuang",
+            "iou": 93.2,
+            "gt_px": 8489,
+            "pr_px": 9034
+          }
+        ]
+      },
+      "sweets": {
+        "micro_iou": 56.62,
+        "macro_dish_iou": 24.07,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "fruit",
+            "pct": 20.0
+          },
+          {
+            "pred": "egg",
+            "pct": 7.0
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Roast_duck",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 250
+          },
+          {
+            "dish": "KhaoNiewMaMuang",
+            "iou": 72.2,
+            "gt_px": 1436,
+            "pr_px": 1042
+          }
+        ]
+      },
+      "liquid": {
+        "micro_iou": 30.4,
+        "macro_dish_iou": 8.66,
+        "n_dishes": 12,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 35.4
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 3.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "CurriedFishCake",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 322
+          },
+          {
+            "dish": "FriedKale",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3741
+          },
+          {
+            "dish": "GrilledQquid",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 408
+          }
+        ]
+      }
+    }
+  },
+  "thai_complex_soup_mixed": {
+    "n": 44,
+    "plate_group_mIoU": 54.36,
+    "plate_group_IoU": {
+      "background": 75.51,
+      "protein": 73.41,
+      "carb": 25.37,
+      "veg": 57.49,
+      "fruit": 40.0
+    },
+    "macro_dish_plate_group_mIoU": 55.71,
+    "macro_dish_plate_group_IoU": {
+      "background": 78.84,
+      "protein": 65.96,
+      "carb": 24.55,
+      "veg": 53.47,
+      "fruit": null
+    },
+    "ratio_211_MAE_pp": 15.17,
+    "ratio_211_MAE_median_pp": 9.8,
+    "pass_rates_211": {
+      "within_5pp_pct": 36.4,
+      "within_10pp_pct": 50.0,
+      "bad_over_20pp_pct": 27.3
+    },
+    "best_dishes_211_MAE": {
+      "BooPadPongali": 5.5,
+      "GaengJued": 7.0,
+      "BitterMelonSoup": 7.4,
+      "KuayTeowReua": 8.1,
+      "KuayJab": 8.9,
+      "Yentafo": 9.3,
+      "GaengKeawWan": 9.4,
+      "PorkStickyNoodles": 16.5,
+      "Suki": 18.6,
+      "MassamanGai": 21.8,
+      "FriedMusselPancakes": 22.6,
+      "Joke": 23.0,
+      "YamWoonSen": 23.3,
+      "TomYumGoong": 23.6,
+      "TomKhaGai": 24.7
+    },
+    "worst_dishes_211_MAE": {
+      "TomKhaGai": 24.7,
+      "TomYumGoong": 23.6,
+      "YamWoonSen": 23.3,
+      "Joke": 23.0,
+      "FriedMusselPancakes": 22.6,
+      "MassamanGai": 21.8,
+      "Suki": 18.6,
+      "PorkStickyNoodles": 16.5,
+      "GaengKeawWan": 9.4,
+      "Yentafo": 9.3,
+      "KuayJab": 8.9,
+      "KuayTeowReua": 8.1,
+      "BitterMelonSoup": 7.4,
+      "GaengJued": 7.0,
+      "BooPadPongali": 5.5
+    },
+    "class_mIoU": 42.16,
+    "class_IoU": {
+      "background": 69.48,
+      "rice": 34.9,
+      "other_starch": 14.34,
+      "animal_protein": 63.76,
+      "egg": 20.48,
+      "plant_protein": 45.47,
+      "vegetable": 57.18,
+      "fruit": 40.0,
+      "sweets": null,
+      "liquid": 33.84
+    },
+    "macro_dish_class_mIoU": 43.78,
+    "macro_dish_class_IoU": {
+      "background": 71.22,
+      "rice": 57.83,
+      "other_starch": 13.29,
+      "animal_protein": 60.3,
+      "egg": 22.93,
+      "plant_protein": 43.73,
+      "vegetable": 53.15,
+      "fruit": null,
+      "sweets": null,
+      "liquid": 27.76
+    },
+    "class_diagnostics": {
+      "background": {
+        "micro_iou": 69.48,
+        "macro_dish_iou": 71.22,
+        "n_dishes": 15,
+        "top_confusions": [
+          {
+            "pred": "liquid",
+            "pct": 12.1
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 1.8
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Joke",
+            "iou": 24.3,
+            "gt_px": 8957,
+            "pr_px": 18049
+          },
+          {
+            "dish": "BitterMelonSoup",
+            "iou": 42.8,
+            "gt_px": 4550,
+            "pr_px": 10054
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 54.9,
+            "gt_px": 23597,
+            "pr_px": 16824
+          }
+        ]
+      },
+      "rice": {
+        "micro_iou": 34.9,
+        "macro_dish_iou": 57.83,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 55.4
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 2.1
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Joke",
+            "iou": 33.2,
+            "gt_px": 20341,
+            "pr_px": 12027
+          },
+          {
+            "dish": "GaengKeawWan",
+            "iou": 52.4,
+            "gt_px": 860,
+            "pr_px": 451
+          },
+          {
+            "dish": "TomYumGoong",
+            "iou": 87.8,
+            "gt_px": 513,
+            "pr_px": 460
+          }
+        ]
+      },
+      "other_starch": {
+        "micro_iou": 14.34,
+        "macro_dish_iou": 13.29,
+        "n_dishes": 8,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 17.7
+          },
+          {
+            "pred": "vegetable",
+            "pct": 15.4
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "GaengKeawWan",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1959
+          },
+          {
+            "dish": "MassamanGai",
+            "iou": 0.0,
+            "gt_px": 1026,
+            "pr_px": 0
+          },
+          {
+            "dish": "PorkStickyNoodles",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3234
+          }
+        ]
+      },
+      "animal_protein": {
+        "micro_iou": 63.76,
+        "macro_dish_iou": 60.3,
+        "n_dishes": 15,
+        "top_confusions": [
+          {
+            "pred": "liquid",
+            "pct": 3.4
+          },
+          {
+            "pred": "vegetable",
+            "pct": 2.7
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "TomKhaGai",
+            "iou": 0.0,
+            "gt_px": 283,
+            "pr_px": 1726
+          },
+          {
+            "dish": "Suki",
+            "iou": 37.1,
+            "gt_px": 4183,
+            "pr_px": 9299
+          },
+          {
+            "dish": "Joke",
+            "iou": 43.6,
+            "gt_px": 1959,
+            "pr_px": 1625
+          }
+        ]
+      },
+      "egg": {
+        "micro_iou": 20.48,
+        "macro_dish_iou": 22.93,
+        "n_dishes": 8,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 56.0
+          },
+          {
+            "pred": "vegetable",
+            "pct": 8.2
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "BooPadPongali",
+            "iou": 0.0,
+            "gt_px": 8988,
+            "pr_px": 0
+          },
+          {
+            "dish": "FriedMusselPancakes",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 956
+          },
+          {
+            "dish": "Suki",
+            "iou": 0.0,
+            "gt_px": 428,
+            "pr_px": 0
+          }
+        ]
+      },
+      "plant_protein": {
+        "micro_iou": 45.47,
+        "macro_dish_iou": 43.73,
+        "n_dishes": 4,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 17.9
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 15.7
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Yentafo",
+            "iou": 0.0,
+            "gt_px": 696,
+            "pr_px": 0
+          },
+          {
+            "dish": "GaengJued",
+            "iou": 32.2,
+            "gt_px": 1593,
+            "pr_px": 857
+          },
+          {
+            "dish": "YamWoonSen",
+            "iou": 70.9,
+            "gt_px": 1048,
+            "pr_px": 931
+          }
+        ]
+      },
+      "vegetable": {
+        "micro_iou": 57.18,
+        "macro_dish_iou": 53.15,
+        "n_dishes": 15,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 14.1
+          },
+          {
+            "pred": "other_starch",
+            "pct": 12.8
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "BooPadPongali",
+            "iou": 16.9,
+            "gt_px": 2024,
+            "pr_px": 436
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 36.8,
+            "gt_px": 3569,
+            "pr_px": 1819
+          },
+          {
+            "dish": "Suki",
+            "iou": 37.4,
+            "gt_px": 8850,
+            "pr_px": 3989
+          }
+        ]
+      },
+      "fruit": {
+        "micro_iou": 40.0,
+        "macro_dish_iou": null,
+        "n_dishes": 0,
+        "top_confusions": [
+          {
+            "pred": "other_starch",
+            "pct": 40.0
+          },
+          {
+            "pred": "vegetable",
+            "pct": 20.0
+          }
+        ],
+        "worst_dishes": []
+      },
+      "sweets": {
+        "micro_iou": null,
+        "macro_dish_iou": null,
+        "n_dishes": 0,
+        "top_confusions": [],
+        "worst_dishes": []
+      },
+      "liquid": {
+        "micro_iou": 33.84,
+        "macro_dish_iou": 27.76,
+        "n_dishes": 12,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 37.5
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 4.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "BooPadPongali",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1395
+          },
+          {
+            "dish": "Suki",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1167
+          },
+          {
+            "dish": "Yentafo",
+            "iou": 17.4,
+            "gt_px": 2241,
+            "pr_px": 3879
+          }
+        ]
+      }
     }
   },
   "thai_daily_test": {
@@ -48,8 +1247,38 @@
       "veg": 74.93,
       "fruit": 3.87
     },
+    "macro_dish_plate_group_mIoU": 55.37,
+    "macro_dish_plate_group_IoU": {
+      "background": 86.76,
+      "protein": 73.97,
+      "carb": 47.49,
+      "veg": 67.2,
+      "fruit": 1.45
+    },
     "ratio_211_MAE_pp": 7.88,
     "ratio_211_MAE_median_pp": 3.0,
+    "pass_rates_211": {
+      "within_5pp_pct": 61.8,
+      "within_10pp_pct": 76.4,
+      "bad_over_20pp_pct": 11.8
+    },
+    "best_dishes_211_MAE": {
+      "PadPakBung": 0.0,
+      "EggsStewed": 0.6,
+      "KuaKling": 1.1,
+      "KhaoMooTodGratiem": 1.2,
+      "Somtam": 1.2,
+      "GaiYang": 1.3,
+      "KaiThoon": 1.3,
+      "KaoMooDang": 1.4,
+      "StewedPorkLeg": 1.5,
+      "NamTokMoo": 1.7,
+      "KaiJeowMooSaap": 1.8,
+      "PadYordMala": 1.9,
+      "KorMooYang": 2.4,
+      "KaoManGai": 3.0,
+      "FriedChicken": 3.8
+    },
     "worst_dishes_211_MAE": {
       "TomKhaGai": 24.7,
       "TomYumGoong": 23.6,
@@ -58,7 +1287,14 @@
       "MassamanGai": 21.8,
       "Suki": 18.6,
       "FriedKale": 16.8,
-      "PorkStickyNoodles": 16.5
+      "PorkStickyNoodles": 16.5,
+      "GaengKeawWan": 9.4,
+      "Yentafo": 9.3,
+      "KuayJab": 8.9,
+      "PadPakRuamMit": 8.7,
+      "PadThai": 8.5,
+      "KhanomJeenNamYaKati": 8.4,
+      "KuayTeowReua": 8.1
     },
     "class_mIoU": 53.01,
     "class_IoU": {
@@ -72,6 +1308,331 @@
       "fruit": 3.87,
       "sweets": null,
       "liquid": 34.12
+    },
+    "macro_dish_class_mIoU": 48.18,
+    "macro_dish_class_IoU": {
+      "background": 83.21,
+      "rice": 77.09,
+      "other_starch": 23.43,
+      "animal_protein": 64.51,
+      "egg": 62.34,
+      "plant_protein": 30.36,
+      "vegetable": 67.06,
+      "fruit": 1.45,
+      "sweets": null,
+      "liquid": 24.17
+    },
+    "class_diagnostics": {
+      "background": {
+        "micro_iou": 82.57,
+        "macro_dish_iou": 83.21,
+        "n_dishes": 37,
+        "top_confusions": [
+          {
+            "pred": "liquid",
+            "pct": 5.5
+          },
+          {
+            "pred": "egg",
+            "pct": 1.6
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Joke",
+            "iou": 24.3,
+            "gt_px": 8957,
+            "pr_px": 18049
+          },
+          {
+            "dish": "BitterMelonSoup",
+            "iou": 42.8,
+            "gt_px": 4550,
+            "pr_px": 10054
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 54.9,
+            "gt_px": 23597,
+            "pr_px": 16824
+          }
+        ]
+      },
+      "rice": {
+        "micro_iou": 63.15,
+        "macro_dish_iou": 77.09,
+        "n_dishes": 11,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 23.6
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 2.5
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Joke",
+            "iou": 33.2,
+            "gt_px": 20341,
+            "pr_px": 12027
+          },
+          {
+            "dish": "GaengKeawWan",
+            "iou": 52.4,
+            "gt_px": 860,
+            "pr_px": 451
+          },
+          {
+            "dish": "PhatKaphrao",
+            "iou": 72.2,
+            "gt_px": 1921,
+            "pr_px": 1863
+          }
+        ]
+      },
+      "other_starch": {
+        "micro_iou": 34.99,
+        "macro_dish_iou": 23.43,
+        "n_dishes": 14,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 12.3
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 10.7
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "GaengKeawWan",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 1959
+          },
+          {
+            "dish": "MassamanGai",
+            "iou": 0.0,
+            "gt_px": 1026,
+            "pr_px": 0
+          },
+          {
+            "dish": "PorkStickyNoodles",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3234
+          }
+        ]
+      },
+      "animal_protein": {
+        "micro_iou": 78.11,
+        "macro_dish_iou": 64.51,
+        "n_dishes": 35,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 2.5
+          },
+          {
+            "pred": "other_starch",
+            "pct": 1.4
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaiJeowMooSaap",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3198
+          },
+          {
+            "dish": "KaiThoon",
+            "iou": 0.0,
+            "gt_px": 275,
+            "pr_px": 0
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 0.0,
+            "gt_px": 283,
+            "pr_px": 1726
+          }
+        ]
+      },
+      "egg": {
+        "micro_iou": 74.38,
+        "macro_dish_iou": 62.34,
+        "n_dishes": 17,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 5.4
+          },
+          {
+            "pred": "vegetable",
+            "pct": 3.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "Suki",
+            "iou": 0.0,
+            "gt_px": 428,
+            "pr_px": 0
+          },
+          {
+            "dish": "Yentafo",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 713
+          },
+          {
+            "dish": "Joke",
+            "iou": 0.5,
+            "gt_px": 1668,
+            "pr_px": 37
+          }
+        ]
+      },
+      "plant_protein": {
+        "micro_iou": 31.09,
+        "macro_dish_iou": 30.36,
+        "n_dishes": 7,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 23.5
+          },
+          {
+            "pred": "other_starch",
+            "pct": 16.3
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "EggsStewed",
+            "iou": 0.0,
+            "gt_px": 2092,
+            "pr_px": 187
+          },
+          {
+            "dish": "Yentafo",
+            "iou": 0.0,
+            "gt_px": 696,
+            "pr_px": 0
+          },
+          {
+            "dish": "KkaoKlukKaphi",
+            "iou": 1.4,
+            "gt_px": 7,
+            "pr_px": 509
+          }
+        ]
+      },
+      "vegetable": {
+        "micro_iou": 74.78,
+        "macro_dish_iou": 67.06,
+        "n_dishes": 37,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 7.7
+          },
+          {
+            "pred": "other_starch",
+            "pct": 5.4
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "FriedChicken",
+            "iou": 23.9,
+            "gt_px": 867,
+            "pr_px": 1240
+          },
+          {
+            "dish": "SonInLawEggs",
+            "iou": 36.3,
+            "gt_px": 2025,
+            "pr_px": 2064
+          },
+          {
+            "dish": "TomKhaGai",
+            "iou": 36.8,
+            "gt_px": 3569,
+            "pr_px": 1819
+          }
+        ]
+      },
+      "fruit": {
+        "micro_iou": 3.87,
+        "macro_dish_iou": 1.45,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 65.2
+          },
+          {
+            "pred": "egg",
+            "pct": 8.0
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KkaoKlukKaphi",
+            "iou": 3.1,
+            "gt_px": 271,
+            "pr_px": 1235
+          }
+        ]
+      },
+      "sweets": {
+        "micro_iou": null,
+        "macro_dish_iou": null,
+        "n_dishes": 0,
+        "top_confusions": [],
+        "worst_dishes": []
+      },
+      "liquid": {
+        "micro_iou": 34.12,
+        "macro_dish_iou": 24.17,
+        "n_dishes": 18,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 37.2
+          },
+          {
+            "pred": "animal_protein",
+            "pct": 4.2
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "FriedKale",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 3741
+          },
+          {
+            "dish": "KhaoMokGai",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 778
+          },
+          {
+            "dish": "KorMooYang",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 479
+          }
+        ]
+      }
     }
   },
   "foodcal_test": {
@@ -84,8 +1645,27 @@
       "veg": 83.51,
       "fruit": 0.0
     },
+    "macro_dish_plate_group_mIoU": 70.01,
+    "macro_dish_plate_group_IoU": {
+      "background": 95.45,
+      "protein": 89.42,
+      "carb": 79.35,
+      "veg": 85.84,
+      "fruit": 0.0
+    },
     "ratio_211_MAE_pp": 3.19,
     "ratio_211_MAE_median_pp": 1.98,
+    "pass_rates_211": {
+      "within_5pp_pct": 78.8,
+      "within_10pp_pct": 95.5,
+      "bad_over_20pp_pct": 0.0
+    },
+    "best_dishes_211_MAE": {
+      "KhaoMooTodGratiem": 1.2,
+      "KaoMooDang": 2.3,
+      "StewedPorkLeg": 3.7,
+      "KaoManGai": 3.8
+    },
     "worst_dishes_211_MAE": {
       "KaoManGai": 3.8,
       "StewedPorkLeg": 3.7,
@@ -104,6 +1684,265 @@
       "fruit": 0.0,
       "sweets": null,
       "liquid": 39.77
+    },
+    "macro_dish_class_mIoU": 53.2,
+    "macro_dish_class_IoU": {
+      "background": 95.32,
+      "rice": 79.69,
+      "other_starch": 0.0,
+      "animal_protein": 89.11,
+      "egg": 53.3,
+      "plant_protein": null,
+      "vegetable": 85.83,
+      "fruit": 0.0,
+      "sweets": null,
+      "liquid": 22.39
+    },
+    "class_diagnostics": {
+      "background": {
+        "micro_iou": 95.36,
+        "macro_dish_iou": 95.32,
+        "n_dishes": 4,
+        "top_confusions": [
+          {
+            "pred": "rice",
+            "pct": 1.0
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaoMooDang",
+            "iou": 94.4,
+            "gt_px": 121733,
+            "pr_px": 121068
+          },
+          {
+            "dish": "KaoManGai",
+            "iou": 95.4,
+            "gt_px": 117172,
+            "pr_px": 114824
+          },
+          {
+            "dish": "KhaoMooTodGratiem",
+            "iou": 95.7,
+            "gt_px": 30086,
+            "pr_px": 29687
+          }
+        ]
+      },
+      "rice": {
+        "micro_iou": 80.94,
+        "macro_dish_iou": 79.69,
+        "n_dishes": 4,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 8.7
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaoManGai",
+            "iou": 74.3,
+            "gt_px": 24501,
+            "pr_px": 20946
+          },
+          {
+            "dish": "KhaoMooTodGratiem",
+            "iou": 77.7,
+            "gt_px": 6834,
+            "pr_px": 7360
+          },
+          {
+            "dish": "StewedPorkLeg",
+            "iou": 80.5,
+            "gt_px": 40976,
+            "pr_px": 44840
+          }
+        ]
+      },
+      "other_starch": {
+        "micro_iou": 0.0,
+        "macro_dish_iou": 0.0,
+        "n_dishes": 1,
+        "top_confusions": [],
+        "worst_dishes": [
+          {
+            "dish": "KaoManGai",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 556
+          }
+        ]
+      },
+      "animal_protein": {
+        "micro_iou": 88.64,
+        "macro_dish_iou": 89.11,
+        "n_dishes": 4,
+        "top_confusions": [
+          {
+            "pred": "rice",
+            "pct": 1.5
+          },
+          {
+            "pred": "vegetable",
+            "pct": 1.2
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaoManGai",
+            "iou": 84.8,
+            "gt_px": 49350,
+            "pr_px": 52742
+          },
+          {
+            "dish": "KaoMooDang",
+            "iou": 89.1,
+            "gt_px": 69381,
+            "pr_px": 70868
+          },
+          {
+            "dish": "StewedPorkLeg",
+            "iou": 89.5,
+            "gt_px": 88192,
+            "pr_px": 91582
+          }
+        ]
+      },
+      "egg": {
+        "micro_iou": 79.94,
+        "macro_dish_iou": 53.3,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "vegetable",
+            "pct": 3.3
+          },
+          {
+            "pred": "background",
+            "pct": 3.0
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaoManGai",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 326
+          },
+          {
+            "dish": "KaoMooDang",
+            "iou": 75.2,
+            "gt_px": 12898,
+            "pr_px": 11856
+          },
+          {
+            "dish": "StewedPorkLeg",
+            "iou": 84.7,
+            "gt_px": 17504,
+            "pr_px": 18699
+          }
+        ]
+      },
+      "plant_protein": {
+        "micro_iou": 0.0,
+        "macro_dish_iou": null,
+        "n_dishes": 0,
+        "top_confusions": [],
+        "worst_dishes": []
+      },
+      "vegetable": {
+        "micro_iou": 83.51,
+        "macro_dish_iou": 85.83,
+        "n_dishes": 4,
+        "top_confusions": [
+          {
+            "pred": "animal_protein",
+            "pct": 3.8
+          },
+          {
+            "pred": "rice",
+            "pct": 2.6
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "StewedPorkLeg",
+            "iou": 77.7,
+            "gt_px": 47990,
+            "pr_px": 45149
+          },
+          {
+            "dish": "KaoMooDang",
+            "iou": 86.8,
+            "gt_px": 39566,
+            "pr_px": 39920
+          },
+          {
+            "dish": "KhaoMooTodGratiem",
+            "iou": 88.7,
+            "gt_px": 5395,
+            "pr_px": 5372
+          }
+        ]
+      },
+      "fruit": {
+        "micro_iou": 0.0,
+        "macro_dish_iou": 0.0,
+        "n_dishes": 1,
+        "top_confusions": [],
+        "worst_dishes": [
+          {
+            "dish": "StewedPorkLeg",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 774
+          }
+        ]
+      },
+      "sweets": {
+        "micro_iou": null,
+        "macro_dish_iou": null,
+        "n_dishes": 0,
+        "top_confusions": [],
+        "worst_dishes": []
+      },
+      "liquid": {
+        "micro_iou": 39.77,
+        "macro_dish_iou": 22.39,
+        "n_dishes": 3,
+        "top_confusions": [
+          {
+            "pred": "background",
+            "pct": 26.4
+          },
+          {
+            "pred": "rice",
+            "pct": 1.9
+          }
+        ],
+        "worst_dishes": [
+          {
+            "dish": "KaoMooDang",
+            "iou": 0.0,
+            "gt_px": 0,
+            "pr_px": 349
+          },
+          {
+            "dish": "StewedPorkLeg",
+            "iou": 1.7,
+            "gt_px": 1658,
+            "pr_px": 1976
+          },
+          {
+            "dish": "KaoManGai",
+            "iou": 65.5,
+            "gt_px": 3916,
+            "pr_px": 5736
+          }
+        ]
+      }
     }
   },
   "foodseg103_val": {
@@ -118,6 +1957,11 @@
     },
     "ratio_211_MAE_pp": 8.3,
     "ratio_211_MAE_median_pp": 2.6,
+    "pass_rates_211": {
+      "within_5pp_pct": 60.1,
+      "within_10pp_pct": 73.1,
+      "bad_over_20pp_pct": 14.1
+    },
     "class_mIoU": 64.86,
     "class_IoU": {
       "background": 89.81,
@@ -144,5 +1988,5 @@
     "n": 50,
     "recognised_as_food_pct": 100.0
   },
-  "cpu_ms_median": 601.6
+  "cpu_ms_median": 610.5
 }
