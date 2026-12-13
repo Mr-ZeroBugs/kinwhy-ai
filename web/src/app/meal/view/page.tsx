@@ -4,9 +4,11 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 import { MealDetailClient } from "@/components/meal-detail-client";
 
 function MealViewInner() {
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const id = searchParams.get("id")?.trim() ?? "";
 
@@ -17,21 +19,21 @@ function MealViewInner() {
           <Link
             href="/history"
             className="inline-flex min-w-[60px] items-center gap-0.5 text-[15px] font-medium text-primary"
-            aria-label="ย้อนกลับ"
+            aria-label={t("ย้อนกลับ", "Back")}
           >
             <ChevronLeft className="h-5 w-5 -ml-1" />
-            <span className="sr-only">กลับ</span>
+            <span className="sr-only">{t("กลับ", "Back")}</span>
           </Link>
-          <h1 className="font-head text-[17px] font-semibold text-foreground">ผลวิเคราะห์</h1>
+          <h1 className="font-head text-[17px] font-semibold text-foreground">{t("ผลวิเคราะห์", "Analysis")}</h1>
           <span className="min-w-[60px]" />
         </header>
         <div className="ceramic-card space-y-4 rounded-[20px] px-5 py-10 text-center">
-          <p className="font-head text-base font-semibold text-foreground">ไม่พบข้อมูลมื้ออาหารนี้</p>
+          <p className="font-head text-base font-semibold text-foreground">{t("ไม่พบข้อมูลมื้ออาหารนี้", "Meal not found")}</p>
           <Link
             href="/history"
             className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground"
           >
-            กลับไปหน้าประวัติ
+            {t("กลับไปหน้าประวัติ", "Back to History")}
           </Link>
         </div>
       </div>

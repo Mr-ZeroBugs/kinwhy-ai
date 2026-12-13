@@ -13,6 +13,7 @@ import {
   Sparkles,
   Wheat,
 } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 import { MealMediaImg } from "@/components/meal-media-img";
 import { NutritionOverview } from "@/components/nutrition-overview";
 import { dailyBalance, dominantGroup, getProfile, type ProfileId } from "@/lib/plate";
@@ -20,15 +21,6 @@ import { mealHref } from "@/lib/routes";
 import type { CaregiverLink, StoredMeal } from "@/lib/store";
 
 type FilterMode = "all" | "balanced" | "veg" | "carb" | "protein" | "snack";
-
-const FILTERS: { id: FilterMode; title: string }[] = [
-  { id: "all", title: "ทั้งหมด" },
-  { id: "balanced", title: "ครบ 3 หมวด" },
-  { id: "veg", title: "เน้นผัก" },
-  { id: "carb", title: "เน้นแป้ง" },
-  { id: "protein", title: "โปรตีน" },
-  { id: "snack", title: "ของว่าง" },
-];
 
 function startOfDayKey(ts: number): string {
   const d = new Date(ts);
@@ -56,10 +48,20 @@ export function PatientProfileModal({
   onNotify?: (msg: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"photos" | "overview">("photos");
   const [activeHighlight, setActiveHighlight] = useState<FilterMode>("all");
   const [showRename, setShowRename] = useState(false);
   const [renameDraft, setRenameDraft] = useState(nickname);
+
+  const FILTERS: { id: FilterMode; title: string }[] = [
+    { id: "all", title: t("ทั้งหมด", "All") },
+    { id: "balanced", title: t("ครบ 3 หมวด", "Balanced") },
+    { id: "veg", title: t("เน้นผัก", "Veg") },
+    { id: "carb", title: t("เน้นแป้ง", "Carbs") },
+    { id: "protein", title: t("โปรตีน", "Protein") },
+    { id: "snack", title: t("ของว่าง", "Snacks") },
+  ];
 
   const prof = getProfile(profileId);
 
@@ -142,7 +144,7 @@ export function PatientProfileModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิด"
+            aria-label={t("ปิด", "Close")}
             className="grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground transition-transform active:scale-95"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -158,16 +160,19 @@ export function PatientProfileModal({
         {/* Inline Nickname Editor */}
         {showRename && (
           <div className="mx-5 ceramic-card space-y-2.5 rounded-[20px] p-4">
-            <p className="text-xs font-semibold text-foreground">ตั้งชื่อเล่นช่วยจำ</p>
+            <p className="text-xs font-semibold text-foreground">{t("ตั้งชื่อเล่นช่วยจำ", "Set nickname")}</p>
             <input
               type="text"
               value={renameDraft}
               onChange={(e) => setRenameDraft(e.target.value)}
-              placeholder="เช่น คุณคิงคนไข้, แม่ที่บ้าน"
+              placeholder={t("เช่น คุณคิงคนไข้, แม่ที่บ้าน", "e.g., Mom, Grandpa")}
               className="h-11 w-full rounded-[12px] border border-border bg-(--pill) px-3 text-sm text-foreground outline-none"
             />
             <p className="text-[11px] text-muted-foreground">
-              จะแสดงเป็น #ชื่อเล่น เฉพาะในเครื่องของคุณ (ลบข้อความออกเพื่อล้างชื่อเล่น)
+              {t(
+                "จะแสดงเป็น #ชื่อเล่น เฉพาะในเครื่องของคุณ (ลบข้อความออกเพื่อล้างชื่อเล่น)",
+                "Shown as #nickname on this device only (clear text to remove).",
+              )}
             </p>
             <div className="flex gap-2">
               <button
@@ -178,14 +183,14 @@ export function PatientProfileModal({
                 }}
                 className="h-9 flex-1 cursor-pointer rounded-full bg-primary text-xs font-semibold text-primary-foreground"
               >
-                บันทึก
+                {t("บันทึก", "Save")}
               </button>
               <button
                 type="button"
                 onClick={() => setShowRename(false)}
                 className="h-9 cursor-pointer rounded-full bg-(--pill) px-4 text-xs font-semibold text-foreground"
               >
-                ยกเลิก
+                {t("ยกเลิก", "Cancel")}
               </button>
             </div>
           </div>
@@ -213,10 +218,10 @@ export function PatientProfileModal({
                       : "cursor-pointer rounded-full border border-border bg-(--pill) px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
                   }
                 >
-                  {nicknameTag ?? "+ ตั้งชื่อเล่น"}
+                  {nicknameTag ?? t("+ ตั้งชื่อเล่น", "+ Nickname")}
                 </button>
                 <span className="num rounded-full bg-(--pill) px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
-                  รหัส {link.invite_code}
+                  {t(`รหัส ${link.invite_code}`, `Code ${link.invite_code}`)}
                 </span>
               </div>
             </div>
@@ -226,17 +231,17 @@ export function PatientProfileModal({
                 <p className="num text-[17px] font-bold leading-tight text-foreground">
                   {allFoodMeals.length}
                 </p>
-                <p className="text-[11px] font-medium text-muted-foreground">มื้อทั้งหมด</p>
+                <p className="text-[11px] font-medium text-muted-foreground">{t("มื้อทั้งหมด", "Total meals")}</p>
               </div>
               <div>
                 <p className="num text-[17px] font-bold leading-tight text-foreground">
                   {lifetimeAvg !== null ? `${lifetimeAvg}%` : "—"}
                 </p>
-                <p className="text-[11px] font-medium text-muted-foreground">เฉลี่ยรวม</p>
+                <p className="text-[11px] font-medium text-muted-foreground">{t("เฉลี่ยรวม", "Overall avg")}</p>
               </div>
               <div>
                 <p className="num text-[17px] font-bold leading-tight text-foreground">{activeDays}</p>
-                <p className="text-[11px] font-medium text-muted-foreground">วันที่บันทึก</p>
+                <p className="text-[11px] font-medium text-muted-foreground">{t("วันที่บันทึก", "Days logged")}</p>
               </div>
             </div>
           </div>
@@ -286,7 +291,7 @@ export function PatientProfileModal({
             <button
               type="button"
               onClick={() => setActiveTab("photos")}
-              aria-label="รูปอาหาร"
+              aria-label={t("รูปอาหาร", "Meal photos")}
               className="flex cursor-pointer flex-col items-center"
             >
               <span className="py-2.5">
@@ -306,7 +311,7 @@ export function PatientProfileModal({
             <button
               type="button"
               onClick={() => setActiveTab("overview")}
-              aria-label="ภาพรวม"
+              aria-label={t("ภาพรวม", "Overview")}
               className="flex cursor-pointer flex-col items-center"
             >
               <span className="py-2.5">
@@ -331,8 +336,8 @@ export function PatientProfileModal({
           filteredMeals.length === 0 ? (
             <div className="space-y-2.5 px-5 py-11 text-center">
               <ImageIcon className="mx-auto h-8 w-8 text-muted-foreground/55" strokeWidth={1.5} />
-              <p className="text-sm font-semibold text-foreground">ยังไม่มีภาพอาหารในหมวดนี้</p>
-              <p className="text-xs text-muted-foreground">โปรไฟล์ {prof.code}</p>
+              <p className="text-sm font-semibold text-foreground">{t("ยังไม่มีภาพอาหารในหมวดนี้", "No meal photos in this category")}</p>
+              <p className="text-xs text-muted-foreground">{t(`โปรไฟล์ ${prof.code}`, `Profile ${prof.code}`)}</p>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-0.5">
@@ -346,12 +351,12 @@ export function PatientProfileModal({
                     blob={meal.photoBlob}
                     fallbackSrc={meal.photoSrc}
                     storagePath={meal.photoPath}
-                    alt="ภาพอาหาร"
+                    alt={t("ภาพอาหาร", "Meal photo")}
                     className="h-full w-full"
                   />
                   {meal.mealType !== "main_meal" && (
                     <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      รอง
+                      {t("รอง", "Snack")}
                     </span>
                   )}
                 </Link>

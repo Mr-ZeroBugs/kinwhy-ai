@@ -23,13 +23,15 @@ enum CloudAnalyzerError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingURL:
-            return "ยังไม่ได้ตั้งค่า Cloud API URL ในหน้าตั้งค่า"
+            return L10n.t("ยังไม่ได้ตั้งค่า Cloud API URL ในหน้าตั้งค่า", "Cloud API URL is not configured in Settings")
         case .invalidURL:
-            return "Cloud API URL ไม่ถูกต้อง"
+            return L10n.t("Cloud API URL ไม่ถูกต้อง", "Invalid Cloud API URL")
         case .serverError(let code, let detail):
-            return detail.isEmpty ? "Cloud ตอบกลับรหัส \(code)" : "Cloud (\(code)): \(detail)"
+            return detail.isEmpty
+                ? L10n.t("Cloud ตอบกลับรหัส \(code)", "Cloud returned status \(code)")
+                : "Cloud (\(code)): \(detail)"
         case .invalidResponse:
-            return "รูปแบบคำตอบจาก Cloud ไม่ถูกต้อง"
+            return L10n.t("รูปแบบคำตอบจาก Cloud ไม่ถูกต้อง", "Invalid response from Cloud")
         }
     }
 }

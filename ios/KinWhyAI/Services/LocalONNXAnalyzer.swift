@@ -8,9 +8,9 @@ enum LocalONNXError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .modelMissing: return "ไม่พบไฟล์โมเดลออฟไลน์ในแอป"
-        case .invalidImage: return "ไม่สามารถแปลงภาพสำหรับโมเดลออฟไลน์ได้"
-        case .invalidOutput: return "ผลลัพธ์จากโมเดลออฟไลน์ไม่ถูกต้อง"
+        case .modelMissing: return L10n.t("ไม่พบไฟล์โมเดลออฟไลน์ในแอป", "Offline model missing in app bundle")
+        case .invalidImage: return L10n.t("ไม่สามารถแปลงภาพสำหรับโมเดลออฟไลน์ได้", "Could not preprocess image for offline model")
+        case .invalidOutput: return L10n.t("ผลลัพธ์จากโมเดลออฟไลน์ไม่ถูกต้อง", "Invalid output from offline model")
         }
     }
 }

@@ -6,6 +6,7 @@ import { Camera as CapCamera, CameraResultType, CameraSource } from "@capacitor/
 import { Capacitor } from "@capacitor/core";
 import { Camera, Image as ImageIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { useLanguage } from "@/components/language-provider";
 import {
   WebBleCameraClient,
   isWebBluetoothSupported,
@@ -106,6 +107,11 @@ function newMealId(): string {
 export function MealCaptureProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const galleryRef = useRef<HTMLInputElement | null>(null);
   const sseRef = useRef<EventSource | null>(null);
@@ -173,7 +179,10 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         await putLocalMeal({
           ...meal,
           status: "error",
-          error: `โมเดลทำงานไม่สำเร็จ (${msg}) ลองอีกครั้ง`,
+          error: tRef.current(
+            `โมเดลทำงานไม่สำเร็จ (${msg}) ลองอีกครั้ง`,
+            `Model failed (${msg}). Please try again.`,
+          ),
         });
       }
     },
@@ -186,7 +195,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       try {
         shrunk = await shrinkPhoto(fileOrBlob);
       } catch {
-        notify("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่นครับ");
+        notify(tRef.current("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่นครับ", "Could not open this photo. Please choose another."));
         return;
       }
 
@@ -233,7 +242,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const connectLive = useCallback(() => {
     const cfg = cloudConfig();
     if (!cfg.url) {
-      notify("กรุณาตั้งค่า Cloud API URL ในหน้าตั้งค่าก่อนครับ");
+      notify(tRef.current("กรุณาตั้งค่า Cloud API URL ในหน้าตั้งค่าก่อนครับ", "Please configure Cloud API URL in Settings first."));
       return;
     }
     if (sseRef.current) {
@@ -253,7 +262,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       prevDeviceStateRef.current = "live";
       setDeviceState("live");
       if (!wasLive) {
-        notify("เชื่อมต่อสตรีม Wi-Fi Cloud แล้ว");
+        notify(tRef.current("เชื่อมต่อสตรีม Wi-Fi Cloud แล้ว", "Connected to Wi-Fi Cloud stream"));
       }
     };
     es.onerror = () => {
@@ -305,7 +314,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
           await syncMealToCloud(supabase, user.id, meal, formatted.plate.score);
         }
         router.push(mealHref(meal.id));
-        notify("รับภาพจากกล้องห้อยคอแล้ว");
+        notify(tRef.current("รับภาพจากกล้องห้อยคอแล้ว", "Photo received from wearable camera"));
       } catch {
         /* ignore malformed SSE payload */
       }
@@ -332,11 +341,16 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
           lastBurstPhotoAtRef.current = null;
           explicitOfflineBatchRef.current = false;
           setPref("lastBleSeenAt", nowTs);
-          notify(`เชื่อมต่อ ${name || "กล้องห้อยคอ"} แล้ว`);
+          notify(
+            tRef.current(
+              `เชื่อมต่อ ${name || "กล้องห้อยคอ"} แล้ว`,
+              `Connected to ${name || "wearable camera"}`,
+            ),
+          );
         } else if (wasLive && nextState === "disconnected") {
           setPref("lastBleSeenAt", Date.now());
           explicitOfflineBatchRef.current = false;
-          notify("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว");
+          notify(tRef.current("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว", "Wearable camera disconnected"));
         }
       },
       onProgress: (bytes) => setBleReceivedBytes(bytes),
@@ -384,8 +398,11 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
 
           notify(
             needsDateConfirm
-              ? "รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)"
-              : "รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...",
+              ? tRef.current(
+                  "รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)",
+                  "Synced photo received (confirm date in History)",
+                )
+              : tRef.current("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...", "Photo received — analyzing..."),
           );
 
           void captureBlobRef.current(blob, {
@@ -427,7 +444,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
             needsDateConfirm = thaiDateKey(winStart) !== thaiDateKey(winEnd);
           }
         }
-        notify("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...");
+        notify(tRef.current("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...", "Photo received — analyzing..."));
         void captureBlobRef.current(blob, { source: "wearable", capturedRange, needsDateConfirm });
       },
       onError: (msg) => notify(msg),
@@ -501,13 +518,18 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         });
         if (!photo.webPath) return;
         const res = await fetch(photo.webPath);
-        if (!res.ok) throw new Error("ไม่สามารถอ่านไฟล์ภาพที่เลือกได้");
+        if (!res.ok) throw new Error(tRef.current("ไม่สามารถอ่านไฟล์ภาพที่เลือกได้", "Could not read selected photo"));
         const blob = await res.blob();
         await captureBlob(blob, { source: "web" });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (!/cancel|dismiss|no image/i.test(msg)) {
-          notify("เปิดกล้องหรือคลังรูปภาพไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ของแอป");
+          notify(
+            tRef.current(
+              "เปิดกล้องหรือคลังรูปภาพไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ของแอป",
+              "Could not open camera or photo library. Please check app permissions.",
+            ),
+          );
         }
       }
     },
@@ -577,7 +599,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 pb-[max(20px,env(safe-area-inset-bottom))] backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
-          aria-label="เพิ่มมื้ออาหาร"
+          aria-label={t("เพิ่มมื้ออาหาร", "Add meal")}
           onClick={() => setCaptureSheetOpen(false)}
         >
           <div
@@ -591,7 +613,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
                   onClick={() => void pickNativePhoto(CameraSource.Camera)}
                   className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
                 >
-                  <span>ถ่ายภาพ</span>
+                  <span>{t("ถ่ายภาพ", "Take photo")}</span>
                   <Camera className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
                 </button>
 
@@ -602,7 +624,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
                   onClick={() => void pickNativePhoto(CameraSource.Photos)}
                   className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
                 >
-                  <span>เลือกจากคลังรูปภาพ</span>
+                  <span>{t("เลือกจากคลังรูปภาพ", "Choose from library")}</span>
                   <ImageIcon className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
                 </button>
               </>
@@ -612,7 +634,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
                   htmlFor="kw-camera-input"
                   className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
                 >
-                  <span>ถ่ายภาพ</span>
+                  <span>{t("ถ่ายภาพ", "Take photo")}</span>
                   <Camera className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
                 </label>
 
@@ -622,7 +644,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
                   htmlFor="kw-gallery-input"
                   className="flex w-full cursor-pointer items-center justify-between rounded-[18px] px-4 py-3.5 text-[15px] font-medium text-foreground transition-colors active:bg-foreground/10"
                 >
-                  <span>เลือกจากคลังรูปภาพ</span>
+                  <span>{t("เลือกจากคลังรูปภาพ", "Choose from library")}</span>
                   <ImageIcon className="h-[19px] w-[19px] text-foreground/85" strokeWidth={1.8} />
                 </label>
               </>

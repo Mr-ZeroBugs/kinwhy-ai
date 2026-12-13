@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useLanguage } from "@/components/language-provider";
 import { PLATE_PROFILES, PROFILE_ORDER, type ProfileId } from "@/lib/plate";
 
 export function ProfilePicker({
@@ -10,10 +11,11 @@ export function ProfilePicker({
   value: ProfileId;
   onChange: (id: ProfileId) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div
       role="group"
-      aria-label="เลือกโปรไฟล์สัดส่วนจาน"
+      aria-label={t("เลือกโปรไฟล์สัดส่วนจาน", "Select plate proportion profile")}
       className="grid grid-cols-3 gap-1 rounded-full bg-(--pill) p-1"
     >
       {PROFILE_ORDER.map((id) => {

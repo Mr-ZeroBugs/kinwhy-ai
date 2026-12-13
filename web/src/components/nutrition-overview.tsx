@@ -8,29 +8,17 @@ import {
   Coffee,
   HeartPulse,
   Leaf,
-  Share2,
   Utensils,
 } from "lucide-react";
 import { ActivityRings } from "@/components/activity-rings";
+import { useLanguage } from "@/components/language-provider";
+import { fmtHm, fmtShortDate, WEEKDAYS } from "@/lib/i18n";
 import { dailyBalance, dominantGroup, getProfile, scoreWord, type ProfileId } from "@/lib/plate";
 import type { StoredMeal } from "@/lib/store";
-
-const WEEKDAY_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
-const SHORT_MONTHS_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 function startOfLocalDay(ts: number): number {
   const d = new Date(ts);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-function fmtHm(ts: number): string {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-function shortDateTh(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getDate()} ${SHORT_MONTHS_TH[d.getMonth()]}`;
 }
 
 function scoreColorVar(score: number): string {
@@ -42,9 +30,6 @@ function scoreColorVar(score: number): string {
 export function NutritionOverview({
   meals,
   profileId,
-  reportTitle = "รายงานโภชนาการ",
-  nicknameTag = null,
-  onNotify,
 }: {
   meals: StoredMeal[];
   profileId: ProfileId;
@@ -52,6 +37,7 @@ export function NutritionOverview({
   nicknameTag?: string | null;
   onNotify?: (msg: string) => void;
 }) {
+  const { locale, t } = useLanguage();
   const prof = getProfile(profileId);
   const target = prof.target;
 
@@ -73,7 +59,7 @@ export function NutritionOverview({
     const todayMainCount = todayMeals.filter((m) => m.mealWeight >= 0.8).length;
     const todaySnackCount = todayMeals.length - todayMainCount;
     const todayScored = todayMeals.filter((m) => m.ratio.veg + m.ratio.carb + m.ratio.protein > 0);
-    const todayBalance = dailyBalance(todayScored, profileId);
+    const todayBalance = dailyBalance(todayScored, profileId, locale);
 
     const last7Days: { key: number; label: string; score: number | null; mealCount: number }[] = [];
     const scores7d: number[] = [];
@@ -111,7 +97,7 @@ export function NutritionOverview({
       const scored = dayMeals.filter((m) => m.ratio.veg + m.ratio.carb + m.ratio.protein > 0);
       scoredMeals7d += scored.length;
       balancedMeals7d += scored.filter((m) => dominantGroup(m.ratio) === "balanced").length;
-      const bal = dailyBalance(scored, profileId);
+      const bal = dailyBalance(scored, profileId, locale);
       if (bal) {
         scores7d.push(bal.score);
         veg7d.push(bal.ratio.veg);
@@ -122,7 +108,7 @@ export function NutritionOverview({
 
       last7Days.push({
         key: k,
-        label: WEEKDAY_TH[d.getDay()],
+        label: WEEKDAYS[locale][d.getDay()],
         score: bal?.score ?? null,
         mealCount: dayMeals.length,
       });
@@ -148,37 +134,55 @@ export function NutritionOverview({
     if (avgCarb7d !== null && avgCarb7d > target.carb + 8) {
       insights.push({
         kind: "carb",
-        text: `แป้งเฉลี่ย ${avgCarb7d}% สูงกว่าเป้า (${Math.round(target.carb)}%) — ควรระวังน้ำตาลหลังมื้อ`,
+        text: t(
+          `แป้งเฉลี่ย ${avgCarb7d}% สูงกว่าเป้า (${Math.round(target.carb)}%) — ควรระวังน้ำตาลหลังมื้อ`,
+          `Carbs averaged ${avgCarb7d}% (target ${Math.round(target.carb)}%) — ease up to steady blood sugar.`,
+        ),
       });
     }
     if (avgVeg7d !== null && avgVeg7d < target.veg - 12) {
       insights.push({
         kind: "veg",
-        text: `ผักเฉลี่ย ${avgVeg7d}% ต่ำกว่าเป้า (${Math.round(target.veg)}%) — แนะนำเพิ่มผักใบเขียวในมื้อหลัก`,
+        text: t(
+          `ผักเฉลี่ย ${avgVeg7d}% ต่ำกว่าเป้า (${Math.round(target.veg)}%) — แนะนำเพิ่มผักใบเขียวในมื้อหลัก`,
+          `Veggies averaged ${avgVeg7d}% (target ${Math.round(target.veg)}%) — add leafy greens to meals.`,
+        ),
       });
     }
     if (avgProt7d !== null && avgProt7d < target.protein - 8) {
       insights.push({
         kind: "prot",
-        text: `โปรตีนเฉลี่ย ${avgProt7d}% ต่ำกว่าเป้า — ควรได้รับโปรตีนเพียงพอทุกมื้อ`,
+        text: t(
+          `โปรตีนเฉลี่ย ${avgProt7d}% ต่ำกว่าเป้า — ควรได้รับโปรตีนเพียงพอทุกมื้อ`,
+          `Protein averaged ${avgProt7d}% — aim for steady protein at every meal.`,
+        ),
       });
     }
     if (meals7dCount > 0 && snackLast7d / meals7dCount >= 0.35) {
       insights.push({
         kind: "snack",
-        text: `ของว่าง ${snackLast7d} จาก ${meals7dCount} มื้อใน 7 วัน — ระวังน้ำตาลสะสมระหว่างมื้อ`,
+        text: t(
+          `ของว่าง ${snackLast7d} จาก ${meals7dCount} มื้อใน 7 วัน — ระวังน้ำตาลสะสมระหว่างมื้อ`,
+          `${snackLast7d} of ${meals7dCount} meals were snacks — watch added sugar.`,
+        ),
       });
     }
     if (loggedDays7d > 0 && loggedDays7d <= 3) {
       insights.push({
         kind: "days",
-        text: `บันทึก ${loggedDays7d}/7 วันล่าสุด — อาจลืมถ่ายบางมื้อหรือกินไม่ตรงเวลา`,
+        text: t(
+          `บันทึก ${loggedDays7d}/7 วันล่าสุด — อาจลืมถ่ายบางมื้อหรือกินไม่ตรงเวลา`,
+          `Logged ${loggedDays7d}/7 days — try capturing meals regularly.`,
+        ),
       });
     }
     if (insights.length === 0 && (avgScore7d ?? 0) >= 70) {
       insights.push({
         kind: "good",
-        text: "สัดส่วนอาหาร 7 วันล่าสุดสมดุลดีมาก รักษาระดับนี้ต่อเนื่อง",
+        text: t(
+          "สัดส่วนอาหาร 7 วันล่าสุดสมดุลดีมาก รักษาระดับนี้ต่อเนื่อง",
+          "Well-balanced week — keep this rhythm going.",
+        ),
       });
     }
 
@@ -202,55 +206,30 @@ export function NutritionOverview({
       eatingWindowText,
       insights: insights.slice(0, 3),
     };
-  }, [meals, profileId, target.carb, target.protein, target.veg]);
+  }, [locale, meals, profileId, t, target.carb, target.protein, target.veg]);
 
   const badgeText = stats.lastMealToday
-    ? `มื้อล่าสุด ${fmtHm(stats.lastMealToday)}`
+    ? t(`มื้อล่าสุด ${fmtHm(stats.lastMealToday)}`, `Last meal ${fmtHm(stats.lastMealToday)}`)
     : stats.lastMealOverall
-      ? `ล่าสุด ${shortDateTh(stats.lastMealOverall)}`
-      : "ยังไม่มีบันทึก";
+      ? t(`ล่าสุด ${fmtShortDate(stats.lastMealOverall, "th")}`, `Last ${fmtShortDate(stats.lastMealOverall, "en")}`)
+      : t("ยังไม่มีบันทึก", "No entries yet");
 
   const mainPerDay =
     stats.loggedDays7d > 0 ? (stats.mainLast7d / stats.loggedDays7d).toFixed(1) : "—";
 
-  const makeDoctorReport = () => {
-    const nick = nicknameTag ? ` (${nicknameTag})` : "";
-    const lines = [
-      `สรุปโภชนาการ 7 วัน — ${reportTitle}${nick}`,
-      `ความใกล้เคียงเป้า ${prof.code} เฉลี่ย 7 วัน: ${stats.avgScore7d !== null ? `${stats.avgScore7d}%` : "—"} · ครบ 3 หมวด: ${stats.balancedMeals7d}/${stats.scoredMeals7d} มื้อ · วันสมดุลดี (≥70%): ${stats.goodDays7d}/${stats.loggedDays7d} วัน`,
-      `สัดส่วนเฉลี่ย: ผัก ${stats.avgVeg7d !== null ? `${stats.avgVeg7d}%` : "—"} (เป้า ${Math.round(target.veg)}%) · แป้ง ${stats.avgCarb7d !== null ? `${stats.avgCarb7d}%` : "—"} (เป้า ${Math.round(target.carb)}%) · โปรตีน ${stats.avgProt7d !== null ? `${stats.avgProt7d}%` : "—"} (เป้า ${Math.round(target.protein)}%)`,
-      `จำนวนมื้อ 7 วัน: มื้อหลัก ${stats.mainLast7d} · ของว่าง ${stats.snackLast7d} · ช่วงเวลากิน: ${stats.eatingWindowText ?? "—"}`,
-    ];
-    if (stats.insights.length > 0) {
-      lines.push("ข้อสังเกต:");
-      for (const item of stats.insights) lines.push(`• ${item.text}`);
-    }
-    return lines.join("\n");
-  };
-
-  const handleShareDoctorReport = async () => {
-    const report = makeDoctorReport();
-    if (typeof navigator !== "undefined" && navigator.share) {
-      await navigator.share({ title: `สรุปโภชนาการ 7 วัน — ${reportTitle}`, text: report }).catch(() => {});
-    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(report).catch(() => {});
-      onNotify?.("คัดลอกสรุปส่งแพทย์ / ครอบครัวแล้ว");
-    }
-  };
-
   const macroRow = (label: string, actual: number, goal: number, color: string, isCarb: boolean) => {
     const frac = goal > 0 ? Math.min(1, Math.max(0, actual / goal)) : 0;
     const diff = actual - goal;
-    let statusText = "พอดี";
+    let statusText = t("พอดี", "Ideal");
     let statusColor = "var(--good)";
     if (isCarb && diff > 8) {
-      statusText = "สูงกว่าเป้า";
+      statusText = t("สูงกว่าเป้า", "High");
       statusColor = "var(--carb)";
     } else if (!isCarb && diff < -10) {
-      statusText = "ต่ำกว่าเป้า";
+      statusText = t("ต่ำกว่าเป้า", "Low");
       statusColor = "var(--ok)";
     } else if (diff > 10) {
-      statusText = "มาก";
+      statusText = t("มาก", "Extra");
       statusColor = "var(--foreground)";
     }
 
@@ -281,7 +260,7 @@ export function NutritionOverview({
       {/* 1. Today Summary Card */}
       <div className="ceramic-card space-y-3 rounded-[20px] p-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-foreground">วันนี้</h3>
+          <h3 className="text-sm font-bold text-foreground">{t("วันนี้", "Today")}</h3>
           <span
             suppressHydrationWarning
             className="num rounded-full bg-(--pill) px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground"
@@ -301,14 +280,17 @@ export function NutritionOverview({
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-bold text-foreground">
-                  {scoreWord(stats.todayBalance.score)}
+                  {scoreWord(stats.todayBalance.score, locale)}
                 </p>
                 <p className="num text-xs font-medium text-muted-foreground">
-                  มื้อหลัก {stats.todayMainCount} · ของว่าง {stats.todaySnackCount}
+                  {t(
+                    `มื้อหลัก ${stats.todayMainCount} · ของว่าง ${stats.todaySnackCount}`,
+                    `${stats.todayMainCount} main · ${stats.todaySnackCount} snack`,
+                  )}
                 </p>
                 <p className="num text-xs font-semibold text-foreground/90">
-                  ผัก {Math.round(stats.todayBalance.ratio.veg)}% · แป้ง{" "}
-                  {Math.round(stats.todayBalance.ratio.carb)}% · โปรตีน{" "}
+                  {t("ผัก", "Veg")} {Math.round(stats.todayBalance.ratio.veg)}% · {t("แป้ง", "Carbs")}{" "}
+                  {Math.round(stats.todayBalance.ratio.carb)}% · {t("โปรตีน", "Protein")}{" "}
                   {Math.round(stats.todayBalance.ratio.protein)}%
                 </p>
               </div>
@@ -321,7 +303,7 @@ export function NutritionOverview({
         ) : (
           <div className="flex items-center gap-2.5 py-1 text-muted-foreground">
             <Utensils className="h-4 w-4 shrink-0" />
-            <span className="text-sm font-medium">วันนี้ยังไม่มีบันทึกอาหาร</span>
+            <span className="text-sm font-medium">{t("วันนี้ยังไม่มีบันทึกอาหาร", "No meals logged today")}</span>
           </div>
         )}
       </div>
@@ -329,7 +311,7 @@ export function NutritionOverview({
       {/* 2. Clinical Insights Card */}
       {stats.insights.length > 0 && (
         <div className="ceramic-card space-y-2.5 rounded-[20px] p-4">
-          <h3 className="text-sm font-bold text-foreground">ข้อสังเกตสำคัญ 7 วัน</h3>
+          <h3 className="text-sm font-bold text-foreground">{t("ข้อสังเกตสำคัญ 7 วัน", "7-Day Insights")}</h3>
           <div className="space-y-2.5">
             {stats.insights.map((item, idx) => (
               <div key={idx} className="flex items-start gap-2.5">
@@ -351,14 +333,14 @@ export function NutritionOverview({
       {/* 3. Seven Day Trend Card */}
       <div className="ceramic-card space-y-3.5 rounded-[20px] p-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-foreground">แนวโน้ม 7 วัน</h3>
+          <h3 className="text-sm font-bold text-foreground">{t("แนวโน้ม 7 วัน", "7-Day Trend")}</h3>
           <span
             className="num rounded-full bg-(--pill) px-2.5 py-0.5 text-xs font-bold"
             style={{
               color: stats.avgScore7d !== null ? scoreColorVar(stats.avgScore7d) : "var(--muted-foreground)",
             }}
           >
-            {stats.avgScore7d !== null ? `เฉลี่ย ${stats.avgScore7d}%` : "—"}
+            {stats.avgScore7d !== null ? t(`เฉลี่ย ${stats.avgScore7d}%`, `Avg ${stats.avgScore7d}%`) : "—"}
           </span>
         </div>
 
@@ -402,10 +384,16 @@ export function NutritionOverview({
 
         <div className="num flex items-center justify-between text-xs font-medium">
           <span className="text-foreground/90">
-            ครบ 3 หมวด {stats.balancedMeals7d}/{stats.scoredMeals7d} มื้อ
+            {t(
+              `ครบ 3 หมวด ${stats.balancedMeals7d}/${stats.scoredMeals7d} มื้อ`,
+              `Balanced ${stats.balancedMeals7d}/${stats.scoredMeals7d}`,
+            )}
           </span>
           <span className="text-muted-foreground">
-            สมดุลดี (≥70%) · {stats.goodDays7d}/{stats.loggedDays7d} วัน
+            {t(
+              `สมดุลดี (≥70%) · ${stats.goodDays7d}/${stats.loggedDays7d} วัน`,
+              `≥70% · ${stats.goodDays7d}/${stats.loggedDays7d}d`,
+            )}
           </span>
         </div>
       </div>
@@ -413,7 +401,7 @@ export function NutritionOverview({
       {/* 4. Macro Target Card */}
       <div className="ceramic-card space-y-3 rounded-[20px] p-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-foreground">สัดส่วนเฉลี่ย 7 วัน เทียบเป้า</h3>
+          <h3 className="text-sm font-bold text-foreground">{t("สัดส่วนเฉลี่ย 7 วัน เทียบเป้า", "7-Day Balance")}</h3>
           <span className="num rounded-full bg-(--pill) px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
             {prof.code}
           </span>
@@ -421,45 +409,37 @@ export function NutritionOverview({
 
         {stats.avgScore7d !== null ? (
           <div className="space-y-2.5">
-            {macroRow("ผัก", stats.avgVeg7d ?? 0, target.veg, "var(--veg)", false)}
-            {macroRow("แป้ง", stats.avgCarb7d ?? 0, target.carb, "var(--carb)", true)}
-            {macroRow("โปรตีน", stats.avgProt7d ?? 0, target.protein, "var(--prot)", false)}
+            {macroRow(t("ผัก", "Veg"), stats.avgVeg7d ?? 0, target.veg, "var(--veg)", false)}
+            {macroRow(t("แป้ง", "Carbs"), stats.avgCarb7d ?? 0, target.carb, "var(--carb)", true)}
+            {macroRow(t("โปรตีน", "Protein"), stats.avgProt7d ?? 0, target.protein, "var(--prot)", false)}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">ยังไม่มีข้อมูลย้อนหลัง 7 วัน</p>
+          <p className="text-xs text-muted-foreground">{t("ยังไม่มีข้อมูลย้อนหลัง 7 วัน", "No 7-day data yet")}</p>
         )}
       </div>
 
       {/* 5. Eating Pattern Card */}
       <div className="ceramic-card space-y-3 rounded-[20px] p-4">
-        <h3 className="text-sm font-bold text-foreground">รูปแบบการกิน 7 วัน</h3>
+        <h3 className="text-sm font-bold text-foreground">{t("รูปแบบการกิน 7 วัน", "Eating Rhythm")}</h3>
         <div className="grid grid-cols-3 items-center divide-x divide-border text-center">
           <div className="space-y-0.5 px-1">
             <p className="num text-sm font-bold text-foreground">{mainPerDay}</p>
-            <p className="text-[11px] font-medium text-muted-foreground">มื้อหลัก/วัน</p>
+            <p className="text-[11px] font-medium text-muted-foreground">{t("มื้อหลัก/วัน", "Main / day")}</p>
           </div>
           <div className="space-y-0.5 px-1">
-            <p className="num text-sm font-bold text-foreground">{stats.snackLast7d} ครั้ง</p>
-            <p className="text-[11px] font-medium text-muted-foreground">ของว่าง</p>
+            <p className="num text-sm font-bold text-foreground">
+              {t(`${stats.snackLast7d} ครั้ง`, `${stats.snackLast7d}`)}
+            </p>
+            <p className="text-[11px] font-medium text-muted-foreground">{t("ของว่าง", "Snacks")}</p>
           </div>
           <div className="space-y-0.5 px-1">
             <p className="num truncate text-sm font-bold text-foreground">
               {stats.eatingWindowText ?? "—"}
             </p>
-            <p className="text-[11px] font-medium text-muted-foreground">ช่วงเวลากิน</p>
+            <p className="text-[11px] font-medium text-muted-foreground">{t("ช่วงเวลากิน", "Eating window")}</p>
           </div>
         </div>
       </div>
-
-      {/* 6. Share Doctor Report Button */}
-      <button
-        type="button"
-        onClick={() => void handleShareDoctorReport()}
-        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary py-3.5 text-sm font-bold text-primary-foreground transition-transform active:scale-97"
-      >
-        <Share2 className="h-4 w-4" />
-        <span>ส่งสรุปให้แพทย์ / ครอบครัว</span>
-      </button>
     </div>
   );
 }

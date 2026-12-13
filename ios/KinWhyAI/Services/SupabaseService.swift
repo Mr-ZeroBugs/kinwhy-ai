@@ -27,9 +27,9 @@ enum SupabaseError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured:
-            return "ยังไม่ได้ตั้งค่า Supabase URL และ Publishable/Anon Key"
+            return L10n.t("ยังไม่ได้ตั้งค่า Supabase URL และ Publishable/Anon Key", "Supabase URL and Publishable/Anon Key are not configured.")
         case .secretKeyRejected:
-            return "ห้ามใช้ Secret Key (sb_secret_...) ในแอปมือถือ"
+            return L10n.t("ห้ามใช้ Secret Key (sb_secret_...) ในแอปมือถือ", "Do not use a Secret Key (sb_secret_...) in the mobile app.")
         case .authFailed(let msg):
             return msg
         case .requestFailed(let code, let msg):
@@ -121,7 +121,7 @@ final class SupabaseService: ObservableObject {
             URLQueryItem(name: "code_challenge_method", value: "s256")
         ]
         guard let authURL = comps.url else {
-            throw SupabaseError.authFailed("ไม่สามารถสร้างลิงก์ Google Login ได้")
+            throw SupabaseError.authFailed(L10n.t("ไม่สามารถสร้างลิงก์ Google Login ได้", "Failed to build Google Login link."))
         }
 
         let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
@@ -141,7 +141,7 @@ final class SupabaseService: ObservableObject {
                     return
                 }
                 guard let returnedURL else {
-                    continuation.resume(throwing: SupabaseError.authFailed("ไม่ได้รับข้อมูลตอบกลับจาก Google"))
+                    continuation.resume(throwing: SupabaseError.authFailed(L10n.t("ไม่ได้รับข้อมูลตอบกลับจาก Google", "No response received from Google.")))
                     return
                 }
                 continuation.resume(returning: returnedURL)
@@ -151,7 +151,7 @@ final class SupabaseService: ObservableObject {
             self.activeAuthSession = webSession
             if !webSession.start() {
                 self.activeAuthSession = nil
-                continuation.resume(throwing: SupabaseError.authFailed("ไม่สามารถเปิดหน้าเข้าสู่ระบบ Google ได้"))
+                continuation.resume(throwing: SupabaseError.authFailed(L10n.t("ไม่สามารถเปิดหน้าเข้าสู่ระบบ Google ได้", "Unable to open Google sign-in page.")))
             }
         }
 
@@ -177,7 +177,7 @@ final class SupabaseService: ObservableObject {
             return
         }
         guard let accessToken = params["access_token"], !accessToken.isEmpty else {
-            throw SupabaseError.authFailed("ไม่พบ access token จาก Google (กรุณาเพิ่ม kinwhy://auth-callback ใน Supabase Redirect URLs)")
+            throw SupabaseError.authFailed(L10n.t("ไม่พบ access token จาก Google (กรุณาเพิ่ม kinwhy://auth-callback ใน Supabase Redirect URLs)", "Google access token missing (please add kinwhy://auth-callback to Supabase Redirect URLs)."))
         }
         let refreshToken = params["refresh_token"] ?? ""
         let expiresIn = Double(params["expires_in"] ?? "3600") ?? 3600
@@ -190,7 +190,7 @@ final class SupabaseService: ObservableObject {
               (200...299).contains(http.statusCode),
               let userJson = try? JSONSerialization.jsonObject(with: userData) as? [String: Any],
               let userId = userJson["id"] as? String else {
-            throw SupabaseError.authFailed("อ่านข้อมูลผู้ใช้จาก Supabase ไม่สำเร็จ")
+            throw SupabaseError.authFailed(L10n.t("อ่านข้อมูลผู้ใช้จาก Supabase ไม่สำเร็จ", "Failed to read user profile from Supabase."))
         }
         let email = (userJson["email"] as? String) ?? ""
 
@@ -256,10 +256,10 @@ final class SupabaseService: ObservableObject {
 
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else {
-            throw SupabaseError.authFailed("ไม่พบการตอบกลับจากเซิร์ฟเวอร์")
+            throw SupabaseError.authFailed(L10n.t("ไม่พบการตอบกลับจากเซิร์ฟเวอร์", "No response from server."))
         }
         guard (200...299).contains(http.statusCode) else {
-            throw SupabaseError.authFailed(extractErrorMessage(data) ?? "สมัครสมาชิกไม่สำเร็จ")
+            throw SupabaseError.authFailed(extractErrorMessage(data) ?? L10n.t("สมัครสมาชิกไม่สำเร็จ", "Sign up failed."))
         }
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            json["access_token"] != nil {
@@ -322,17 +322,17 @@ final class SupabaseService: ObservableObject {
 
     private func handleAuthResponse(data: Data, resp: URLResponse) throws {
         guard let http = resp as? HTTPURLResponse else {
-            throw SupabaseError.authFailed("ไม่พบการตอบกลับจากเซิร์ฟเวอร์")
+            throw SupabaseError.authFailed(L10n.t("ไม่พบการตอบกลับจากเซิร์ฟเวอร์", "No response from server."))
         }
         guard (200...299).contains(http.statusCode) else {
-            throw SupabaseError.authFailed(extractErrorMessage(data) ?? "อีเมลหรือรหัสผ่านไม่ถูกต้อง")
+            throw SupabaseError.authFailed(extractErrorMessage(data) ?? L10n.t("อีเมลหรือรหัสผ่านไม่ถูกต้อง", "Incorrect email or password."))
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let accessToken = json["access_token"] as? String,
               let refreshToken = json["refresh_token"] as? String,
               let userObj = json["user"] as? [String: Any],
               let userId = userObj["id"] as? String else {
-            throw SupabaseError.authFailed("อ่านข้อมูลบัญชีไม่สำเร็จ")
+            throw SupabaseError.authFailed(L10n.t("อ่านข้อมูลบัญชีไม่สำเร็จ", "Failed to read account data."))
         }
         let email = (userObj["email"] as? String) ?? ""
         let expiresIn = (json["expires_in"] as? NSNumber)?.doubleValue ?? 3600
@@ -356,7 +356,7 @@ final class SupabaseService: ObservableObject {
     private func ensureValidAccessToken(url: String, anonKey: String) async throws -> (baseURL: URL, key: String, token: String, userId: String) {
         let cfg = try validateConfig(url: url, anonKey: anonKey)
         guard var current = session else {
-            throw SupabaseError.authFailed("ยังไม่ได้เข้าสู่ระบบ")
+            throw SupabaseError.authFailed(L10n.t("ยังไม่ได้เข้าสู่ระบบ", "Not signed in."))
         }
         if Date().timeIntervalSince1970 >= current.expiresAt - 60 {
             let refreshTask: Task<SupabaseSession, Error>
@@ -366,7 +366,7 @@ final class SupabaseService: ObservableObject {
                 let refreshToken = current.refreshToken
                 let task = Task<SupabaseSession, Error> { [weak self] in
                     guard let self else {
-                        throw SupabaseError.authFailed("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่")
+                        throw SupabaseError.authFailed(L10n.t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่", "Session expired. Please sign in again."))
                     }
                     let endpoint = cfg.baseURL.appendingPathComponent("auth/v1/token")
                     var comps = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
@@ -381,7 +381,7 @@ final class SupabaseService: ObservableObject {
                     try Task.checkCancellation()
                     try self.handleAuthResponse(data: data, resp: resp)
                     guard let refreshed = self.session else {
-                        throw SupabaseError.authFailed("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่")
+                        throw SupabaseError.authFailed(L10n.t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่", "Session expired. Please sign in again."))
                     }
                     return refreshed
                 }

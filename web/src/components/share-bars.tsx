@@ -1,5 +1,8 @@
+"use client";
+
 import React from "react";
 import { Drumstick, Leaf, Wheat } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 import type { PlateRatio } from "@/lib/plate";
 
 export function ShareBars({
@@ -9,10 +12,11 @@ export function ShareBars({
   ratio: PlateRatio;
   target: PlateRatio;
 }) {
+  const { t } = useLanguage();
   const rows = [
     {
       key: "veg" as const,
-      label: "ผัก",
+      label: t("ผัก", "Veg"),
       Icon: Leaf,
       color: "var(--veg)",
       actual: ratio.veg,
@@ -20,7 +24,7 @@ export function ShareBars({
     },
     {
       key: "carb" as const,
-      label: "ข้าว-แป้ง",
+      label: t("ข้าว-แป้ง", "Carbs"),
       Icon: Wheat,
       color: "var(--carb)",
       actual: ratio.carb,
@@ -28,7 +32,7 @@ export function ShareBars({
     },
     {
       key: "prot" as const,
-      label: "โปรตีน",
+      label: t("โปรตีน", "Protein"),
       Icon: Drumstick,
       color: "var(--prot)",
       actual: ratio.protein,
@@ -68,7 +72,7 @@ export function ShareBars({
                 <div
                   className="pointer-events-none absolute top-1/2 h-[10px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-[1px] bg-foreground/35"
                   style={{ left: `${clampedTarget}%` }}
-                  aria-label={`เป้าหมาย ${Math.round(targetVal)}%`}
+                  aria-label={t(`เป้าหมาย ${Math.round(targetVal)}%`, `Target ${Math.round(targetVal)}%`)}
                 />
               )}
             </div>

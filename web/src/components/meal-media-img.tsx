@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Utensils } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 import { useMediaUrl } from "@/lib/use-media-url";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +10,7 @@ export function MealMediaImg({
   blob,
   fallbackSrc,
   storagePath,
-  alt = "ภาพอาหาร",
+  alt,
   fit = "cover",
   className,
 }: {
@@ -20,6 +21,8 @@ export function MealMediaImg({
   fit?: "cover" | "contain";
   className?: string;
 }) {
+  const { t } = useLanguage();
+  const resolvedAlt = alt ?? t("ภาพอาหาร", "Meal photo");
   const url = useMediaUrl(blob, fallbackSrc, storagePath);
   const [loaded, setLoaded] = useState(false);
 
@@ -42,7 +45,7 @@ export function MealMediaImg({
       <img
         key={url}
         src={url}
-        alt={alt}
+        alt={resolvedAlt}
         loading="lazy"
         onLoad={() => setLoaded(true)}
         className={cn(

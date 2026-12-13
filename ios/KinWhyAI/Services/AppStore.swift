@@ -9,6 +9,7 @@ final class AppStore: ObservableObject {
     @Published var meals: [StoredMeal] = []
     @Published var profileId: ProfileId = NutritionEngine.defaultProfile
     @Published var themeMode: AppThemeMode = .system
+    @Published var language: AppLanguage = .th
     @Published var preferOnDeviceOnly: Bool = false
     @Published var cloudURL: String
     @Published var cloudAccessCode: String
@@ -51,6 +52,7 @@ final class AppStore: ObservableObject {
     private enum PrefKeys {
         static let profileIdPrefix = "kinwhy.profileId."
         static let themeMode = "kinwhy.themeMode"
+        static let language = "kinwhy.language"
         static let preferOnDeviceOnly = "kinwhy.preferOnDeviceOnly"
         static let patientLabelsPrefix = "kinwhy.patientLabels."
         static let myDisplayNamePrefix = "kinwhy.myDisplayName."
@@ -96,6 +98,9 @@ final class AppStore: ObservableObject {
         profileId = ProfileId(rawValue: ud.string(forKey: Self.profileIdKey(for: initialUid)) ?? "")
             ?? NutritionEngine.defaultProfile
         themeMode = AppThemeMode(rawValue: ud.string(forKey: PrefKeys.themeMode) ?? "") ?? .system
+        let savedLang = AppLanguage(rawValue: ud.string(forKey: PrefKeys.language) ?? "") ?? .th
+        language = savedLang
+        L10n.current = savedLang
         preferOnDeviceOnly = ud.bool(forKey: PrefKeys.preferOnDeviceOnly)
         myDisplayName = ud.string(forKey: Self.myDisplayNameKey(for: initialUid)) ?? ""
         myUsername = ud.string(forKey: Self.myUsernameKey(for: initialUid)) ?? ""
@@ -135,9 +140,10 @@ final class AppStore: ObservableObject {
                 previousBleState = nextState
                 if !wasLive && nextState == .connected {
                     KinWhyHaptics.success()
-                    self.notify("เชื่อมต่อ \(self.ble.connectedDeviceName ?? "กล้องห้อยคอ") แล้ว")
+                    let fallbackName = self.t("กล้องห้อยคอ", "wearable camera")
+                    self.notify(self.t("เชื่อมต่อ \(self.ble.connectedDeviceName ?? fallbackName) แล้ว", "Connected to \(self.ble.connectedDeviceName ?? fallbackName)"))
                 } else if wasLive && nextState == .disconnected {
-                    self.notify("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว")
+                    self.notify(self.t("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว", "Wearable camera disconnected"))
                 }
             }
             .store(in: &cancellables)
@@ -225,7 +231,7 @@ final class AppStore: ObservableObject {
             let prefix = String(email.split(separator: "@").first ?? "")
             if !prefix.isEmpty { return prefix }
         }
-        return "โหมดผู้มาเยือน"
+        return t("โหมดผู้มาเยือน", "Guest mode")
     }
 
     var currentUserHandle: String {
@@ -269,7 +275,7 @@ final class AppStore: ObservableObject {
             return stored
         }
         let prefix = String(saved.email.split(separator: "@").first ?? "")
-        return prefix.isEmpty ? "สมาชิก KinWhy" : prefix
+        return prefix.isEmpty ? t("สมาชิก KinWhy", "KinWhy Member") : prefix
     }
 
     func refreshMyProfile() async {
@@ -307,9 +313,9 @@ final class AppStore: ObservableObject {
         UserDefaults.standard.set(trimmed, forKey: Self.myDisplayNameKey(for: uid))
         if uid != nil {
             let ok = await supabase.upsertMyDisplayName(trimmed, url: supabaseURL, anonKey: supabaseAnonKey)
-            notify(ok ? "บันทึกชื่อแล้ว" : "บันทึกชื่อในเครื่องแล้ว (ซิงก์ไม่สำเร็จ)")
+            notify(ok ? t("บันทึกชื่อแล้ว", "Name saved") : t("บันทึกชื่อในเครื่องแล้ว (ซิงก์ไม่สำเร็จ)", "Saved locally (sync failed)"))
         } else {
-            notify("บันทึกชื่อแล้ว")
+            notify(t("บันทึกชื่อแล้ว", "Name saved"))
         }
     }
 
@@ -317,12 +323,22 @@ final class AppStore: ObservableObject {
         let uid = supabase.session?.userId
         profileId = next
         UserDefaults.standard.set(next.rawValue, forKey: Self.profileIdKey(for: uid))
-        notify("เปลี่ยนโปรไฟล์เป็น \(NutritionEngine.getProfile(next).code)")
+        notify(t("เปลี่ยนโปรไฟล์เป็น \(NutritionEngine.getProfile(next).code)", "Plate target set to \(NutritionEngine.getProfile(next).code)"))
         if uid != nil {
             Task {
                 _ = await supabase.upsertMyPlateProfile(next, url: supabaseURL, anonKey: supabaseAnonKey)
             }
         }
+    }
+
+    func setLanguage(_ next: AppLanguage) {
+        language = next
+        L10n.current = next
+        UserDefaults.standard.set(next.rawValue, forKey: PrefKeys.language)
+    }
+
+    func t(_ th: String, _ en: String) -> String {
+        language == .en ? en : th
     }
 
     func setThemeMode(_ next: AppThemeMode) {
@@ -334,7 +350,7 @@ final class AppStore: ObservableObject {
     func setPreferOnDeviceOnly(_ enabled: Bool) {
         preferOnDeviceOnly = enabled
         UserDefaults.standard.set(enabled, forKey: PrefKeys.preferOnDeviceOnly)
-        notify(enabled ? "เปิดโหมดวิเคราะห์ในเครื่อง 100% แล้ว" : "เปิดใช้ Cloud AI เมื่อออนไลน์แล้ว")
+        notify(enabled ? t("เปิดโหมดวิเคราะห์ในเครื่อง 100% แล้ว", "Switched to on-device AI only") : t("เปิดใช้ Cloud AI เมื่อออนไลน์แล้ว", "Enabled Cloud AI when online"))
     }
 
     func applyThemeToWindows() {
@@ -356,20 +372,20 @@ final class AppStore: ObservableObject {
         cloudAccessCode = accessCode.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.set(cloudURL, forKey: PrefKeys.cloudURL)
         UserDefaults.standard.set(cloudAccessCode, forKey: PrefKeys.cloudAccessCode)
-        notify("บันทึก Cloud API แล้ว")
+        notify(t("บันทึก Cloud API แล้ว", "Cloud API saved"))
     }
 
     func saveSupabaseSettings(url: String, anonKey: String) {
         let cleanKey = anonKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleanKey.hasPrefix("sb_secret_") {
-            notify("ห้ามใช้ secret key (sb_secret_...) ในแอป")
+            notify(t("ห้ามใช้ secret key (sb_secret_...) ในแอป", "Never embed a secret key (sb_secret_...) in the app"))
             return
         }
         supabaseURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         supabaseAnonKey = cleanKey
         UserDefaults.standard.set(supabaseURL, forKey: PrefKeys.supabaseURL)
         UserDefaults.standard.set(supabaseAnonKey, forKey: PrefKeys.supabaseAnonKey)
-        notify("บันทึกการตั้งค่า Supabase แล้ว")
+        notify(t("บันทึกการตั้งค่า Supabase แล้ว", "Supabase settings saved"))
     }
 
     // MARK: - Capture & Analysis
@@ -387,7 +403,7 @@ final class AppStore: ObservableObject {
             CloudAnalyzerService.resizeJPEG(data: data)
         }.value
         guard let resized = resizedOpt else {
-            notify("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่นครับ")
+            notify(t("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่นครับ", "Could not open this photo. Please choose another."))
             return
         }
 
@@ -442,8 +458,8 @@ final class AppStore: ObservableObject {
         if source == .wearable {
             notify(
                 needsDateConfirm
-                    ? "รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)"
-                    : "รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์..."
+                    ? t("รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)", "Synced photo received (confirm date in History)")
+                    : t("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...", "Photo received — analyzing...")
             )
         }
 
@@ -469,7 +485,7 @@ final class AppStore: ObservableObject {
         target.needsDateConfirm = false
         target.needsCloudSync = true
         upsertLocalMeal(target)
-        notify("ยืนยันวันที่บันทึกอาหารแล้ว")
+        notify(t("ยืนยันวันที่บันทึกอาหารแล้ว", "Meal date confirmed"))
         if isOnline && supabase.session != nil && target.isFood {
             Task { await syncPendingOfflineMeals() }
         }
@@ -477,7 +493,7 @@ final class AppStore: ObservableObject {
 
     func reanalyzeMeal(_ meal: StoredMeal) async {
         guard let photoData = localStore.loadMediaData(fileName: meal.photoFileName) else {
-            notify("ไม่พบไฟล์ภาพในเครื่องสำหรับวิเคราะห์ใหม่")
+            notify(t("ไม่พบไฟล์ภาพในเครื่องสำหรับวิเคราะห์ใหม่", "Local photo missing for re-analysis"))
             return
         }
         var pending = meal
@@ -543,7 +559,9 @@ final class AppStore: ObservableObject {
             }
             if usedLocal {
                 let privacyMode = supabase.session == nil || preferOnDeviceOnly
-                notify(privacyMode ? "วิเคราะห์ในเครื่อง 100% (รูปไม่ออกจากเครื่อง)" : "โหมดออฟไลน์ · วิเคราะห์ในเครื่อง (0 บาท)")
+                notify(privacyMode
+                    ? t("วิเคราะห์ในเครื่อง 100% (รูปไม่ออกจากเครื่อง)", "Processed 100% on device")
+                    : t("โหมดออฟไลน์ · วิเคราะห์ในเครื่อง (0 บาท)", "Offline · Analyzed on device"))
             }
 
             if supabase.session != nil && completed.isFood && isOnline {
@@ -568,7 +586,7 @@ final class AppStore: ObservableObject {
         } catch {
             var failed = meal
             failed.status = .error
-            failed.error = "วิเคราะห์ไม่สำเร็จ (\(error.localizedDescription))"
+            failed.error = t("วิเคราะห์ไม่สำเร็จ (\(error.localizedDescription))", "Analysis failed (\(error.localizedDescription))")
             upsertLocalMeal(failed)
             if selectedMealForDetail?.id == failed.id {
                 selectedMealForDetail = failed
@@ -609,7 +627,7 @@ final class AppStore: ObservableObject {
             }
         }
         if syncedCount > 0 {
-            notify("ซิงก์มื้อออฟไลน์ \(syncedCount) มื้อขึ้นคลาวด์แล้ว")
+            notify(t("ซิงก์มื้อออฟไลน์ \(syncedCount) มื้อขึ้นคลาวด์แล้ว", "Synced \(syncedCount) offline meal(s) to cloud"))
         }
     }
 
@@ -661,7 +679,7 @@ final class AppStore: ObservableObject {
         await refreshMeals()
         await refreshCaregiverLinks()
         if ok {
-            notify("สลับเป็น \(currentUserDisplayName) แล้ว")
+            notify(t("สลับเป็น \(currentUserDisplayName) แล้ว", "Switched to \(currentUserDisplayName)"))
         }
         return ok
     }
@@ -671,7 +689,7 @@ final class AppStore: ObservableObject {
     func deleteMyAccount() async -> Bool {
         let deletedUserId = supabase.session?.userId
         guard await supabase.deleteMyAccount(url: supabaseURL, anonKey: supabaseAnonKey) else {
-            notify("ลบบัญชีไม่สำเร็จ ลองใหม่อีกครั้ง")
+            notify(t("ลบบัญชีไม่สำเร็จ ลองใหม่อีกครั้ง", "Could not delete account. Please try again."))
             return false
         }
         await handleSignOut()
@@ -689,7 +707,7 @@ final class AppStore: ObservableObject {
             persistLocal()
             imageCache.removeAllObjects()
         }
-        notify("ลบบัญชีและข้อมูลทั้งหมดแล้ว")
+        notify(t("ลบบัญชีและข้อมูลทั้งหมดแล้ว", "Account and all data deleted"))
         return true
     }
 
@@ -727,7 +745,9 @@ final class AppStore: ObservableObject {
                 anonKey: supabaseAnonKey
             )
         }
-        notify(nextType == .snack ? "ตั้งเป็นของว่าง (0.35×)" : "ตั้งเป็นมื้อหลัก (1.0×)")
+        notify(nextType == .snack
+            ? t("ตั้งเป็นของว่าง (0.35×)", "Set as Snack (0.35×)")
+            : t("ตั้งเป็นมื้อหลัก (1.0×)", "Set as Main meal (1.0×)"))
     }
 
     func deleteMeal(_ meal: StoredMeal) async {
@@ -750,7 +770,7 @@ final class AppStore: ObservableObject {
                 anonKey: supabaseAnonKey
             )
         }
-        notify("ลบมื้ออาหารแล้ว")
+        notify(t("ลบมื้ออาหารแล้ว", "Meal deleted"))
     }
 
     func clearLocalMeals() {
@@ -765,7 +785,7 @@ final class AppStore: ObservableObject {
         meals = []
         selectedMealForDetail = nil
         persistLocal()
-        notify("ลบข้อมูลในเครื่องของบัญชีนี้แล้ว")
+        notify(t("ลบข้อมูลในเครื่องของบัญชีนี้แล้ว", "Local data cleared for this account"))
     }
 
     private static func cacheKey(fileName: String, maxPixelSize: CGFloat?) -> NSString {
@@ -866,7 +886,7 @@ final class AppStore: ObservableObject {
            !realName.isEmpty {
             return realName
         }
-        return "ผู้ที่ดูแล \(index + 1)"
+        return t("ผู้ที่ดูแล \(index + 1)", "Member \(index + 1)")
     }
 
     func patientNicknameTag(for patientId: String) -> String? {
@@ -904,7 +924,7 @@ final class AppStore: ObservableObject {
            !name.isEmpty {
             return name
         }
-        return "ผู้ดูแล \(index + 1)"
+        return t("ผู้ดูแล \(index + 1)", "Caregiver \(index + 1)")
     }
 
     func refreshCaregiverLinks() async {
@@ -968,14 +988,14 @@ final class AppStore: ObservableObject {
 
     func createInviteCode() async {
         if let existing = pendingOutgoingInvite {
-            notify("มีรหัสเชิญที่รอใช้อยู่แล้ว: \(existing.inviteCode)")
+            notify(t("มีรหัสเชิญที่รอใช้อยู่แล้ว: \(existing.inviteCode)", "Pending invite code already exists: \(existing.inviteCode)"))
             return
         }
         if let created = await supabase.createCaregiverInvite(url: supabaseURL, anonKey: supabaseAnonKey) {
             caregiverLinks.insert(created, at: 0)
-            notify("สร้างรหัส \(created.inviteCode) แล้ว")
+            notify(t("สร้างรหัส \(created.inviteCode) แล้ว", "Invite code \(created.inviteCode) created"))
         } else {
-            notify("สร้างรหัสเชิญไม่สำเร็จ")
+            notify(t("สร้างรหัสเชิญไม่สำเร็จ", "Could not create invite code"))
         }
     }
 
@@ -983,9 +1003,9 @@ final class AppStore: ObservableObject {
         let ok = await supabase.acceptCaregiverInvite(code: code, url: supabaseURL, anonKey: supabaseAnonKey)
         if ok {
             await refreshCaregiverLinks()
-            notify("เชื่อมต่อผู้ดูแลสำเร็จ")
+            notify(t("เชื่อมต่อผู้ดูแลสำเร็จ", "Following member"))
         } else {
-            notify("รหัสเชิญไม่ถูกต้องหรือถูกใช้แล้ว")
+            notify(t("รหัสเชิญไม่ถูกต้องหรือถูกใช้แล้ว", "Invalid or already used invite code"))
         }
         return ok
     }
@@ -993,6 +1013,6 @@ final class AppStore: ObservableObject {
     func revokeInviteLink(_ linkId: String) async {
         await supabase.revokeCaregiverLink(linkId: linkId, url: supabaseURL, anonKey: supabaseAnonKey)
         caregiverLinks.removeAll { $0.id == linkId }
-        notify("ยกเลิกการเชื่อมต่อแล้ว")
+        notify(t("ยกเลิกการเชื่อมต่อแล้ว", "Connection removed"))
     }
 }

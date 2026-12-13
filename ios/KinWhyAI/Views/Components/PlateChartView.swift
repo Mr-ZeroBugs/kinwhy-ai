@@ -106,12 +106,13 @@ struct ScoreRingView: View {
 struct ShareBarsView: View {
     let ratio: PlateRatio
     let target: PlateRatio
+    var lang: AppLanguage = L10n.current
 
     var body: some View {
         VStack(spacing: 10) {
-            ShareBarRow(label: "ผัก", icon: KinWhyTheme.vegIcon, actual: ratio.veg, target: target.veg, color: KinWhyTheme.veg)
-            ShareBarRow(label: "ข้าว-แป้ง", icon: KinWhyTheme.carbIcon, actual: ratio.carb, target: target.carb, color: KinWhyTheme.carb)
-            ShareBarRow(label: "โปรตีน", icon: KinWhyTheme.proteinIcon, actual: ratio.protein, target: target.protein, color: KinWhyTheme.protein)
+            ShareBarRow(label: L10n.t("ผัก", "Veg", lang: lang), icon: KinWhyTheme.vegIcon, actual: ratio.veg, target: target.veg, color: KinWhyTheme.veg)
+            ShareBarRow(label: L10n.t("ข้าว-แป้ง", "Carbs", lang: lang), icon: KinWhyTheme.carbIcon, actual: ratio.carb, target: target.carb, color: KinWhyTheme.carb)
+            ShareBarRow(label: L10n.t("โปรตีน", "Protein", lang: lang), icon: KinWhyTheme.proteinIcon, actual: ratio.protein, target: target.protein, color: KinWhyTheme.protein)
         }
     }
 }

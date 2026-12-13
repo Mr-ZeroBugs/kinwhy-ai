@@ -35,7 +35,20 @@ enum BLEConnectionState: Equatable {
     case bluetoothOff
     case unauthorized
 
-    var labelTh: String {
+    var labelTh: String { label(L10n.current) }
+
+    func label(_ lang: AppLanguage = L10n.current) -> String {
+        if lang == .en {
+            switch self {
+            case .disconnected: return "Not connected"
+            case .scanning: return "Searching for camera..."
+            case .connecting: return "Connecting..."
+            case .connected: return "Connected · Ready"
+            case .receiving: return "Receiving photo..."
+            case .bluetoothOff: return "Please turn on Bluetooth"
+            case .unauthorized: return "Bluetooth permission denied"
+            }
+        }
         switch self {
         case .disconnected: return "ยังไม่ได้เชื่อมต่อ"
         case .scanning: return "กำลังค้นหากล้อง..."
@@ -144,14 +157,14 @@ final class BLECameraManager: NSObject, ObservableObject {
         case .unauthorized:
             pendingScan = false
             state = .unauthorized
-            lastError = "กรุณาอนุญาตสิทธิ์ Bluetooth ในการตั้งค่า iPhone"
+            lastError = L10n.t("กรุณาอนุญาตสิทธิ์ Bluetooth ในการตั้งค่า iPhone", "Please allow Bluetooth permission in iPhone Settings.")
         case .poweredOff:
             pendingScan = false
             state = .bluetoothOff
-            lastError = "กรุณาเปิด Bluetooth บน iPhone"
+            lastError = L10n.t("กรุณาเปิด Bluetooth บน iPhone", "Please turn on Bluetooth on your iPhone.")
         default:
             pendingScan = false
-            lastError = "Bluetooth ยังไม่พร้อมใช้งาน"
+            lastError = L10n.t("Bluetooth ยังไม่พร้อมใช้งาน", "Bluetooth is not ready yet.")
         }
     }
 
@@ -217,13 +230,13 @@ final class BLECameraManager: NSObject, ObservableObject {
 
     func triggerRemoteCapture() {
         guard activePeripheral != nil, ctrlChar != nil else {
-            lastError = "ยังไม่พบช่องคำสั่งกล้อง (CTRL)"
+            lastError = L10n.t("ยังไม่พบช่องคำสั่งกล้อง (CTRL)", "Camera control channel (CTRL) not found yet.")
             return
         }
         lastManualCapAt = Date()
         explicitOfflineBatch = false
         if writeCtrl("CAP") {
-            lastStatusNote = "ส่งคำสั่งถ่ายภาพไปที่กล้องแล้ว"
+            lastStatusNote = L10n.t("ส่งคำสั่งถ่ายภาพไปที่กล้องแล้ว", "Capture command sent to camera.")
         }
     }
 
@@ -286,7 +299,7 @@ final class BLECameraManager: NSObject, ObservableObject {
     private func handlePhotoPacket(_ data: Data) {
         guard data.count >= 2 else {
             resetFrameBuffer(clearMeta: true)
-            lastError = "แพ็กเก็ต BLE สั้นผิดปกติ"
+            lastError = L10n.t("แพ็กเก็ต BLE สั้นผิดปกติ", "BLE packet unexpectedly short.")
             if state == .receiving { state = .connected }
             return
         }
@@ -329,7 +342,7 @@ final class BLECameraManager: NSObject, ObservableObject {
             }
             guard data.count == 10 else {
                 resetFrameBuffer(clearMeta: true)
-                lastError = "แพ็กเก็ต EOF ความยาวไม่ถูกต้อง (\(data.count) bytes)"
+                lastError = L10n.t("แพ็กเก็ต EOF ความยาวไม่ถูกต้อง (\(data.count) bytes)", "Invalid EOF packet length (\(data.count) bytes).")
                 state = .connected
                 return
             }
@@ -351,19 +364,22 @@ final class BLECameraManager: NSObject, ObservableObject {
             state = .connected
 
             guard completed.count == Int(expectedLength) else {
-                lastError = "ขนาดภาพไม่ครบ (\(completed.count)/\(expectedLength) bytes)"
+                lastError = L10n.t("ขนาดภาพไม่ครบ (\(completed.count)/\(expectedLength) bytes)", "Incomplete photo size (\(completed.count)/\(expectedLength) bytes).")
                 return
             }
             guard completed.count >= 4,
                   completed[0] == 0xFF, completed[1] == 0xD8,
                   completed[completed.count - 2] == 0xFF, completed[completed.count - 1] == 0xD9 else {
-                lastError = "ไฟล์ JPEG ไม่สมบูรณ์ (SOI/EOI ไม่ถูกต้อง)"
+                lastError = L10n.t("ไฟล์ JPEG ไม่สมบูรณ์ (SOI/EOI ไม่ถูกต้อง)", "Incomplete JPEG file (invalid SOI/EOI).")
                 return
             }
 
             let actualCRC = CRC32.compute(completed)
             guard actualCRC == expectedCRC else {
-                lastError = String(format: "CRC32 ไม่ตรง (0x%08X != 0x%08X)", actualCRC, expectedCRC)
+                lastError = L10n.t(
+                    String(format: "CRC32 ไม่ตรง (0x%08X != 0x%08X)", actualCRC, expectedCRC),
+                    String(format: "CRC32 mismatch (0x%08X != 0x%08X)", actualCRC, expectedCRC)
+                )
                 return
             }
 
@@ -416,7 +432,7 @@ final class BLECameraManager: NSObject, ObservableObject {
             }
 
             lastError = nil
-            lastStatusNote = "รับภาพสำเร็จ (\(completed.count) bytes)"
+            lastStatusNote = L10n.t("รับภาพสำเร็จ (\(completed.count) bytes)", "Photo received (\(completed.count) bytes)")
             onPhotoReceived?(completed, resolvedCreatedAt, window, needsDateConfirm, fullMeta)
             return
         }
@@ -435,7 +451,7 @@ final class BLECameraManager: NSObject, ObservableObject {
             let exp = expectedSeq
             resetFrameBuffer(clearMeta: true)
             state = .connected
-            lastError = "แพ็กเก็ตขาดช่วง (ได้รับ #\(seq) แต่รอ #\(exp))"
+            lastError = L10n.t("แพ็กเก็ตขาดช่วง (ได้รับ #\(seq) แต่รอ #\(exp))", "Missing BLE packet (got #\(seq), expected #\(exp)).")
             return
         }
 
@@ -443,7 +459,7 @@ final class BLECameraManager: NSObject, ObservableObject {
         if frameBuffer.count + payload.count > KinWhyBLEContract.maxFrameBytes {
             resetFrameBuffer(clearMeta: true)
             state = .connected
-            lastError = "ขนาดภาพเกินขีดจำกัด (>\(KinWhyBLEContract.maxFrameBytes / 1024) KB)"
+            lastError = L10n.t("ขนาดภาพเกินขีดจำกัด (>\(KinWhyBLEContract.maxFrameBytes / 1024) KB)", "Photo size exceeded limit (>\(KinWhyBLEContract.maxFrameBytes / 1024) KB).")
             return
         }
         frameBuffer.append(payload)
@@ -552,7 +568,7 @@ extension BLECameraManager: CBCentralManagerDelegate {
             }
             self.explicitOfflineBatch = false
             self.cleanupConnection()
-            self.lastError = error?.localizedDescription ?? "เชื่อมต่อกล้องไม่สำเร็จ"
+            self.lastError = error?.localizedDescription ?? L10n.t("เชื่อมต่อกล้องไม่สำเร็จ", "Failed to connect to camera.")
         }
     }
 
@@ -569,7 +585,7 @@ extension BLECameraManager: CBCentralManagerDelegate {
             self.explicitOfflineBatch = false
             self.cleanupConnection()
             if let error {
-                self.lastError = "การเชื่อมต่อหลุด: \(error.localizedDescription)"
+                self.lastError = L10n.t("การเชื่อมต่อหลุด: \(error.localizedDescription)", "Disconnected: \(error.localizedDescription)")
             }
             if !self.userInitiatedDisconnect,
                UserDefaults.standard.string(forKey: self.lastPeripheralKey) != nil {
@@ -590,7 +606,7 @@ extension BLECameraManager: CBPeripheralDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             if let error {
-                self.lastError = "ค้นหา Service ไม่สำเร็จ: \(error.localizedDescription)"
+                self.lastError = L10n.t("ค้นหา Service ไม่สำเร็จ: \(error.localizedDescription)", "Service discovery failed: \(error.localizedDescription)")
                 return
             }
             for service in services where service.uuid == KinWhyBLEContract.serviceUUID {
@@ -611,7 +627,7 @@ extension BLECameraManager: CBPeripheralDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             if let error {
-                self.lastError = "ค้นหา Characteristic ไม่สำเร็จ: \(error.localizedDescription)"
+                self.lastError = L10n.t("ค้นหา Characteristic ไม่สำเร็จ: \(error.localizedDescription)", "Characteristic discovery failed: \(error.localizedDescription)")
                 return
             }
             for ch in chars {

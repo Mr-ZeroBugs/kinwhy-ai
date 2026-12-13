@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Utensils } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
 import type { PlateRatio } from "@/lib/plate";
 
 export function ActivityRings({
@@ -28,6 +29,7 @@ export function ActivityRings({
     { key: "protein", pct: progress(ratio.protein, target.protein), color: "var(--prot)", diameter: size - step * 4 },
   ];
 
+  const { t } = useLanguage();
   const hasScore = score !== null && score !== undefined;
 
   return (
@@ -37,8 +39,11 @@ export function ActivityRings({
       role="img"
       aria-label={
         hasScore
-          ? `ความใกล้เคียงเป้า ${Math.round(score)}% · ผัก ${Math.round(ratio.veg)}% แป้ง ${Math.round(ratio.carb)}% โปรตีน ${Math.round(ratio.protein)}%`
-          : "วงแหวนสัดส่วนอาหาร"
+          ? t(
+              `ความใกล้เคียงเป้า ${Math.round(score)}% · ผัก ${Math.round(ratio.veg)}% แป้ง ${Math.round(ratio.carb)}% โปรตีน ${Math.round(ratio.protein)}%`,
+              `Target similarity ${Math.round(score)}% · Veg ${Math.round(ratio.veg)}% Carbs ${Math.round(ratio.carb)}% Protein ${Math.round(ratio.protein)}%`,
+            )
+          : t("วงแหวนสัดส่วนอาหาร", "Plate proportion rings")
       }
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">

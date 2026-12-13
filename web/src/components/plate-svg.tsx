@@ -1,4 +1,7 @@
+"use client";
+
 import React from "react";
+import { useLanguage } from "@/components/language-provider";
 import type { PlateRatio } from "@/lib/plate";
 
 const GROUPS = [
@@ -73,7 +76,11 @@ export function PlateSvg({
     );
   });
 
-  const label = `ผัก ${Math.round(ratio.veg)}% ข้าว-แป้ง ${Math.round(ratio.carb)}% โปรตีน ${Math.round(ratio.protein)}% ของจาน`;
+  const { t } = useLanguage();
+  const label = t(
+    `ผัก ${Math.round(ratio.veg)}% ข้าว-แป้ง ${Math.round(ratio.carb)}% โปรตีน ${Math.round(ratio.protein)}% ของจาน`,
+    `Veg ${Math.round(ratio.veg)}% Carbs ${Math.round(ratio.carb)}% Protein ${Math.round(ratio.protein)}% of plate`,
+  );
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} className="shrink-0">
@@ -85,6 +92,7 @@ export function PlateSvg({
 }
 
 export function ScoreRing({ score, size = 52 }: { score: number; size?: number }) {
+  const { t } = useLanguage();
   const s = Math.max(0, Math.min(100, Math.round(score)));
   const color = s >= 70 ? "var(--good)" : s >= 50 ? "var(--ok)" : "var(--low)";
   const thickness = size < 52 ? 4 : 5;
@@ -94,7 +102,7 @@ export function ScoreRing({ score, size = 52 }: { score: number; size?: number }
   return (
     <span
       role="img"
-      aria-label={`ความใกล้เคียงเป้า ${s}%`}
+      aria-label={t(`ความใกล้เคียงเป้า ${s}%`, `Target similarity ${s}%`)}
       className="relative inline-grid shrink-0 place-items-center"
       style={{ width: size, height: size }}
     >

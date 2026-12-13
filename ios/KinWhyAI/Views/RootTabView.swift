@@ -62,8 +62,8 @@ struct RootTabView: View {
 
                 floatingDock
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 4)
+            .padding(.horizontal, 12)
+            .padding(.bottom, -6)
         }
         .animation(KinWhyMotion.snappy, value: store.toastMessage)
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -77,19 +77,19 @@ struct RootTabView: View {
                 openDeviceRequested = false
             }
         }
-        .confirmationDialog("วิเคราะห์จานอาหาร", isPresented: $showCaptureSourceDialog, titleVisibility: .visible) {
-            Button("ถ่ายด้วยกล้อง iPhone") {
+        .confirmationDialog(store.t("วิเคราะห์จานอาหาร", "Analyze meal"), isPresented: $showCaptureSourceDialog, titleVisibility: .visible) {
+            Button(store.t("ถ่ายด้วยกล้อง iPhone", "Take photo")) {
                 showCameraPicker = true
             }
-            Button("เลือกรูปจากคลังภาพ") {
+            Button(store.t("เลือกรูปจากคลังภาพ", "Choose from library")) {
                 showPhotoPicker = true
             }
             if store.ble.state == .connected {
-                Button("สั่งถ่ายจากกล้องห้อยคอ (BLE)") {
+                Button(store.t("สั่งถ่ายจากกล้องห้อยคอ (BLE)", "Capture via wearable camera (BLE)")) {
                     store.ble.triggerRemoteCapture()
                 }
             }
-            Button("ยกเลิก", role: .cancel) {}
+            Button(store.t("ยกเลิก", "Cancel"), role: .cancel) {}
         }
         .sheet(isPresented: $showCameraPicker) {
             CameraPicker { data in
@@ -116,16 +116,16 @@ struct RootTabView: View {
 
     private var floatingDock: some View {
         HStack(spacing: 0) {
-            dockTabButton(index: 0, title: "วันนี้", icon: "sun")
-            dockTabButton(index: 1, title: "ประวัติ", icon: "calendar")
+            dockTabButton(index: 0, title: store.t("วันนี้", "Today"), icon: "sun")
+            dockTabButton(index: 1, title: store.t("ประวัติ", "History"), icon: "calendar")
 
             cameraButton
 
-            dockTabButton(index: 2, title: "การดูแล", icon: "user-plus")
+            dockTabButton(index: 2, title: store.t("การดูแล", "Care"), icon: "user-plus")
             profileDockTabButton
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .liquidGlassDock()
     }
@@ -135,14 +135,14 @@ struct RootTabView: View {
             KinWhyHaptics.tap()
             showCaptureSourceDialog = true
         } label: {
-            LucideIcon("camera", size: 20)
+            LucideIcon("camera", size: 23)
                 .foregroundStyle(KinWhyTheme.primaryButtonForeground)
-                .frame(width: 48, height: 48)
+                .frame(width: 54, height: 54)
                 .background(Circle().fill(KinWhyTheme.primary))
         }
         .buttonStyle(DockCameraButtonStyle())
         .padding(.horizontal, 6)
-        .accessibilityLabel("ถ่ายจานอาหาร")
+        .accessibilityLabel(store.t("ถ่ายจานอาหาร", "Capture meal"))
     }
 
     private var profileDockTabButton: some View {
@@ -152,19 +152,19 @@ struct RootTabView: View {
                 selectedTab = 3
             }
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 ZStack {
                     if store.supabase.session != nil {
                         Text(store.currentUserAvatarInitial)
-                            .kwFont(10.5, weight: .bold)
+                            .kwFont(11, weight: .bold)
                             .foregroundStyle(KinWhyTheme.primaryButtonForeground)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 24, height: 24)
                             .background(Circle().fill(KinWhyTheme.primary))
                     } else {
                         Image(systemName: "person.fill")
-                            .kwFont(11, weight: .semibold, isText: false)
+                            .kwFont(12, weight: .semibold, isText: false)
                             .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 24, height: 24)
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                 }
@@ -174,13 +174,13 @@ struct RootTabView: View {
                         .stroke(active ? KinWhyTheme.foreground : Color.clear, lineWidth: 1.4)
                 )
 
-                Text("โปรไฟล์")
-                    .kwFont(10, weight: active ? .bold : .medium)
+                Text(store.t("โปรไฟล์", "Profile"))
+                    .kwFont(11, weight: active ? .bold : .medium)
                     .foregroundStyle(active ? KinWhyTheme.foreground : KinWhyTheme.mutedForeground)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(height: 54)
             .background {
                 if active {
                     Capsule(style: .continuous)
@@ -191,7 +191,7 @@ struct RootTabView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("โปรไฟล์")
+        .accessibilityLabel(store.t("โปรไฟล์", "Profile"))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -202,14 +202,14 @@ struct RootTabView: View {
                 selectedTab = index
             }
         } label: {
-            VStack(spacing: 2) {
-                LucideIcon(icon, size: 19)
+            VStack(spacing: 3) {
+                LucideIcon(icon, size: 21)
                 Text(title)
-                    .kwFont(10, weight: active ? .bold : .medium)
+                    .kwFont(11, weight: active ? .bold : .medium)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(height: 54)
             .background {
                 if active {
                     Capsule(style: .continuous)

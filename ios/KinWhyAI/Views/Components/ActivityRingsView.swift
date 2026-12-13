@@ -98,11 +98,10 @@ struct WeekStripView: View {
         let isToday: Bool
     }
 
-    private static let weekdayTh = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"]
-
     private var days: [Day] {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
+        let weekdays = L10n.weekdays(store.language)
         return (0..<7).reversed().compactMap { offset -> Day? in
             guard let day = cal.date(byAdding: .day, value: -offset, to: today) else { return nil }
             let score: Int?
@@ -114,13 +113,14 @@ struct WeekStripView: View {
                 }
                 let bal = NutritionEngine.dailyBalance(
                     meals: meals.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-                    profile: store.profileId
+                    profile: store.profileId,
+                    lang: store.language
                 )
                 score = bal?.score
             }
             let wd = cal.component(.weekday, from: day) - 1
             let dayNum = cal.component(.day, from: day)
-            return Day(id: day, label: Self.weekdayTh[wd], dayNumber: dayNum, score: score, isToday: offset == 0)
+            return Day(id: day, label: weekdays[wd], dayNumber: dayNum, score: score, isToday: offset == 0)
         }
     }
 

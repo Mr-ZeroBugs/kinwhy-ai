@@ -16,9 +16,11 @@ import {
 } from "lucide-react";
 import { ActivityRings } from "@/components/activity-rings";
 import { useAuth } from "@/components/auth-provider";
+import { useLanguage } from "@/components/language-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { MealMediaImg } from "@/components/meal-media-img";
 import { PlateSvg } from "@/components/plate-svg";
+import { WEEKDAYS } from "@/lib/i18n";
 import {
   dailyBalance,
   getProfile,
@@ -28,8 +30,6 @@ import {
 import type { CaregiverLink, StoredMeal } from "@/lib/store";
 import { mealHref } from "@/lib/routes";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
-
-const SHORT_WEEKDAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 function startOfDayTs(ts: number): number {
   const d = new Date(ts);
@@ -44,6 +44,7 @@ function fmtHm(ts: number): string {
 export default function TodayPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const { locale, t } = useLanguage();
   const {
     triggerCapture,
     bleState,
@@ -84,7 +85,7 @@ export default function TodayPage() {
     const scored = chronological.filter(
       (m) => m.status === "done" && m.isFood && m.ratio.veg + m.ratio.carb + m.ratio.protein > 0,
     );
-    const balance = dailyBalance(scored, profileId);
+    const balance = dailyBalance(scored, profileId, locale);
     const mainCount = scored.filter((m) => m.mealWeight >= 0.8).length;
     const snackCount = scored.length - mainCount;
 
@@ -111,7 +112,7 @@ export default function TodayPage() {
       const dayScored = dayMeals.filter(
         (m) => m.status === "done" && m.isFood && m.ratio.veg + m.ratio.carb + m.ratio.protein > 0,
       );
-      const dayBal = dailyBalance(dayScored, profileId);
+      const dayBal = dailyBalance(dayScored, profileId, locale);
       if (dayBal) {
         scores7d.push(dayBal.score);
         veg7d.push(dayBal.ratio.veg);
@@ -120,7 +121,7 @@ export default function TodayPage() {
       }
       last7.push({
         key: k,
-        label: SHORT_WEEKDAYS_TH[d.getDay()],
+        label: WEEKDAYS[locale][d.getDay()],
         score: dayBal?.score ?? null,
         hasMeal: dayFood,
       });
@@ -150,7 +151,7 @@ export default function TodayPage() {
       avgProt7d: avg(prot7d),
       streakDays: streak,
     };
-  }, [meals, profileId]);
+  }, [locale, meals, profileId]);
 
   const userInitial = (() => {
     const raw =
@@ -167,7 +168,7 @@ export default function TodayPage() {
       .filter((m) => m.status === "done" && m.isFood && m.createdAt >= todayStart)
       .slice()
       .sort((a, b) => a.createdAt - b.createdAt);
-    const title = profilesById[link.patient_id]?.display_name || `สมาชิก ${idx + 1}`;
+    const title = profilesById[link.patient_id]?.display_name || t(`สมาชิก ${idx + 1}`, `Member ${idx + 1}`);
     if (pMeals.length > 0) {
       setStoryIdx(0);
       setStoryModal({ title, items: pMeals });
@@ -184,12 +185,12 @@ export default function TodayPage() {
       {/* Header */}
       <header className="flex items-center justify-between">
         <h1 className="font-head text-[32px] font-semibold leading-tight tracking-tight text-foreground">
-          วันนี้
+          {t("วันนี้", "Today")}
         </h1>
 
         <Link
           href="/login"
-          aria-label="บัญชีผู้ใช้"
+          aria-label={t("บัญชีผู้ใช้", "Account")}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform active:scale-95"
         >
           {user ? (
@@ -205,7 +206,7 @@ export default function TodayPage() {
       </header>
 
       {/* IG-style Story Rail */}
-      <section aria-label="สตอรี่มื้ออาหารวันนี้" className="-mx-5 overflow-x-auto no-scrollbar">
+      <section aria-label={t("สตอรี่มื้ออาหารวันนี้", "Today's meal stories")} className="-mx-5 overflow-x-auto no-scrollbar">
         <div className="flex items-start gap-3.5 px-5 py-0.5">
           {/* My Story Circle */}
           <div className="relative flex w-[72px] shrink-0 flex-col items-center gap-1.5">
@@ -214,12 +215,16 @@ export default function TodayPage() {
               onClick={() => {
                 if (hasToday) {
                   setStoryIdx(0);
-                  setStoryModal({ title: "ของฉัน", items: snap.chronological });
+                  setStoryModal({ title: t("ของฉัน", "Me"), items: snap.chronological });
                 } else {
                   triggerCapture();
                 }
               }}
-              aria-label={hasToday ? "ดูสตอรี่มื้ออาหารของฉันวันนี้" : "เพิ่มมื้ออาหาร"}
+              aria-label={
+                hasToday
+                  ? t("ดูสตอรี่มื้ออาหารของฉันวันนี้", "View my meal stories today")
+                  : t("เพิ่มมื้ออาหาร", "Add meal")
+              }
               className="relative grid h-[72px] w-[72px] cursor-pointer place-items-center rounded-full transition-transform active:scale-95"
             >
               <span
@@ -235,7 +240,7 @@ export default function TodayPage() {
                     blob={latestMeal.photoBlob}
                     fallbackSrc={latestMeal.photoSrc}
                     storagePath={latestMeal.photoPath}
-                    alt="มื้อล่าสุดวันนี้"
+                    alt={t("มื้อล่าสุดวันนี้", "Latest meal today")}
                     className="h-full w-full rounded-full"
                   />
                 ) : (
@@ -247,13 +252,13 @@ export default function TodayPage() {
             <button
               type="button"
               onClick={triggerCapture}
-              aria-label="เพิ่มมื้ออาหาร"
+              aria-label={t("เพิ่มมื้ออาหาร", "Add meal")}
               className="absolute right-0 top-[50px] grid h-[22px] w-[22px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-background transition-transform active:scale-90"
             >
               <Plus className="h-3 w-3" strokeWidth={2.5} />
             </button>
 
-            <span className="truncate text-[11px] font-semibold text-foreground">ของฉัน</span>
+            <span className="truncate text-[11px] font-semibold text-foreground">{t("ของฉัน", "Me")}</span>
           </div>
 
           {/* Followed Patients */}
@@ -262,7 +267,7 @@ export default function TodayPage() {
             const todayStart = startOfDayTs(Date.now());
             const pToday = pMeals.filter((m) => m.status === "done" && m.isFood && m.createdAt >= todayStart);
             const latest = pToday[pToday.length - 1] ?? pMeals[0];
-            const name = profilesById[link.patient_id]?.display_name || `สมาชิก ${idx + 1}`;
+            const name = profilesById[link.patient_id]?.display_name || t(`สมาชิก ${idx + 1}`, `Member ${idx + 1}`);
             return (
               <button
                 key={link.id}
@@ -308,7 +313,7 @@ export default function TodayPage() {
                 <UserPlus className="h-5 w-5" strokeWidth={1.8} />
               </span>
             </div>
-            <span className="truncate text-[11px] font-medium text-muted-foreground">ติดตาม</span>
+            <span className="truncate text-[11px] font-medium text-muted-foreground">{t("ติดตาม", "Follow")}</span>
           </Link>
         </div>
       </section>
@@ -326,12 +331,12 @@ export default function TodayPage() {
             />
             <span className="truncate text-xs font-semibold text-foreground">
               {bleState === "receiving"
-                ? `กำลังรับภาพ ${Math.round(bleReceivedBytes / 1024)} KB`
-                : bleDeviceName || (bleState === "scanning" ? "กำลังค้นหากล้อง..." : "กำลังเชื่อมต่อ...")}
+                ? t(`กำลังรับภาพ ${Math.round(bleReceivedBytes / 1024)} KB`, `Receiving ${Math.round(bleReceivedBytes / 1024)} KB`)
+                : bleDeviceName || (bleState === "scanning" ? t("กำลังค้นหากล้อง...", "Searching for camera...") : t("กำลังเชื่อมต่อ...", "Connecting..."))}
             </span>
             {bleState === "connected" && (
               <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">
-                เชื่อมต่อแล้ว
+                {t("เชื่อมต่อแล้ว", "Connected")}
               </span>
             )}
           </Link>
@@ -341,7 +346,7 @@ export default function TodayPage() {
               onClick={() => void triggerBleCapture()}
               className="shrink-0 cursor-pointer rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground"
             >
-              ถ่ายภาพ
+              {t("ถ่ายภาพ", "Capture")}
             </button>
           )}
         </div>
@@ -362,22 +367,22 @@ export default function TodayPage() {
           <>
             <div className="space-y-0.5 text-center">
               <h2 className="font-head text-xl font-semibold text-foreground">
-                {scoreWord(snap.balance.score)}
+                {scoreWord(snap.balance.score, locale)}
               </h2>
               <p className="text-xs font-medium text-muted-foreground">
                 {snap.mainCount > 0 && snap.snackCount > 0
-                  ? `${snap.mainCount} มื้อหลัก · ${snap.snackCount} ของว่าง`
+                  ? t(`${snap.mainCount} มื้อหลัก · ${snap.snackCount} ของว่าง`, `${snap.mainCount} main · ${snap.snackCount} snack`)
                   : snap.mainCount > 0
-                    ? `${snap.mainCount} มื้อหลัก`
-                    : `${snap.snackCount} ของว่าง`}
+                    ? t(`${snap.mainCount} มื้อหลัก`, `${snap.mainCount} main`)
+                    : t(`${snap.snackCount} ของว่าง`, `${snap.snackCount} snack`)}
               </p>
             </div>
 
             <div className="grid grid-cols-3 items-center divide-x divide-border pt-0.5 text-center">
               {[
-                { label: "ผัก", val: snap.balance.ratio.veg, t: prof.target.veg, color: "var(--veg)" },
-                { label: "แป้ง", val: snap.balance.ratio.carb, t: prof.target.carb, color: "var(--carb)" },
-                { label: "โปรตีน", val: snap.balance.ratio.protein, t: prof.target.protein, color: "var(--prot)" },
+                { label: t("ผัก", "Veg"), val: snap.balance.ratio.veg, t: prof.target.veg, color: "var(--veg)" },
+                { label: t("แป้ง", "Carbs"), val: snap.balance.ratio.carb, t: prof.target.carb, color: "var(--carb)" },
+                { label: t("โปรตีน", "Protein"), val: snap.balance.ratio.protein, t: prof.target.protein, color: "var(--prot)" },
               ].map((m) => (
                 <div key={m.label} className="space-y-0.5">
                   <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground">
@@ -399,9 +404,9 @@ export default function TodayPage() {
         ) : (
           <div className="space-y-3.5 text-center">
             <div className="space-y-1">
-              <h2 className="font-head text-xl font-semibold text-foreground">พร้อมบันทึกมื้อแรก</h2>
+              <h2 className="font-head text-xl font-semibold text-foreground">{t("พร้อมบันทึกมื้อแรก", "Log your first meal")}</h2>
               <p className="text-[13px] text-muted-foreground">
-                ถ่ายภาพจานอาหาร แล้ว AI จะประเมินสัดส่วนให้
+                {t("ถ่ายภาพจานอาหาร แล้ว AI จะประเมินสัดส่วนให้", "Snap a photo to check your plate balance.")}
               </p>
             </div>
             <button
@@ -410,7 +415,7 @@ export default function TodayPage() {
               className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground transition-transform active:scale-98"
             >
               <Camera className="h-4 w-4" />
-              ถ่ายมื้อแรก
+              {t("ถ่ายมื้อแรก", "Scan Meal")}
             </button>
           </div>
         )}
@@ -418,14 +423,14 @@ export default function TodayPage() {
 
       {/* Stats Section */}
       <section className="space-y-3">
-          <h3 className="px-1 text-[13px] font-medium text-muted-foreground">ภาพรวม 7 วันล่าสุด</h3>
+          <h3 className="px-1 text-[13px] font-medium text-muted-foreground">{t("ภาพรวม 7 วันล่าสุด", "Last 7 Days")}</h3>
 
           <div className="grid grid-cols-2 gap-3">
             {/* 7-Day Average Score */}
             <div className="ceramic-card flex min-h-[140px] flex-col justify-between rounded-[20px] p-3.5">
               <div>
-                <p className="text-xs font-medium leading-snug text-muted-foreground">
-                  ความใกล้เคียงเป้า {prof.code}
+                <p className="truncate text-xs font-medium leading-snug text-muted-foreground">
+                  {t(`ความใกล้เคียงเป้า ${prof.code}`, `${prof.code} Match`)}
                 </p>
                 <p className="num font-head mt-1 text-[30px] font-light leading-none text-foreground">
                   {snap.avgScore7d !== null ? `${snap.avgScore7d}%` : "—"}
@@ -454,10 +459,10 @@ export default function TodayPage() {
             {/* Streak */}
             <div className="ceramic-card flex min-h-[140px] flex-col justify-between rounded-[20px] p-3.5">
               <div>
-                <p className="truncate text-xs font-medium text-muted-foreground">บันทึกต่อเนื่อง</p>
+                <p className="truncate text-xs font-medium leading-snug text-muted-foreground">{t("บันทึกต่อเนื่อง", "Streak")}</p>
                 <p className="num font-head mt-1 flex items-baseline gap-1 leading-none text-foreground">
                   <span className="text-[30px] font-light">{snap.streakDays}</span>
-                  <span className="text-[13px] font-medium text-muted-foreground">วัน</span>
+                  <span className="text-[13px] font-medium text-muted-foreground">{t("วัน", snap.streakDays === 1 ? "day" : "days")}</span>
                 </p>
               </div>
               <div className="grid grid-cols-7 gap-1 pt-3">
@@ -478,15 +483,15 @@ export default function TodayPage() {
           {/* Full-width 7-Day Average Ratio Card */}
           <div className="ceramic-card space-y-3 rounded-[20px] p-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-muted-foreground">สัดส่วนเฉลี่ย 7 วัน</p>
+              <p className="text-xs font-medium text-muted-foreground">{t("สัดส่วนเฉลี่ย 7 วัน", "7-Day Balance")}</p>
               <span className="num text-[11px] font-medium text-muted-foreground">{prof.code}</span>
             </div>
 
             <div className="space-y-2.5">
               {[
-                { label: "ผัก", actual: snap.avgVeg7d, target: prof.target.veg, color: "var(--veg)" },
-                { label: "แป้ง", actual: snap.avgCarb7d, target: prof.target.carb, color: "var(--carb)" },
-                { label: "โปรตีน", actual: snap.avgProt7d, target: prof.target.protein, color: "var(--prot)" },
+                { label: t("ผัก", "Veg"), actual: snap.avgVeg7d, target: prof.target.veg, color: "var(--veg)" },
+                { label: t("แป้ง", "Carbs"), actual: snap.avgCarb7d, target: prof.target.carb, color: "var(--carb)" },
+                { label: t("โปรตีน", "Protein"), actual: snap.avgProt7d, target: prof.target.protein, color: "var(--prot)" },
               ].map((row) => {
                 const tInt = Math.max(1, Math.round(row.target));
                 const frac = row.actual !== null ? Math.min(1, Math.max(0.06, row.actual / tInt)) : 0;
@@ -522,16 +527,16 @@ export default function TodayPage() {
         const hasRatio = current.ratio.veg + current.ratio.carb + current.ratio.protein > 0;
         const storyTitle =
           current.status === "analyzing"
-            ? "กำลังวิเคราะห์..."
+            ? t("กำลังวิเคราะห์...", "Analyzing...")
             : current.status === "error"
-              ? "วิเคราะห์ไม่สำเร็จ"
+              ? t("วิเคราะห์ไม่สำเร็จ", "Analysis failed")
               : !current.isFood
-                ? "ไม่พบอาหาร"
+                ? t("ไม่พบอาหาร", "No food detected")
                 : current.name && current.name.trim()
                   ? current.name
                   : hasRatio
-                    ? plateSummaryTitle(current.ratio)
-                    : "ผลไม้ / เครื่องดื่ม";
+                    ? plateSummaryTitle(current.ratio, locale)
+                    : t("ผลไม้ / เครื่องดื่ม", "Fruit / Drink");
 
         return (
           <div
@@ -563,14 +568,14 @@ export default function TodayPage() {
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-xs font-bold text-white">{storyModal.title}</span>
                     <span className="num text-[11px] font-medium text-white/78">
-                      {fmtHm(current.createdAt)} น.
+                      {t(`${fmtHm(current.createdAt)} น.`, fmtHm(current.createdAt))}
                     </span>
                     <span className="rounded-full bg-white/18 px-1.5 py-0.5 text-[10px] font-semibold text-white/90">
-                      {current.mealType === "main_meal" ? "มื้อหลัก" : "ของว่าง"}
+                      {current.mealType === "main_meal" ? t("มื้อหลัก", "Main") : t("ของว่าง", "Snack")}
                     </span>
                   </div>
                   <p className="num text-[10px] text-white/72">
-                    มื้อที่ {storyIdx + 1} จาก {storyModal.items.length}
+                    {t(`มื้อที่ ${storyIdx + 1} จาก ${storyModal.items.length}`, `Meal ${storyIdx + 1} of ${storyModal.items.length}`)}
                   </p>
                 </div>
               </div>
@@ -578,7 +583,7 @@ export default function TodayPage() {
               <button
                 type="button"
                 onClick={() => setStoryModal(null)}
-                aria-label="ปิด"
+                aria-label={t("ปิด", "Close")}
                 className="grid h-[34px] w-[34px] shrink-0 cursor-pointer place-items-center rounded-full bg-white/15 backdrop-blur-md"
               >
                 <X className="h-4 w-4" />
@@ -598,13 +603,13 @@ export default function TodayPage() {
 
               <button
                 type="button"
-                aria-label="มื้อก่อนหน้า"
+                aria-label={t("มื้อก่อนหน้า", "Previous meal")}
                 onClick={() => setStoryIdx((i) => Math.max(0, i - 1))}
                 className="absolute inset-y-0 left-0 w-[35%] cursor-pointer"
               />
               <button
                 type="button"
-                aria-label="มื้อถัดไป"
+                aria-label={t("มื้อถัดไป", "Next meal")}
                 onClick={() => {
                   if (storyIdx + 1 < storyModal.items.length) {
                     setStoryIdx((i) => i + 1);
@@ -630,20 +635,22 @@ export default function TodayPage() {
                     <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-white/92">
                       <span className="inline-flex items-center gap-1">
                         <Leaf className="h-3 w-3 text-veg" />
-                        <span className="num">ผัก {Math.round(current.ratio.veg)}%</span>
+                        <span className="num">{t("ผัก", "Veg")} {Math.round(current.ratio.veg)}%</span>
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Wheat className="h-3 w-3 text-carb" />
-                        <span className="num">แป้ง {Math.round(current.ratio.carb)}%</span>
+                        <span className="num">{t("แป้ง", "Carbs")} {Math.round(current.ratio.carb)}%</span>
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Drumstick className="h-3 w-3 text-prot" />
-                        <span className="num">โปรตีน {Math.round(current.ratio.protein)}%</span>
+                        <span className="num">{t("โปรตีน", "Protein")} {Math.round(current.ratio.protein)}%</span>
                       </span>
                     </div>
                   ) : (
                     <p className="text-[11px] text-white/75">
-                      {current.status === "analyzing" ? "กำลังวิเคราะห์ภาพ..." : "แตะดูรายละเอียด"}
+                      {current.status === "analyzing"
+                        ? t("กำลังวิเคราะห์ภาพ...", "Analyzing photo...")
+                        : t("แตะดูรายละเอียด", "Tap for details")}
                     </p>
                   )}
                 </div>
@@ -653,7 +660,7 @@ export default function TodayPage() {
                   onClick={() => setStoryModal(null)}
                   className="shrink-0 rounded-full bg-white px-3 py-2 text-xs font-bold text-black transition-transform active:scale-94"
                 >
-                  รายละเอียด
+                  {t("รายละเอียด", "Details")}
                 </Link>
               </div>
             </div>

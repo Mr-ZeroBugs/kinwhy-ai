@@ -88,27 +88,29 @@ struct DeviceView: View {
                 }
             }
             .confirmationDialog(
-                linkToRevoke?.status == "active" ? "ยกเลิกสิทธิ์ผู้ดูแลคนนี้?" : "ยกเลิกรหัสเชิญนี้?",
+                linkToRevoke?.status == "active"
+                    ? store.t("ยกเลิกสิทธิ์ผู้ดูแลคนนี้?", "Revoke this caregiver's access?")
+                    : store.t("ยกเลิกรหัสเชิญนี้?", "Cancel this invite code?"),
                 isPresented: Binding(
                     get: { linkToRevoke != nil },
                     set: { if !$0 { linkToRevoke = nil } }
                 ),
                 titleVisibility: .visible
             ) {
-                Button("ยืนยันการยกเลิก", role: .destructive) {
+                Button(store.t("ยืนยันการยกเลิก", "Confirm Revoke"), role: .destructive) {
                     if let target = linkToRevoke {
                         linkToRevoke = nil
                         Task { await store.revokeInviteLink(target.id) }
                     }
                 }
-                Button("ปิด", role: .cancel) {
+                Button(store.t("ปิด", "Cancel"), role: .cancel) {
                     linkToRevoke = nil
                 }
             } message: {
                 if linkToRevoke?.status == "active" {
-                    Text("ผู้ดูแลคนนี้จะไม่สามารถดูมื้ออาหารของคุณได้อีกต่อไป")
+                    Text(store.t("ผู้ดูแลคนนี้จะไม่สามารถดูมื้ออาหารของคุณได้อีกต่อไป", "This caregiver will no longer be able to view your meals."))
                 } else {
-                    Text("รหัสเชิญนี้จะไม่สามารถใช้งานได้อีก")
+                    Text(store.t("รหัสเชิญนี้จะไม่สามารถใช้งานได้อีก", "This invite code will no longer work."))
                 }
             }
         }
@@ -118,7 +120,7 @@ struct DeviceView: View {
 
     private var headerSection: some View {
         HStack(alignment: .center) {
-            Text("การดูแล")
+            Text(store.t("การดูแล", "Care"))
                 .kwFont(30, weight: .bold)
                 .foregroundStyle(KinWhyTheme.foreground)
 
@@ -129,14 +131,14 @@ struct DeviceView: View {
                     Button {
                         showFollowSheet = true
                     } label: {
-                        Label("ติดตามด้วยรหัส 6 หลัก", systemImage: "person.badge.plus")
+                        Label(store.t("ติดตามด้วยรหัส 6 หลัก", "Follow with 6-digit code"), systemImage: "person.badge.plus")
                     }
                 }
 
                 Button {
                     showCameraSheet = true
                 } label: {
-                    Label("เชื่อมกล้องห้อยคอ (BLE)", systemImage: "dot.radiowaves.left.and.right")
+                    Label(store.t("เชื่อมกล้องห้อยคอ (BLE)", "Pair Pendant Camera (BLE)"), systemImage: "dot.radiowaves.left.and.right")
                 }
             } label: {
                 LucideIcon("plus", size: 17)
@@ -144,7 +146,7 @@ struct DeviceView: View {
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(KinWhyTheme.pillSurface))
             }
-            .accessibilityLabel("เพิ่มผู้ติดตามหรือเชื่อมกล้อง")
+            .accessibilityLabel(store.t("เพิ่มผู้ติดตามหรือเชื่อมกล้อง", "Add person or pair camera"))
         }
     }
 
@@ -189,7 +191,7 @@ struct DeviceView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(isLive ? (ble.connectedDeviceName ?? "KinWhy Cam BLE") : "กล้องห้อยคอ BLE")
+                            Text(isLive ? (ble.connectedDeviceName ?? "KinWhy Cam BLE") : store.t("กล้องห้อยคอ BLE", "Pendant Camera BLE"))
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(KinWhyTheme.foreground)
                                 .lineLimit(1)
@@ -199,7 +201,7 @@ struct DeviceView: View {
                                     Circle()
                                         .fill(KinWhyTheme.good)
                                         .frame(width: 6, height: 6)
-                                    Text("เชื่อมต่อแล้ว")
+                                    Text(store.t("เชื่อมต่อแล้ว", "Connected"))
                                         .kwFont(10, weight: .bold)
                                 }
                                 .foregroundStyle(KinWhyTheme.good)
@@ -207,7 +209,7 @@ struct DeviceView: View {
                                 .padding(.vertical, 3)
                                 .background(Capsule().fill(KinWhyTheme.good.opacity(0.15)))
                             } else if ble.state == .receiving {
-                                Text("กำลังรับภาพ \(ble.receivedBytes / 1024) KB")
+                                Text(store.t("กำลังรับภาพ \(ble.receivedBytes / 1024) KB", "Receiving \(ble.receivedBytes / 1024) KB"))
                                     .kwFont(10, weight: .bold, mono: .digit)
                                     .foregroundStyle(KinWhyTheme.brand)
                                     .padding(.horizontal, 8)
@@ -233,7 +235,7 @@ struct DeviceView: View {
                     KinWhyHaptics.tap()
                     ble.triggerRemoteCapture()
                 } label: {
-                    Text("ถ่ายภาพ")
+                    Text(store.t("ถ่ายภาพ", "Capture"))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(KinWhyTheme.primaryButtonForeground)
                         .padding(.horizontal, 14)
@@ -248,7 +250,7 @@ struct DeviceView: View {
                     showCameraSheet = true
                 } label: {
                     HStack(spacing: 4) {
-                        Text(isSearching ? "กำลังหา..." : "เชื่อมต่อ")
+                        Text(isSearching ? store.t("กำลังหา...", "Searching...") : store.t("เชื่อมต่อ", "Connect"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.foreground)
                             .padding(.horizontal, 12)
@@ -284,13 +286,13 @@ struct DeviceView: View {
 
     private func deviceCardSubtitle(for state: BLEConnectionState) -> String {
         switch state {
-        case .connected: return "พร้อมรับภาพอัตโนมัติ · Bluetooth LE"
-        case .receiving: return "กำลังส่งภาพเข้าสู่แอป..."
-        case .scanning: return "กำลังค้นหากล้อง..."
-        case .connecting: return "กำลังเชื่อมต่อ..."
-        case .bluetoothOff: return "กรุณาเปิด Bluetooth บน iPhone"
-        case .unauthorized: return "ยังไม่ได้รับสิทธิ์ Bluetooth"
-        case .disconnected: return "ยังไม่ได้เชื่อมต่อ"
+        case .connected: return store.t("พร้อมรับภาพอัตโนมัติ · Bluetooth LE", "Ready for auto-capture · Bluetooth LE")
+        case .receiving: return store.t("กำลังส่งภาพเข้าสู่แอป...", "Transferring photo to app...")
+        case .scanning: return store.t("กำลังค้นหากล้อง...", "Searching for camera...")
+        case .connecting: return store.t("กำลังเชื่อมต่อ...", "Connecting...")
+        case .bluetoothOff: return store.t("กรุณาเปิด Bluetooth บน iPhone", "Please turn on Bluetooth on iPhone")
+        case .unauthorized: return store.t("ยังไม่ได้รับสิทธิ์ Bluetooth", "Bluetooth permission required")
+        case .disconnected: return store.t("ยังไม่ได้เชื่อมต่อ", "Not connected")
         }
     }
 
@@ -305,17 +307,17 @@ struct DeviceView: View {
                 .background(Circle().fill(KinWhyTheme.pillSurface))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("ครอบครัว & ผู้ดูแล")
+                Text(store.t("ครอบครัว & ผู้ดูแล", "Family & Caregivers"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.foreground)
-                Text("เข้าสู่ระบบเพื่อติดตามและแชร์")
+                Text(store.t("เข้าสู่ระบบเพื่อติดตามและแชร์", "Sign in to follow & share"))
                     .font(.caption)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
 
             Spacer()
 
-            Button("เข้าสู่ระบบ") {
+            Button(store.t("เข้าสู่ระบบ", "Sign In")) {
                 showAuthSheet = true
             }
             .font(.caption.weight(.bold))
@@ -332,7 +334,7 @@ struct DeviceView: View {
     private var followingList: some View {
         let followed = store.followedPatients
         return VStack(alignment: .leading, spacing: 12) {
-            Text("กำลังติดตาม")
+            Text(store.t("กำลังติดตาม", "Following"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(KinWhyTheme.mutedForeground)
 
@@ -348,10 +350,10 @@ struct DeviceView: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("ติดตามผู้สูงอายุ / คนไข้")
+                            Text(store.t("ติดตามผู้สูงอายุ / คนไข้", "Follow senior / patient"))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(KinWhyTheme.foreground)
-                            Text("กรอกรหัส 6 หลักจากอีกเครื่อง")
+                            Text(store.t("กรอกรหัส 6 หลักจากอีกเครื่อง", "Enter 6-digit code from their device"))
                                 .font(.caption)
                                 .foregroundStyle(KinWhyTheme.mutedForeground)
                         }
@@ -379,11 +381,14 @@ struct DeviceView: View {
                         let todayScored = todayMeals.filter { $0.hasRatio }
                         let todayBalance = NutritionEngine.dailyBalance(
                             meals: todayScored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-                            profile: store.patientProfileId(for: link.patientId)
+                            profile: store.patientProfileId(for: link.patientId),
+                            lang: store.language
                         )
                         let statusSubtitle = todayMeals.first.map {
-                            "ล่าสุด \(Self.hmFormatter.string(from: $0.createdAt)) น."
-                        } ?? "วันนี้ยังไม่บันทึก"
+                            store.language == .en
+                                ? "Latest \(L10n.hm($0.createdAt))"
+                                : "ล่าสุด \(Self.hmFormatter.string(from: $0.createdAt)) น."
+                        } ?? store.t("วันนี้ยังไม่บันทึก", "No meals today")
 
                         Button {
                             selectedPatient = PatientTarget(id: link.id, link: link, index: idx)
@@ -444,7 +449,7 @@ struct DeviceView: View {
         let pending = store.pendingOutgoingInvite
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("รหัสเชิญของคุณ")
+                Text(store.t("รหัสเชิญของคุณ", "Your invite code"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.mutedForeground)
 
@@ -454,7 +459,7 @@ struct DeviceView: View {
                         .foregroundStyle(KinWhyTheme.foreground)
                         .tracking(2)
                 } else {
-                    Text("ให้ครอบครัวหรือแพทย์กรอก")
+                    Text(store.t("ให้ครอบครัวหรือแพทย์กรอก", "Share with family or doctor"))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(KinWhyTheme.foreground)
                 }
@@ -466,7 +471,7 @@ struct DeviceView: View {
                 HStack(spacing: 8) {
                     Button {
                         UIPasteboard.general.string = pending.inviteCode
-                        store.notify("คัดลอกรหัส \(pending.inviteCode) แล้ว")
+                        store.notify(store.t("คัดลอกรหัส \(pending.inviteCode) แล้ว", "Copied code \(pending.inviteCode)"))
                     } label: {
                         Image(systemName: "doc.on.doc")
                             .font(.caption.weight(.semibold))
@@ -475,9 +480,9 @@ struct DeviceView: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("คัดลอกรหัสเชิญ")
+                    .accessibilityLabel(store.t("คัดลอกรหัสเชิญ", "Copy invite code"))
 
-                    ShareLink(item: "รหัสเชิญติดตามอาหาร KinWhy AI ของฉัน: \(pending.inviteCode)") {
+                    ShareLink(item: store.t("รหัสเชิญติดตามอาหาร KinWhy AI ของฉัน: \(pending.inviteCode)", "My KinWhy AI meal-tracking invite code: \(pending.inviteCode)")) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.primaryButtonForeground)
@@ -495,7 +500,7 @@ struct DeviceView: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("ยกเลิกรหัสนี้")
+                    .accessibilityLabel(store.t("ยกเลิกรหัสนี้", "Cancel this code"))
                 }
             } else {
                 Button {
@@ -509,7 +514,7 @@ struct DeviceView: View {
                         if isCreatingInvite {
                             ProgressView().scaleEffect(0.8)
                         } else {
-                            Text("สร้างรหัส")
+                            Text(store.t("สร้างรหัส", "Create code"))
                                 .font(.caption.weight(.bold))
                         }
                     }
@@ -527,7 +532,7 @@ struct DeviceView: View {
     private var activeCaregiversList: some View {
         let active = store.activeOutgoingCaregivers
         return VStack(alignment: .leading, spacing: 10) {
-            Text("ผู้ที่ติดตามคุณ (\(active.count))")
+            Text(store.t("ผู้ที่ติดตามคุณ (\(active.count))", "Following you (\(active.count))"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(KinWhyTheme.mutedForeground)
 
@@ -546,14 +551,14 @@ struct DeviceView: View {
                         Text(caregiverName)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.foreground)
-                        Text("รหัส \(link.inviteCode)")
+                        Text(store.t("รหัส \(link.inviteCode)", "Code \(link.inviteCode)"))
                             .font(.caption2.monospaced())
                             .foregroundStyle(KinWhyTheme.mutedForeground)
                     }
 
                     Spacer()
 
-                    Button("ยกเลิก", role: .destructive) {
+                    Button(store.t("ยกเลิก", "Remove"), role: .destructive) {
                         linkToRevoke = link
                     }
                     .font(.caption.weight(.semibold))
@@ -588,12 +593,12 @@ struct FollowByCodeSheet: View {
         NavigationStack {
             VStack(spacing: 16) {
                 if store.supabase.session == nil {
-                    Text("กรุณาเข้าสู่ระบบก่อนใช้รหัส 6 หลักติดตามผู้ที่ดูแล")
+                    Text(store.t("กรุณาเข้าสู่ระบบก่อนใช้รหัส 6 หลักติดตามผู้ที่ดูแล", "Please sign in before using a 6-digit code to follow someone."))
                         .font(.subheadline)
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button("เข้าสู่ระบบ") {
+                    Button(store.t("เข้าสู่ระบบ", "Sign In")) {
                         dismiss()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                             onRequireAuth?()
@@ -608,12 +613,12 @@ struct FollowByCodeSheet: View {
 
                     Spacer()
                 } else {
-                    Text("กรอกรหัส 6 หลักที่สร้างจากเครื่องผู้สูงอายุเพื่อเริ่มติดตามมื้ออาหาร")
+                    Text(store.t("กรอกรหัส 6 หลักที่สร้างจากเครื่องผู้สูงอายุเพื่อเริ่มติดตามมื้ออาหาร", "Enter the 6-digit code generated on their device to follow their meals."))
                         .font(.caption)
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    TextField("รหัสเชิญ 6 หลัก", text: $inviteInput)
+                    TextField(store.t("รหัสเชิญ 6 หลัก", "6-digit invite code"), text: $inviteInput)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .focused($codeFocused)
@@ -623,7 +628,7 @@ struct FollowByCodeSheet: View {
                         .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.background))
                         .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(codeFocused ? KinWhyTheme.primary : KinWhyTheme.border, lineWidth: codeFocused ? 1.4 : 1))
 
-                    TextField("ชื่อเล่นช่วยจำ (ไม่บังคับ เช่น คุณคิงคนไข้)", text: $nicknameInput)
+                    TextField(store.t("ชื่อเล่นช่วยจำ (ไม่บังคับ เช่น คุณคิงคนไข้)", "Nickname (optional, e.g. Mom)"), text: $nicknameInput)
                         .font(.subheadline)
                         .padding(.horizontal, 16)
                         .frame(height: 50)
@@ -637,7 +642,7 @@ struct FollowByCodeSheet: View {
                             if isSubmitting {
                                 ProgressView().tint(KinWhyTheme.primaryButtonForeground)
                             } else {
-                                Text("ติดตาม")
+                                Text(store.t("ติดตาม", "Follow"))
                                     .font(.subheadline.weight(.bold))
                             }
                         }
@@ -656,7 +661,7 @@ struct FollowByCodeSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .background(KinWhyBackdrop())
-            .navigationTitle("ติดตามผู้ที่ดูแล")
+            .navigationTitle(store.t("ติดตามผู้ที่ดูแล", "Follow Someone"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -670,7 +675,7 @@ struct FollowByCodeSheet: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("ปิด")
+                    .accessibilityLabel(store.t("ปิด", "Close"))
                 }
             }
             .onAppear {
@@ -734,7 +739,7 @@ private struct PendantCameraSheet: View {
                 .padding(.bottom, 28)
             }
             .background(KinWhyBackdrop())
-            .navigationTitle("กล้องห้อยคอ")
+            .navigationTitle(store.t("กล้องห้อยคอ", "Pendant Camera"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -748,7 +753,7 @@ private struct PendantCameraSheet: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("ปิด")
+                    .accessibilityLabel(store.t("ปิด", "Close"))
                 }
             }
             .onAppear { pulseActive = true }
@@ -830,7 +835,7 @@ private struct PendantCameraSheet: View {
             HStack(spacing: 6) {
                 Circle().fill(KinWhyTheme.good).frame(width: 7, height: 7)
                 Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
-                Text("เชื่อมต่อแล้ว").font(.caption.weight(.bold))
+                Text(store.t("เชื่อมต่อแล้ว", "Connected")).font(.caption.weight(.bold))
             }
             .foregroundStyle(KinWhyTheme.good)
             .padding(.horizontal, 12)
@@ -839,7 +844,7 @@ private struct PendantCameraSheet: View {
         case .receiving:
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.7).tint(KinWhyTheme.brand)
-                Text("กำลังรับภาพ \(ble.receivedBytes / 1024) KB")
+                Text(store.t("กำลังรับภาพ \(ble.receivedBytes / 1024) KB", "Receiving \(ble.receivedBytes / 1024) KB"))
                     .font(.caption.weight(.bold).monospacedDigit())
             }
             .foregroundStyle(KinWhyTheme.brand)
@@ -849,7 +854,7 @@ private struct PendantCameraSheet: View {
         case .scanning:
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.7).tint(KinWhyTheme.ok)
-                Text("กำลังค้นหากล้อง...").font(.caption.weight(.bold))
+                Text(store.t("กำลังค้นหากล้อง...", "Scanning for camera...")).font(.caption.weight(.bold))
             }
             .foregroundStyle(KinWhyTheme.ok)
             .padding(.horizontal, 12)
@@ -858,21 +863,21 @@ private struct PendantCameraSheet: View {
         case .connecting:
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.7).tint(KinWhyTheme.ok)
-                Text("กำลังเชื่อมต่อ...").font(.caption.weight(.bold))
+                Text(store.t("กำลังเชื่อมต่อ...", "Connecting...")).font(.caption.weight(.bold))
             }
             .foregroundStyle(KinWhyTheme.ok)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(Capsule().fill(KinWhyTheme.ok.opacity(0.15)))
         case .bluetoothOff, .unauthorized:
-            Text(ble.state.labelTh)
+            Text(ble.state.label(store.language))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(KinWhyTheme.destructive)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(KinWhyTheme.destructive.opacity(0.14)))
         case .disconnected:
-            Text("ยังไม่ได้เชื่อมต่อ")
+            Text(store.t("ยังไม่ได้เชื่อมต่อ", "Not connected"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .padding(.horizontal, 12)
@@ -883,8 +888,8 @@ private struct PendantCameraSheet: View {
 
     private var bluetoothGuidance: String? {
         if let err = ble.lastError, !err.isEmpty { return err }
-        if ble.state == .bluetoothOff { return "กรุณาเปิด Bluetooth แล้วลองค้นหาอีกครั้ง" }
-        if ble.state == .unauthorized { return "ไปที่ การตั้งค่า > KinWhy AI > เปิดสิทธิ์ Bluetooth" }
+        if ble.state == .bluetoothOff { return store.t("กรุณาเปิด Bluetooth แล้วลองค้นหาอีกครั้ง", "Turn on Bluetooth and try scanning again.") }
+        if ble.state == .unauthorized { return store.t("ไปที่ การตั้งค่า > KinWhy AI > เปิดสิทธิ์ Bluetooth", "Go to Settings > KinWhy AI > Allow Bluetooth.") }
         return nil
     }
 
@@ -911,7 +916,7 @@ private struct PendantCameraSheet: View {
                     HStack(spacing: 6) {
                         Image(systemName: "camera.fill")
                             .font(.caption)
-                        Text(ble.state == .receiving ? "กำลังรับภาพ..." : "ถ่ายภาพ")
+                        Text(ble.state == .receiving ? store.t("กำลังรับภาพ...", "Receiving...") : store.t("ถ่ายภาพ", "Capture"))
                     }
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(KinWhyTheme.primaryButtonForeground)
@@ -923,7 +928,7 @@ private struct PendantCameraSheet: View {
                 .disabled(ble.state == .receiving)
                 .opacity(ble.state == .receiving ? 0.55 : 1)
 
-                Button("ตัดเชื่อมต่อ") {
+                Button(store.t("ตัดเชื่อมต่อ", "Disconnect")) {
                     ble.disconnect()
                 }
                 .font(.subheadline.weight(.semibold))
@@ -947,8 +952,8 @@ private struct PendantCameraSheet: View {
                     }
                     Text(
                         ble.state == .scanning
-                            ? "หยุดค้นหา"
-                            : (ble.state == .connecting ? "กำลังเชื่อมต่อ..." : "ค้นหากล้องห้อยคอ")
+                            ? store.t("หยุดค้นหา", "Stop scanning")
+                            : (ble.state == .connecting ? store.t("กำลังเชื่อมต่อ...", "Connecting...") : store.t("ค้นหากล้องห้อยคอ", "Search for camera"))
                     )
                 }
                 .font(.subheadline.weight(.bold))
@@ -974,7 +979,7 @@ private struct PendantCameraSheet: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.foreground)
                         Spacer()
-                        Text("เชื่อมต่อ")
+                        Text(store.t("เชื่อมต่อ", "Connect"))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(KinWhyTheme.foreground)
                             .padding(.horizontal, 12)

@@ -1,5 +1,7 @@
 // Plate-area nutrition logic (TypeScript port matching backend/nutrition.py & public/lib/plate.js 100%).
 
+import type { Locale } from "@/lib/i18n";
+
 export type ProfileId = "standard" | "active" | "endurance";
 export type MealType = "main_meal" | "snack" | "drink";
 
@@ -13,8 +15,11 @@ export interface PlateProfile {
   id: ProfileId;
   code: string;
   label_th: string;
+  label_en: string;
   short_th: string;
+  short_en: string;
   source_th: string;
+  source_en: string;
   target: PlateRatio;
 }
 
@@ -74,6 +79,19 @@ export const CLASS_NAMES_TH: Record<string, string> = {
   liquid: "น้ำซุป เครื่องดื่ม",
 };
 
+export const CLASS_NAMES_EN: Record<string, string> = {
+  rice: "Rice",
+  other_starch: "Noodles, bread, potato",
+  animal_protein: "Meat, fish, seafood",
+  egg: "Egg",
+  plant_protein: "Tofu, beans",
+  vegetable: "Vegetables",
+  fruit: "Fruit",
+  mixed_dish: "Mixed dish",
+  sweets: "Desserts / sweets",
+  liquid: "Soup / drinks",
+};
+
 export const DEFAULT_PROFILE: ProfileId = "standard";
 export const PROFILE_ORDER: ProfileId[] = ["standard", "active", "endurance"];
 
@@ -82,27 +100,48 @@ export const PLATE_PROFILES: Record<ProfileId, PlateProfile> = {
     id: "standard",
     code: "2:1:1",
     label_th: "ทั่วไป / เบาหวาน / ผู้สูงอายุ",
+    label_en: "General / Diabetes / Older adults",
     short_th: "ทั่วไป · เบาหวาน · สูงวัย",
+    short_en: "General · Diabetes",
     source_th: "กรมอนามัย / สสส., ADA Diabetes Plate 2025, Harvard Plate",
+    source_en: "Thai Dept. of Health, ADA Diabetes Plate 2025, Harvard Plate",
     target: { veg: 50, carb: 25, protein: 25 },
   },
   active: {
     id: "active",
     code: "1.5:1.5:1",
     label_th: "ออกกำลังกายประจำ",
+    label_en: "Regular exercise",
     short_th: "ออกกำลังกายประจำ",
+    short_en: "Active",
     source_th: "USOPC & UCCS Athlete's Plate® (Moderate)",
+    source_en: "USOPC & UCCS Athlete's Plate® (Moderate)",
     target: { veg: 37.5, carb: 37.5, protein: 25 },
   },
   endurance: {
     id: "endurance",
     code: "1:2:1",
     label_th: "ซ้อมหนัก / นักกีฬา",
+    label_en: "Heavy training / Athletes",
     short_th: "ซ้อมหนัก · นักกีฬา",
+    short_en: "Endurance",
     source_th: "USOPC & UCCS Athlete's Plate® (Hard)",
+    source_en: "USOPC & UCCS Athlete's Plate® (Hard)",
     target: { veg: 25, carb: 50, protein: 25 },
   },
 };
+
+export function profileLabel(p: PlateProfile, locale: Locale = "th"): string {
+  return locale === "en" ? p.label_en : p.label_th;
+}
+
+export function profileShort(p: PlateProfile, locale: Locale = "th"): string {
+  return locale === "en" ? p.short_en : p.short_th;
+}
+
+export function profileSource(p: PlateProfile, locale: Locale = "th"): string {
+  return locale === "en" ? p.source_en : p.source_th;
+}
 
 export const TARGET = PLATE_PROFILES.standard.target;
 export const MEAL_WEIGHTS: Record<MealType, number> = {
@@ -140,13 +179,24 @@ export function formatPct(v: number): string {
   return Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1);
 }
 
-export function plateSummaryTitle(ratio: Partial<PlateRatio>): string {
+export function plateSummaryTitle(ratio: Partial<PlateRatio>, locale: Locale = "th"): string {
   const veg = Number(ratio?.veg) || 0;
   const carb = Number(ratio?.carb) || 0;
   const prot = Number(ratio?.protein) || 0;
   const hasVeg = veg >= 15;
   const hasCarb = carb >= 15;
   const hasProt = prot >= 15;
+
+  if (locale === "en") {
+    if (hasVeg && hasCarb && hasProt) return "All 3 groups";
+    if (hasVeg && hasProt && !hasCarb) return "Veg + Protein";
+    if (hasVeg && hasCarb && !hasProt) return "Veg + Carbs";
+    if (hasCarb && hasProt && !hasVeg) return "Carbs + Protein";
+
+    if (veg >= carb && veg >= prot) return "Veg-heavy";
+    if (prot >= carb) return "Protein-heavy";
+    return "Carb-heavy";
+  }
 
   if (hasVeg && hasCarb && hasProt) return "ครบ 3 หมวด";
   if (hasVeg && hasProt && !hasCarb) return "ผัก + โปรตีน";
@@ -213,7 +263,11 @@ export function isFood(plate: PlateReading, foodProb: number): boolean {
   return foodProb >= 0.5 && plate.foodCoverage >= MIN_FOOD_COVERAGE;
 }
 
-export function advice(plate: PlateReading, profile?: string | ProfileId): string[] {
+export function advice(
+  plate: PlateReading,
+  profile?: string | ProfileId,
+  locale: Locale = "th",
+): string[] {
   if (plate.score === null) return [];
   const prof = getProfile(profile ?? plate.profile ?? DEFAULT_PROFILE);
   const t = prof.target;
@@ -223,6 +277,25 @@ export function advice(plate: PlateReading, profile?: string | ProfileId): strin
     protein: Math.floor(plate.ratio.protein + 0.5),
   };
   const tips: string[] = [];
+  if (locale === "en") {
+    if (prof.id === "standard") {
+      if (r.veg < 35) tips.push(`Vegetables make up ${r.veg}% of your plate (target 50%). Try adding 1–2 servings of veggies.`);
+      if (r.carb > 35) tips.push(`Carbs take up ${r.carb}% of your plate (target 25%). Try reducing rice or switching to whole grains.`);
+      if (r.protein < 15) tips.push("Protein is low — consider adding eggs, fish, chicken breast, or tofu.");
+      else if (r.protein > 35) tips.push(`Protein is ${r.protein}% of your plate (above the 25% target). Try adding more vegetables.`);
+    } else {
+      if (r.veg < t.veg - 15) tips.push(`Vegetables make up ${r.veg}% (target for ${prof.code} is ${t.veg}%). Try adding 1–2 servings of veggies.`);
+      if (r.carb > t.carb + 10) tips.push(`Carbs take up ${r.carb}% (target for ${prof.code} is ${t.carb}%). Consider easing up slightly on rice or starch.`);
+      else if (r.carb < t.carb - 15) tips.push(`Carbs are ${r.carb}%, below the ${prof.code} target (${t.carb}%). You can add a bit more carbs for energy.`);
+      if (r.protein < t.protein - 10) tips.push("Protein is low — consider adding eggs, fish, chicken breast, or tofu.");
+      else if (r.protein > t.protein + 10) tips.push(`Protein is ${r.protein}%, above your ${t.protein}% target. Try balancing with more vegetables.`);
+    }
+    if (!tips.length) {
+      tips.push(prof.id === "standard" ? "Great balance — close to the 2:1:1 plate target." : `Great balance — close to your ${prof.code} plate target.`);
+    }
+    return tips;
+  }
+
   if (prof.id === "standard") {
     if (r.veg < 35) tips.push(`ผักมีแค่ ${r.veg}% ของจาน (เป้าหมายครึ่งจาน) ลองเพิ่มผักอีก 1-2 ทัพพี`);
     if (r.carb > 35) tips.push(`ข้าว-แป้งกินพื้นที่ ${r.carb}% ของจาน (เป้าหมาย 1 ใน 4) ลองลดข้าวลง หรือเปลี่ยนเป็นข้าวกล้อง`);
@@ -241,14 +314,24 @@ export function advice(plate: PlateReading, profile?: string | ProfileId): strin
   return tips;
 }
 
-export function scoreWord(s: number): string {
+export function scoreWord(s: number, locale: Locale = "th"): string {
+  if (locale === "en") {
+    if (s >= 85) return "Great balance";
+    if (s >= 70) return "Well balanced";
+    if (s >= 50) return "Almost there";
+    return "Needs balance";
+  }
   if (s >= 85) return "สมดุลดีมาก";
   if (s >= 70) return "ค่อนข้างสมดุล";
   if (s >= 50) return "เกือบแล้ว ปรับอีกนิด";
   return "ยังไม่สมดุล";
 }
 
-export function nextMealTip(ratio: Partial<PlateRatio>, profile: string | ProfileId = DEFAULT_PROFILE): string {
+export function nextMealTip(
+  ratio: Partial<PlateRatio>,
+  profile: string | ProfileId = DEFAULT_PROFILE,
+  locale: Locale = "th",
+): string {
   const prof = getProfile(profile);
   const t = prof.target;
   const delta = {
@@ -256,6 +339,28 @@ export function nextMealTip(ratio: Partial<PlateRatio>, profile: string | Profil
     carb: (Number(ratio?.carb) || 0) - t.carb,
     protein: (Number(ratio?.protein) || 0) - t.protein,
   };
+  if (locale === "en") {
+    if (delta.veg <= -8 && delta.carb >= 8) {
+      return "More greens, less rice on your next plate.";
+    }
+    if (delta.veg <= -8) {
+      return "Add a side of greens to your next meal.";
+    }
+    if (delta.protein <= -8) {
+      return "Add eggs, fish, chicken, or tofu next meal.";
+    }
+    if (delta.carb <= -8) {
+      return "Add a bit of rice or grains for energy.";
+    }
+    if (delta.carb >= 8) {
+      return "Go lighter on carbs next meal; focus on greens & protein.";
+    }
+    if (delta.protein >= 8) {
+      return "Balance your next plate with extra vegetables.";
+    }
+    return `Right on track with your ${prof.code} target.`;
+  }
+
   if (delta.veg <= -8 && delta.carb >= 8) {
     return "วันนี้แป้งเกินเป้าและผักยังขาด มื้อถัดไปลองลดข้าวลงครึ่งหนึ่งแล้วเพิ่มผัก 1-2 ทัพพี";
   }
@@ -277,7 +382,11 @@ export function nextMealTip(ratio: Partial<PlateRatio>, profile: string | Profil
   return `ภาพรวมวันนี้สมดุลใกล้เคียงเป้า ${prof.code} ดีมาก รักษาสัดส่วนนี้ต่อในมื้อถัดไปได้เลย`;
 }
 
-export function dailyBalance(meals: DailyMealInput[], profile: string | ProfileId = DEFAULT_PROFILE): DailyBalanceResult | null {
+export function dailyBalance(
+  meals: DailyMealInput[],
+  profile: string | ProfileId = DEFAULT_PROFILE,
+  locale: Locale = "th",
+): DailyBalanceResult | null {
   const prof = getProfile(profile);
   const t = prof.target;
   let sumV = 0;
@@ -321,7 +430,7 @@ export function dailyBalance(meals: DailyMealInput[], profile: string | ProfileI
     mealCount: n,
     totalWeight: r2(wSum),
     delta,
-    nextMeal: nextMealTip(ratio, prof.id),
+    nextMeal: nextMealTip(ratio, prof.id, locale),
   };
 }
 
@@ -331,19 +440,36 @@ export function formatCaregiverSummary(opts: {
   mainCount?: number;
   snackCount?: number;
   profile?: string | ProfileId;
+  locale?: Locale;
 } = { balance: null }): string {
-  const { dateText, balance, mainCount = 0, snackCount = 0, profile = DEFAULT_PROFILE } = opts;
+  const { dateText, balance, mainCount = 0, snackCount = 0, profile = DEFAULT_PROFILE, locale = "th" } = opts;
   if (!balance) return "";
   const prof = getProfile(profile || balance.profile);
   const t = prof.target;
   const r = balance.ratio;
+  if (locale === "en") {
+    const lines = [
+      `KinWhy AI Nutrition Summary (${dateText || "Today"})`,
+      `Profile: ${prof.code} (${prof.label_en})`,
+      snackCount > 0
+        ? `Logged: ${mainCount} main · ${snackCount} snack (weighted ${balance.totalWeight})`
+        : `Logged: ${balance.mealCount} meal(s)`,
+      `${prof.code} daily target similarity: ${Math.round(balance.score)}% (${scoreWord(balance.score, "en")})`,
+      `• Veg ${Math.round(r.veg)}% (target ${t.veg}%)`,
+      `• Carbs ${Math.round(r.carb)}% (target ${t.carb}%)`,
+      `• Protein ${Math.round(r.protein)}% (target ${t.protein}%)`,
+      `Next meal tip: ${balance.nextMeal}`,
+      "Note: Estimated from plate area on photo, not gram weight.",
+    ];
+    return lines.join("\n");
+  }
   const lines = [
     `สรุปสัดส่วนอาหาร KinWhy AI (${dateText || "วันนี้"})`,
     `โปรไฟล์: ${prof.code} (${prof.label_th})`,
     snackCount > 0
       ? `บันทึกแล้ว: มื้อหลัก ${mainCount} มื้อ · ของว่าง ${snackCount} มื้อ (ถ่วงน้ำหนัก ${balance.totalWeight})`
       : `บันทึกแล้ว: ${balance.mealCount} มื้อ`,
-    `ความใกล้เคียงเป้า ${prof.code} ทั้งวัน: ${Math.round(balance.score)}% (${scoreWord(balance.score)})`,
+    `ความใกล้เคียงเป้า ${prof.code} ทั้งวัน: ${Math.round(balance.score)}% (${scoreWord(balance.score, "th")})`,
     `• ผัก ${Math.round(r.veg)}% (เป้า ${t.veg}%)`,
     `• ข้าว-แป้ง ${Math.round(r.carb)}% (เป้า ${t.carb}%)`,
     `• โปรตีน ${Math.round(r.protein)}% (เป้า ${t.protein}%)`,
@@ -355,13 +481,15 @@ export function formatCaregiverSummary(opts: {
 
 export function detectedFromClassAreas(
   classAreas?: Record<string, number>,
+  locale: Locale = "th",
 ): { name: string; pct: number }[] {
   if (!classAreas) return [];
+  const names = locale === "en" ? CLASS_NAMES_EN : CLASS_NAMES_TH;
   return Object.entries(classAreas)
     .filter(([k, v]) => k !== "background" && Number(v) > 0.002)
     .sort((a, b) => Number(b[1]) - Number(a[1]))
     .map(([k, v]) => ({
-      name: CLASS_NAMES_TH[k] ?? k,
+      name: names[k] ?? k,
       pct: Math.round(Number(v) * 1000) / 10,
     }));
 }

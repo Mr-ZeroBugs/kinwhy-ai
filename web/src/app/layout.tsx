@@ -3,6 +3,7 @@ import { IBM_Plex_Sans_Thai, IBM_Plex_Sans_Thai_Looped } from "next/font/google"
 import { AuthProvider } from "@/components/auth-provider";
 import { AppDock } from "@/components/app-dock";
 import { CapacitorBridge } from "@/components/capacitor-bridge";
+import { LanguageProvider } from "@/components/language-provider";
 import { MealCaptureProvider } from "@/components/meal-capture-context";
 import { ThemeProvider } from "@/components/theme-provider";
 import { KinWhyDataProvider } from "@/lib/use-kinwhy-meals";
@@ -65,15 +66,17 @@ export default function RootLayout({
       </head>
       <body className="min-h-dvh bg-background text-foreground antialiased">
         <ThemeProvider>
-          <AuthProvider>
-            <KinWhyDataProvider>
-              <MealCaptureProvider>
-                <CapacitorBridge />
-                <main className="mx-auto max-w-[480px] pb-32">{children}</main>
-                <AppDock />
-              </MealCaptureProvider>
-            </KinWhyDataProvider>
-          </AuthProvider>
+          <LanguageProvider>
+            <AuthProvider>
+              <KinWhyDataProvider>
+                <MealCaptureProvider>
+                  <CapacitorBridge />
+                  <main className="mx-auto max-w-[480px] pb-32">{children}</main>
+                  <AppDock />
+                </MealCaptureProvider>
+              </KinWhyDataProvider>
+            </AuthProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

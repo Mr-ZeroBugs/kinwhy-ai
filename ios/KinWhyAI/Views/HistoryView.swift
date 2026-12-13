@@ -39,9 +39,10 @@ struct HistoryView: View {
             let dayMeals = (grouped[day] ?? []).sorted { $0.createdAt > $1.createdAt }
             let scored = dayMeals.filter { $0.status == .done && $0.isFood && $0.hasRatio }
             let bal = NutritionEngine.dailyBalance(
-                meals: scored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-                profile: store.profileId
-            )
+            meals: scored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
+            profile: store.profileId,
+            lang: store.language
+        )
             let group = DayGroup(id: day, meals: dayMeals, balance: bal)
             groups.append(group)
             map[day] = group
@@ -93,10 +94,10 @@ struct HistoryView: View {
     private var headerBar: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("ประวัติ")
+                Text(store.t("ประวัติ", "History"))
                     .kwFont(32, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
-                Text("บันทึกอาหารรายวัน")
+                Text(store.t("บันทึกอาหารรายวัน", "Daily meal log"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
@@ -110,7 +111,7 @@ struct HistoryView: View {
             } label: {
                 HStack(spacing: 6) {
                     LucideIcon("calendar", size: 13)
-                    Text("ปฏิทิน")
+                    Text(store.t("ปฏิทิน", "Calendar"))
                         .font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(showCalendar ? KinWhyTheme.primaryButtonForeground : KinWhyTheme.primary)
@@ -146,12 +147,12 @@ struct HistoryView: View {
         let dayScores = snap.dayMap.compactMapValues { $0.balance?.score }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("7 วันล่าสุด")
+                Text(store.t("7 วันล่าสุด", "Last 7 Days"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                 Spacer()
                 if selectedDay != nil {
-                    Button("ดูทั้งหมด") {
+                    Button(store.t("ดูทั้งหมด", "Show all")) {
                         withAnimation(KinWhyMotion.snappy) {
                             selectedDay = nil
                         }
@@ -204,7 +205,7 @@ struct HistoryView: View {
                         .background(Circle().fill(KinWhyTheme.pillSurface))
                 }
                 .buttonStyle(PressableStyle(scale: 0.9))
-                .accessibilityLabel("เดือนก่อนหน้า")
+                .accessibilityLabel(store.t("เดือนก่อนหน้า", "Previous month"))
 
                 Spacer()
 
@@ -229,11 +230,11 @@ struct HistoryView: View {
                 }
                 .disabled(!canGoNext)
                 .buttonStyle(PressableStyle(scale: 0.9))
-                .accessibilityLabel("เดือนถัดไป")
+                .accessibilityLabel(store.t("เดือนถัดไป", "Next month"))
             }
 
             HStack(spacing: 4) {
-                ForEach(Self.weekdayTh, id: \.self) { wd in
+                ForEach(L10n.weekdays(store.language), id: \.self) { wd in
                     Text(wd)
                         .kwFont(11, weight: .semibold)
                         .foregroundStyle(KinWhyTheme.mutedForeground)
@@ -326,11 +327,11 @@ struct HistoryView: View {
         let group = snap.dayMap[day]
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(TodayView.fullDateTh(day))
+                Text(TodayView.fullDateTh(day, lang: store.language))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(KinWhyTheme.foreground)
                 Spacer()
-                Button("ดูทั้งหมด") {
+                Button(store.t("ดูทั้งหมด", "Show all")) {
                     withAnimation(KinWhyMotion.snappy) {
                         selectedDay = nil
                     }
@@ -350,10 +351,10 @@ struct HistoryView: View {
                             ScoreRingView(score: bal.score, size: 52)
 
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(NutritionEngine.scoreWord(bal.score))
+                                Text(NutritionEngine.scoreWord(bal.score, lang: store.language))
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(KinWhyTheme.foreground)
-                                Text("ผัก \(Int(bal.ratio.veg.rounded()))% · แป้ง \(Int(bal.ratio.carb.rounded()))% · โปรตีน \(Int(bal.ratio.protein.rounded()))%")
+                                Text("\(store.t("ผัก", "Veg")) \(Int(bal.ratio.veg.rounded()))% · \(store.t("แป้ง", "Carbs")) \(Int(bal.ratio.carb.rounded()))% · \(store.t("โปรตีน", "Protein")) \(Int(bal.ratio.protein.rounded()))%")
                                     .font(.caption.weight(.medium).monospacedDigit())
                                     .foregroundStyle(KinWhyTheme.mutedForeground)
                             }
@@ -375,10 +376,10 @@ struct HistoryView: View {
                     Image(systemName: "fork.knife.circle")
                         .font(.system(size: 30))
                         .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.55))
-                    Text("ไม่มีบันทึกอาหารในวันนี้")
+                    Text(store.t("ไม่มีบันทึกอาหารในวันนี้", "No meals logged on this day"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(KinWhyTheme.foreground)
-                    Text("เลือกวันที่มีวงแหวนสีหรือกดดูทั้งหมด")
+                    Text(store.t("เลือกวันที่มีวงแหวนสีหรือกดดูทั้งหมด", "Pick a highlighted date or tap Show all"))
                         .font(.caption)
                         .foregroundStyle(KinWhyTheme.mutedForeground)
                 }
@@ -396,10 +397,10 @@ struct HistoryView: View {
             Image(systemName: "calendar")
                 .font(.system(size: 36))
                 .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.6))
-            Text("ยังไม่มีประวัติ")
+            Text(store.t("ยังไม่มีประวัติ", "No history yet"))
                 .font(.headline)
                 .foregroundStyle(KinWhyTheme.foreground)
-            Text("มื้ออาหารที่บันทึกจะแสดงเรียงตามวัน")
+            Text(store.t("มื้ออาหารที่บันทึกจะแสดงเรียงตามวัน", "Logged meals will appear grouped by day"))
                 .font(.caption)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
         }
@@ -412,7 +413,7 @@ struct HistoryView: View {
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(TodayView.fullDateTh(group.id))
+                    Text(TodayView.fullDateTh(group.id, lang: store.language))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(KinWhyTheme.foreground)
                     Spacer()
@@ -456,7 +457,7 @@ struct HistoryView: View {
                                     .lineLimit(1)
 
                                 if meal.mealType != .main_meal {
-                                    Text("ของว่าง")
+                                    Text(store.t("ของว่าง", "Snack"))
                                         .kwFont(10, weight: .semibold)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -465,7 +466,7 @@ struct HistoryView: View {
                                 }
 
                                 if meal.capturedRange != nil {
-                                    Text("ซิงก์ออฟไลน์")
+                                    Text(store.t("ซิงก์ออฟไลน์", "Synced"))
                                         .kwFont(10, weight: .semibold)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -477,7 +478,7 @@ struct HistoryView: View {
                                     Button {
                                         dateConfirmMeal = meal
                                     } label: {
-                                        Text("ยืนยันวัน")
+                                        Text(store.t("ยืนยันวัน", "Confirm date"))
                                             .kwFont(10, weight: .bold)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 2)
@@ -518,54 +519,33 @@ struct HistoryView: View {
     }
 
     private func mealRowTitle(_ meal: StoredMeal) -> String {
-        if !meal.isFood { return "ไม่พบอาหาร" }
+        if !meal.isFood { return store.t("ไม่พบอาหาร", "No food detected") }
         if let name = meal.name, !name.isEmpty { return name }
-        if meal.hasRatio { return NutritionEngine.plateSummaryTitle(meal.ratio) }
-        return "ผลไม้/น้ำ"
+        if meal.hasRatio { return NutritionEngine.plateSummaryTitle(meal.ratio, lang: store.language) }
+        return store.t("ผลไม้/น้ำ", "Fruit / Drink")
     }
-
-    private static let shortMonthsTh = [
-        "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
-        "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
-    ]
-
-    private static let hmFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateFormat = "HH:mm"
-        return df
-    }()
-
-    private static let mealTimeFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateFormat = "HH:mm น."
-        return df
-    }()
 
     private func timeText(_ meal: StoredMeal) -> String {
         if let range = meal.capturedRange {
             return formatCaptureRange(range)
         }
-        return Self.mealTimeFormatter.string(from: meal.createdAt)
+        return L10n.time(meal.createdAt, lang: store.language)
     }
 
     private func formatCaptureRange(_ range: CaptureWindow) -> String {
         let cal = Calendar.current
-        let hmFrom = Self.hmFormatter.string(from: range.from)
-        let hmTo = Self.hmFormatter.string(from: range.to)
+        let hmFrom = L10n.hm(range.from)
+        let hmTo = L10n.hm(range.to)
         if cal.isDate(range.from, inSameDayAs: range.to) {
-            return "ช่วง \(hmFrom) – \(hmTo) น."
+            return store.t("ช่วง \(hmFrom) – \(hmTo) น.", "\(hmFrom) – \(hmTo)")
         }
-        let fDay = cal.component(.day, from: range.from)
-        let fMonth = Self.shortMonthsTh[max(0, min(11, cal.component(.month, from: range.from) - 1))]
-        let tDay = cal.component(.day, from: range.to)
-        let tMonth = Self.shortMonthsTh[max(0, min(11, cal.component(.month, from: range.to) - 1))]
-        return "ช่วง \(fDay) \(fMonth) \(hmFrom) – \(tDay) \(tMonth) \(hmTo)"
+        let fromStr = "\(L10n.shortDate(range.from, lang: store.language)) \(hmFrom)"
+        let toStr = "\(L10n.shortDate(range.to, lang: store.language)) \(hmTo)"
+        return store.t("ช่วง \(fromStr) – \(toStr)", "\(fromStr) – \(toStr)")
     }
 
     private func monthYearTh(_ date: Date) -> String {
-        let comps = Self.buddhistCalendar.dateComponents([.month, .year], from: date)
-        let monthIdx = max(0, min(11, (comps.month ?? 1) - 1))
-        return "\(Self.monthNamesTh[monthIdx]) \(comps.year ?? 2569)"
+        L10n.monthYear(date, lang: store.language)
     }
 }
 
@@ -611,7 +591,7 @@ private struct DateConfirmSheet: View {
                                 store.confirmMealDate(mealId: meal.id, date: day)
                                 dismiss()
                             } label: {
-                                Text(TodayView.fullDateTh(day))
+                                Text(TodayView.fullDateTh(day, lang: store.language))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(KinWhyTheme.foreground)
                                     .padding(.horizontal, 14)
@@ -624,7 +604,7 @@ private struct DateConfirmSheet: View {
                 }
 
                 DatePicker(
-                    "เลือกวันอื่น",
+                    store.t("เลือกวันอื่น", "Pick another date"),
                     selection: $chosenDate,
                     displayedComponents: .date
                 )
@@ -634,7 +614,7 @@ private struct DateConfirmSheet: View {
                     store.confirmMealDate(mealId: meal.id, date: chosenDate)
                     dismiss()
                 } label: {
-                    Text("ยืนยันวันที่")
+                    Text(store.t("ยืนยันวันที่", "Confirm date"))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(KinWhyTheme.primaryButtonForeground)
                         .frame(maxWidth: .infinity)
@@ -648,7 +628,7 @@ private struct DateConfirmSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .background(KinWhyBackdrop())
-            .navigationTitle("ยืนยันวันที่ของมื้อนี้")
+            .navigationTitle(store.t("ยืนยันวันที่ของมื้อนี้", "Confirm meal date"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

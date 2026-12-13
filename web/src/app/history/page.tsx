@@ -4,18 +4,23 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Calendar, ChevronLeft, ChevronRight, Utensils, X } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { useLanguage } from "@/components/language-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { MealMediaImg } from "@/components/meal-media-img";
 import { PlateSvg, ScoreRing } from "@/components/plate-svg";
+import {
+  fmtFullDate,
+  fmtMonthYear,
+  fmtShortDate,
+  fmtTime,
+  WEEKDAYS,
+  type Locale,
+} from "@/lib/i18n";
 import { dailyBalance, getProfile, plateSummaryTitle, scoreRatio, scoreWord, thaiDateKey } from "@/lib/plate";
 import { putLocalMeal, syncMealToCloud, type StoredMeal } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { mealHref } from "@/lib/routes";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
-
-const FULL_MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
-const SHORT_MONTHS_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const WEEKDAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 function startOfDayKey(ts: number): string {
   const d = new Date(ts);
@@ -27,20 +32,11 @@ function keyToDate(k: string): Date {
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
-function fullDateTh(d: Date): string {
-  return `${d.getDate()} ${FULL_MONTHS_TH[d.getMonth()]} ${d.getFullYear() + 543}`;
-}
-
-function fmtTime(ts: number): string {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} น.`;
-}
-
 function fmtHmOnly(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function formatCaptureRange(range: { from: number; to: number }): string {
+function formatCaptureRange(range: { from: number; to: number }, locale: Locale): string {
   const from = new Date(range.from);
   const to = new Date(range.to);
   const sameDay =
@@ -48,9 +44,13 @@ function formatCaptureRange(range: { from: number; to: number }): string {
     from.getMonth() === to.getMonth() &&
     from.getDate() === to.getDate();
   if (sameDay) {
-    return `ช่วง ${fmtHmOnly(from)} – ${fmtHmOnly(to)} น.`;
+    return locale === "en"
+      ? `${fmtHmOnly(from)} – ${fmtHmOnly(to)}`
+      : `ช่วง ${fmtHmOnly(from)} – ${fmtHmOnly(to)} น.`;
   }
-  return `ช่วง ${from.getDate()} ${SHORT_MONTHS_TH[from.getMonth()]} ${fmtHmOnly(from)} – ${to.getDate()} ${SHORT_MONTHS_TH[to.getMonth()]} ${fmtHmOnly(to)}`;
+  const fromStr = `${fmtShortDate(range.from, locale)} ${fmtHmOnly(from)}`;
+  const toStr = `${fmtShortDate(range.to, locale)} ${fmtHmOnly(to)}`;
+  return locale === "en" ? `${fromStr} – ${toStr}` : `ช่วง ${fromStr} – ${toStr}`;
 }
 
 function candidateThaiDays(meal: StoredMeal): string[] {
@@ -93,17 +93,18 @@ function scoreColorVar(score: number): string {
   return "var(--low)";
 }
 
-function mealRowTitle(meal: StoredMeal): string {
-  if (!meal.isFood) return "ไม่พบอาหาร";
+function mealRowTitle(meal: StoredMeal, locale: Locale): string {
+  if (!meal.isFood) return locale === "en" ? "No food detected" : "ไม่พบอาหาร";
   if (meal.name && meal.name.trim()) return meal.name;
   if (meal.ratio.veg + meal.ratio.carb + meal.ratio.protein > 0) {
-    return plateSummaryTitle(meal.ratio);
+    return plateSummaryTitle(meal.ratio, locale);
   }
-  return "ผลไม้/น้ำ";
+  return locale === "en" ? "Fruit / Drink" : "ผลไม้/น้ำ";
 }
 
 export default function HistoryPage() {
   const { user } = useAuth();
+  const { locale, t } = useLanguage();
   const { notify } = useMealCapture();
   const { meals, profileId } = useKinWhyData();
   const prof = getProfile(profileId);
@@ -136,7 +137,7 @@ export default function HistoryPage() {
       await syncMealToCloud(supabase, user.id, updated, sc).catch(() => {});
     }
     setDateConfirmMeal(null);
-    notify("ยืนยันวันที่บันทึกอาหารแล้ว");
+    notify(t("ยืนยันวันที่บันทึกอาหารแล้ว", "Meal date confirmed"));
   };
 
   const { groups, dayMap } = useMemo(() => {
@@ -157,7 +158,7 @@ export default function HistoryPage() {
       const scored = dayMeals.filter(
         (m) => m.status === "done" && m.isFood && m.ratio.veg + m.ratio.carb + m.ratio.protein > 0,
       );
-      const bal = dailyBalance(scored, profileId);
+      const bal = dailyBalance(scored, profileId, locale);
       const g = { id: k, date: keyToDate(k), meals: dayMeals, balance: bal };
       list.push(g);
       map.set(k, g);
@@ -167,7 +168,7 @@ export default function HistoryPage() {
       groups: list,
       dayMap: map,
     };
-  }, [meals, profileId]);
+  }, [locale, meals, profileId]);
 
   const last7Days = useMemo(() => {
     const items: { key: string; label: string; dayNumber: number; score: number | null; isToday: boolean }[] = [];
@@ -177,14 +178,14 @@ export default function HistoryPage() {
       const k = startOfDayKey(d.getTime());
       items.push({
         key: k,
-        label: WEEKDAYS_TH[d.getDay()],
+        label: WEEKDAYS[locale][d.getDay()],
         dayNumber: d.getDate(),
         score: dayMap.get(k)?.balance?.score ?? null,
         isToday: offset === 0,
       });
     }
     return items;
-  }, [dayMap, todayStart]);
+  }, [dayMap, locale, todayStart]);
 
   const monthCells = useMemo(() => {
     const year = monthCursor.getFullYear();
@@ -215,23 +216,23 @@ export default function HistoryPage() {
               blob={meal.photoBlob}
               fallbackSrc={meal.photoSrc}
               storagePath={meal.photoPath}
-              alt={mealRowTitle(meal)}
+              alt={mealRowTitle(meal, locale)}
               className="h-12 w-12 shrink-0 rounded-[12px]"
             />
 
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex items-center gap-1.5">
                 <span className="truncate text-sm font-semibold text-foreground">
-                  {mealRowTitle(meal)}
+                  {mealRowTitle(meal, locale)}
                 </span>
                 {meal.mealType !== "main_meal" && (
                   <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                    ของว่าง
+                    {t("ของว่าง", "Snack")}
                   </span>
                 )}
                 {meal.capturedRange && (
                   <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                    ซิงก์ออฟไลน์
+                    {t("ซิงก์ออฟไลน์", "Synced")}
                   </span>
                 )}
                 {meal.needsDateConfirm && (
@@ -245,12 +246,12 @@ export default function HistoryPage() {
                     }}
                     className="shrink-0 cursor-pointer rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok"
                   >
-                    ยืนยันวัน
+                    {t("ยืนยันวัน", "Confirm date")}
                   </button>
                 )}
               </div>
               <p className="num text-[11px] text-muted-foreground">
-                {meal.capturedRange ? formatCaptureRange(meal.capturedRange) : fmtTime(meal.createdAt)}
+                {meal.capturedRange ? formatCaptureRange(meal.capturedRange, locale) : fmtTime(meal.createdAt, locale)}
               </p>
             </div>
 
@@ -280,9 +281,9 @@ export default function HistoryPage() {
       <header className="flex items-center justify-between">
         <div>
           <h1 className="font-head text-[32px] font-bold leading-tight tracking-tight text-foreground">
-            ประวัติ
+            {t("ประวัติ", "History")}
           </h1>
-          <p className="text-xs font-medium text-muted-foreground">บันทึกอาหารรายวัน</p>
+          <p className="text-xs font-medium text-muted-foreground">{t("บันทึกอาหารรายวัน", "Daily meal log")}</p>
         </div>
 
         <button
@@ -296,7 +297,7 @@ export default function HistoryPage() {
           }`}
         >
           <Calendar className="h-[13px] w-[13px]" />
-          <span>ปฏิทิน</span>
+          <span>{t("ปฏิทิน", "Calendar")}</span>
         </button>
       </header>
 
@@ -308,7 +309,7 @@ export default function HistoryPage() {
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                aria-label="เดือนก่อนหน้า"
+                aria-label={t("เดือนก่อนหน้า", "Previous month")}
                 onClick={() =>
                   setMonthCursor((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))
                 }
@@ -318,13 +319,13 @@ export default function HistoryPage() {
               </button>
 
               <h2 suppressHydrationWarning className="font-head text-sm font-bold text-foreground">
-                {FULL_MONTHS_TH[monthCursor.getMonth()]} {monthCursor.getFullYear() + 543}
+                {fmtMonthYear(monthCursor, locale)}
               </h2>
 
               <button
                 type="button"
                 disabled={!canGoNext}
-                aria-label="เดือนถัดไป"
+                aria-label={t("เดือนถัดไป", "Next month")}
                 onClick={() =>
                   canGoNext && setMonthCursor((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))
                 }
@@ -339,7 +340,7 @@ export default function HistoryPage() {
             </div>
 
             <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted-foreground">
-              {WEEKDAYS_TH.map((w) => (
+              {WEEKDAYS[locale].map((w) => (
                 <span key={w}>{w}</span>
               ))}
             </div>
@@ -405,14 +406,14 @@ export default function HistoryPage() {
         ) : (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-muted-foreground">7 วันล่าสุด</p>
+              <p className="text-xs font-semibold text-muted-foreground">{t("7 วันล่าสุด", "Last 7 Days")}</p>
               {selectedDayKey && (
                 <button
                   type="button"
                   onClick={() => setSelectedDayKey(null)}
                   className="cursor-pointer text-[11px] font-semibold text-foreground"
                 >
-                  ดูทั้งหมด
+                  {t("ดูทั้งหมด", "Show all")}
                 </button>
               )}
             </div>
@@ -517,14 +518,14 @@ export default function HistoryPage() {
         <section className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-bold text-foreground">
-              {fullDateTh(keyToDate(selectedDayKey))}
+              {fmtFullDate(keyToDate(selectedDayKey), locale)}
             </h2>
             <button
               type="button"
               onClick={() => setSelectedDayKey(null)}
               className="cursor-pointer rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-foreground"
             >
-              ดูทั้งหมด
+              {t("ดูทั้งหมด", "Show all")}
             </button>
           </div>
 
@@ -536,11 +537,11 @@ export default function HistoryPage() {
                     <ScoreRing score={selectedGroup.balance.score} size={52} />
                     <div className="space-y-1">
                       <p className="text-sm font-bold text-foreground">
-                        {scoreWord(selectedGroup.balance.score)}
+                        {scoreWord(selectedGroup.balance.score, locale)}
                       </p>
                       <p className="num text-xs font-medium text-muted-foreground">
-                        ผัก {Math.round(selectedGroup.balance.ratio.veg)}% · แป้ง{" "}
-                        {Math.round(selectedGroup.balance.ratio.carb)}% · โปรตีน{" "}
+                        {t("ผัก", "Veg")} {Math.round(selectedGroup.balance.ratio.veg)}% · {t("แป้ง", "Carbs")}{" "}
+                        {Math.round(selectedGroup.balance.ratio.carb)}% · {t("โปรตีน", "Protein")}{" "}
                         {Math.round(selectedGroup.balance.ratio.protein)}%
                       </p>
                     </div>
@@ -554,23 +555,23 @@ export default function HistoryPage() {
           ) : (
             <div className="glass-panel space-y-2.5 rounded-[24px] py-8 text-center">
               <Utensils className="mx-auto h-[30px] w-[30px] text-muted-foreground/55" strokeWidth={1.6} />
-              <p className="text-sm font-semibold text-foreground">ไม่มีบันทึกอาหารในวันนี้</p>
-              <p className="text-xs text-muted-foreground">เลือกวันที่มีวงแหวนสีหรือกดดูทั้งหมด</p>
+              <p className="text-sm font-semibold text-foreground">{t("ไม่มีบันทึกอาหารในวันนี้", "No meals logged on this day")}</p>
+              <p className="text-xs text-muted-foreground">{t("เลือกวันที่มีวงแหวนสีหรือกดดูทั้งหมด", "Pick a highlighted date or tap Show all")}</p>
             </div>
           )}
         </section>
       ) : groups.length === 0 ? (
         <div className="glass-panel space-y-2.5 rounded-[24px] py-11 text-center">
           <Calendar className="mx-auto h-9 w-9 text-muted-foreground/60" strokeWidth={1.5} />
-          <p className="font-head text-base font-semibold text-foreground">ยังไม่มีประวัติ</p>
-          <p className="text-xs text-muted-foreground">มื้ออาหารที่บันทึกจะแสดงเรียงตามวัน</p>
+          <p className="font-head text-base font-semibold text-foreground">{t("ยังไม่มีประวัติ", "No history yet")}</p>
+          <p className="text-xs text-muted-foreground">{t("มื้ออาหารที่บันทึกจะแสดงเรียงตามวัน", "Logged meals will appear grouped by day")}</p>
         </div>
       ) : (
         <div className="space-y-4">
           {groups.map((grp) => (
             <section key={grp.id} className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-sm font-bold text-foreground">{fullDateTh(grp.date)}</h2>
+                <h2 className="text-sm font-bold text-foreground">{fmtFullDate(grp.date, locale)}</h2>
                 {grp.balance && (
                   <span
                     className="num rounded-full px-2.5 py-1 text-xs font-bold text-white"
@@ -591,11 +592,11 @@ export default function HistoryPage() {
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-5">
           <div className="ceramic-card w-full max-w-sm space-y-4 rounded-[24px] p-5">
             <div className="flex items-center justify-between">
-              <h2 className="font-head text-base font-bold text-foreground">ยืนยันวันที่ของมื้อนี้</h2>
+              <h2 className="font-head text-base font-bold text-foreground">{t("ยืนยันวันที่ของมื้อนี้", "Confirm meal date")}</h2>
               <button
                 type="button"
                 onClick={() => setDateConfirmMeal(null)}
-                aria-label="ปิด"
+                aria-label={t("ปิด", "Close")}
                 className="grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
@@ -604,7 +605,7 @@ export default function HistoryPage() {
 
             {dateConfirmMeal.capturedRange && (
               <p className="text-xs text-muted-foreground">
-                {formatCaptureRange(dateConfirmMeal.capturedRange)}
+                {formatCaptureRange(dateConfirmMeal.capturedRange, locale)}
               </p>
             )}
 
@@ -616,14 +617,14 @@ export default function HistoryPage() {
                   onClick={() => void applyConfirmedDate(dateConfirmMeal, dk)}
                   className="cursor-pointer rounded-full bg-(--pill) px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
                 >
-                  {fullDateTh(keyToDate(dk))}
+                  {fmtFullDate(keyToDate(dk), locale)}
                 </button>
               ))}
             </div>
 
             <div className="space-y-2 pt-1">
               <label className="block text-[11px] font-medium text-muted-foreground">
-                หรือเลือกวันเอง
+                {t("หรือเลือกวันเอง", "Or pick a date")}
               </label>
               <div className="flex gap-2">
                 <input
@@ -638,7 +639,7 @@ export default function HistoryPage() {
                   onClick={() => void applyConfirmedDate(dateConfirmMeal, customDateInput)}
                   className="h-10 cursor-pointer rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
                 >
-                  ยืนยัน
+                  {t("ยืนยัน", "Confirm")}
                 </button>
               </div>
             </div>

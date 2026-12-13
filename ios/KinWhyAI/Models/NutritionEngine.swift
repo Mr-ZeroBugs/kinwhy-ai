@@ -26,9 +26,20 @@ struct PlateProfile: Identifiable {
     let id: ProfileId
     let code: String
     let labelTh: String
+    let labelEn: String
     let shortTh: String
+    let shortEn: String
     let sourceTh: String
+    let sourceEn: String
     let target: PlateRatio
+
+    func label(_ lang: AppLanguage = L10n.current) -> String {
+        lang == .en ? labelEn : labelTh
+    }
+
+    func short(_ lang: AppLanguage = L10n.current) -> String {
+        lang == .en ? shortEn : shortTh
+    }
 }
 
 struct PlateReading {
@@ -68,24 +79,33 @@ enum NutritionEngine {
             id: .standard,
             code: "2:1:1",
             labelTh: "ทั่วไป / เบาหวาน / ผู้สูงอายุ",
+            labelEn: "General / Diabetes / Older adults",
             shortTh: "ทั่วไป · เบาหวาน · สูงวัย",
+            shortEn: "General · Diabetes",
             sourceTh: "กรมอนามัย / สสส., ADA Diabetes Plate 2025, Harvard Plate",
+            sourceEn: "Thai Dept. of Health, ADA Diabetes Plate 2025, Harvard Plate",
             target: PlateRatio(veg: 50, carb: 25, protein: 25)
         ),
         .active: PlateProfile(
             id: .active,
             code: "1.5:1.5:1",
             labelTh: "ออกกำลังกายประจำ",
+            labelEn: "Regular exercise",
             shortTh: "ออกกำลังกายประจำ",
+            shortEn: "Active",
             sourceTh: "USOPC & UCCS Athlete's Plate® (Moderate)",
+            sourceEn: "USOPC & UCCS Athlete's Plate® (Moderate)",
             target: PlateRatio(veg: 37.5, carb: 37.5, protein: 25)
         ),
         .endurance: PlateProfile(
             id: .endurance,
             code: "1:2:1",
             labelTh: "ซ้อมหนัก / นักกีฬา",
+            labelEn: "Heavy training / Athletes",
             shortTh: "ซ้อมหนัก · นักกีฬา",
+            shortEn: "Endurance",
             sourceTh: "USOPC & UCCS Athlete's Plate® (Hard)",
+            sourceEn: "USOPC & UCCS Athlete's Plate® (Hard)",
             target: PlateRatio(veg: 25, carb: 50, protein: 25)
         )
     ]
@@ -101,6 +121,19 @@ enum NutritionEngine {
         "mixed_dish": "อาหารคลุก",
         "sweets": "ขนมหวาน",
         "liquid": "น้ำซุป เครื่องดื่ม"
+    ]
+
+    static let classNamesEn: [String: String] = [
+        "rice": "Rice",
+        "other_starch": "Noodles, bread, potato",
+        "animal_protein": "Meat, fish, seafood",
+        "egg": "Egg",
+        "plant_protein": "Tofu, beans",
+        "vegetable": "Vegetables",
+        "fruit": "Fruit",
+        "mixed_dish": "Mixed dish",
+        "sweets": "Desserts / sweets",
+        "liquid": "Soup / drinks"
     ]
 
     private struct GroupSplit {
@@ -211,7 +244,7 @@ enum NutritionEngine {
         foodProb >= 0.5 && plate.foodCoverage >= minFoodCoverage
     }
 
-    static func advice(for plate: PlateReading, profile: ProfileId? = nil) -> [String] {
+    static func advice(for plate: PlateReading, profile: ProfileId? = nil, lang: AppLanguage = L10n.current) -> [String] {
         guard plate.score != nil else { return [] }
         let prof = getProfile(profile ?? plate.profile)
         let t = prof.target
@@ -220,6 +253,45 @@ enum NutritionEngine {
         let rp = Int(floor(plate.ratio.protein + 0.5))
 
         var tips: [String] = []
+        if lang == .en {
+            if prof.id == .standard {
+                if rv < 35 {
+                    tips.append("Vegetables make up \(rv)% of your plate (target 50%). Try adding 1–2 servings of veggies.")
+                }
+                if rc > 35 {
+                    tips.append("Carbs take up \(rc)% of your plate (target 25%). Try reducing rice or switching to whole grains.")
+                }
+                if rp < 15 {
+                    tips.append("Protein is low — consider adding eggs, fish, chicken breast, or tofu.")
+                } else if rp > 35 {
+                    tips.append("Protein is \(rp)% of your plate (above the 25% target). Try adding more vegetables.")
+                }
+            } else {
+                if Double(rv) < t.veg - 15 {
+                    tips.append("Vegetables make up \(rv)% (target for \(prof.code) is \(formatPct(t.veg))%). Try adding 1–2 servings of veggies.")
+                }
+                if Double(rc) > t.carb + 10 {
+                    tips.append("Carbs take up \(rc)% (target for \(prof.code) is \(formatPct(t.carb))%). Consider easing up slightly on rice or starch.")
+                } else if Double(rc) < t.carb - 15 {
+                    tips.append("Carbs are \(rc)%, below the \(prof.code) target (\(formatPct(t.carb))%). You can add a bit more carbs for energy.")
+                }
+                if Double(rp) < t.protein - 10 {
+                    tips.append("Protein is low — consider adding eggs, fish, chicken breast, or tofu.")
+                } else if Double(rp) > t.protein + 10 {
+                    tips.append("Protein is \(rp)%, above your \(formatPct(t.protein))% target. Try balancing with more vegetables.")
+                }
+            }
+
+            if tips.isEmpty {
+                tips.append(
+                    prof.id == .standard
+                        ? "Great balance — close to the 2:1:1 plate target."
+                        : "Great balance — close to your \(prof.code) plate target."
+                )
+            }
+            return tips
+        }
+
         if prof.id == .standard {
             if rv < 35 {
                 tips.append("ผักมีแค่ \(rv)% ของจาน (เป้าหมายครึ่งจาน) ลองเพิ่มผักอีก 1-2 ทัพพี")
@@ -258,17 +330,33 @@ enum NutritionEngine {
         return tips
     }
 
-    static func scoreWord(_ s: Int) -> String {
+    static func scoreWord(_ s: Int, lang: AppLanguage = L10n.current) -> String {
+        if lang == .en {
+            if s >= 85 { return "Great balance" }
+            if s >= 70 { return "Well balanced" }
+            if s >= 50 { return "Almost there" }
+            return "Needs balance"
+        }
         if s >= 85 { return "สมดุลดีมาก" }
         if s >= 70 { return "ค่อนข้างสมดุล" }
         if s >= 50 { return "เกือบแล้ว ปรับอีกนิด" }
         return "ยังไม่สมดุล"
     }
 
-    static func plateSummaryTitle(_ ratio: PlateRatio) -> String {
+    static func plateSummaryTitle(_ ratio: PlateRatio, lang: AppLanguage = L10n.current) -> String {
         let hasVeg = ratio.veg >= 15
         let hasCarb = ratio.carb >= 15
         let hasProt = ratio.protein >= 15
+
+        if lang == .en {
+            if hasVeg && hasCarb && hasProt { return "All 3 groups" }
+            if hasVeg && hasProt && !hasCarb { return "Veg + Protein" }
+            if hasVeg && hasCarb && !hasProt { return "Veg + Carbs" }
+            if hasCarb && hasProt && !hasVeg { return "Carbs + Protein" }
+            if ratio.veg >= ratio.carb && ratio.veg >= ratio.protein { return "Veg-heavy" }
+            if ratio.protein >= ratio.carb { return "Protein-heavy" }
+            return "Carb-heavy"
+        }
 
         if hasVeg && hasCarb && hasProt { return "ครบ 3 หมวด" }
         if hasVeg && hasProt && !hasCarb { return "ผัก + โปรตีน" }
@@ -297,12 +385,34 @@ enum NutritionEngine {
         return "carb"
     }
 
-    static func nextMealTip(ratio: PlateRatio, profile: ProfileId = defaultProfile) -> String {
+    static func nextMealTip(ratio: PlateRatio, profile: ProfileId = defaultProfile, lang: AppLanguage = L10n.current) -> String {
         let prof = getProfile(profile)
         let t = prof.target
         let dv = ratio.veg - t.veg
         let dc = ratio.carb - t.carb
         let dp = ratio.protein - t.protein
+
+        if lang == .en {
+            if dv <= -8 && dc >= 8 {
+                return "More greens, less rice on your next plate."
+            }
+            if dv <= -8 {
+                return "Add a side of greens to your next meal."
+            }
+            if dp <= -8 {
+                return "Add eggs, fish, chicken, or tofu next meal."
+            }
+            if dc <= -8 {
+                return "Add a bit of rice or grains for energy."
+            }
+            if dc >= 8 {
+                return "Go lighter on carbs next meal; focus on greens & protein."
+            }
+            if dp >= 8 {
+                return "Balance your next plate with extra vegetables."
+            }
+            return "Right on track with your \(prof.code) target."
+        }
 
         if dv <= -8 && dc >= 8 {
             return "วันนี้แป้งเกินเป้าและผักยังขาด มื้อถัดไปลองลดข้าวลงครึ่งหนึ่งแล้วเพิ่มผัก 1-2 ทัพพี"
@@ -325,7 +435,7 @@ enum NutritionEngine {
         return "ภาพรวมวันนี้สมดุลใกล้เคียงเป้า \(prof.code) ดีมาก รักษาสัดส่วนนี้ต่อในมื้อถัดไปได้เลย"
     }
 
-    static func dailyBalance(meals: [DailyMealInput], profile: ProfileId = defaultProfile) -> DailyBalanceResult? {
+    static func dailyBalance(meals: [DailyMealInput], profile: ProfileId = defaultProfile, lang: AppLanguage = L10n.current) -> DailyBalanceResult? {
         let prof = getProfile(profile)
         let t = prof.target
         var sumV = 0.0
@@ -369,29 +479,48 @@ enum NutritionEngine {
             mealCount: count,
             totalWeight: r2(wSum),
             delta: delta,
-            nextMeal: nextMealTip(ratio: ratio, profile: prof.id)
+            nextMeal: nextMealTip(ratio: ratio, profile: prof.id, lang: lang)
         )
     }
 
     static func formatCaregiverSummary(
-        dateText: String = "วันนี้",
+        dateText: String? = nil,
         balance: DailyBalanceResult?,
         mainCount: Int = 0,
         snackCount: Int = 0,
-        profile: ProfileId = defaultProfile
+        profile: ProfileId = defaultProfile,
+        lang: AppLanguage = L10n.current
     ) -> String {
         guard let balance else { return "" }
         let prof = getProfile(profile)
         let t = prof.target
         let r = balance.ratio
+        let resolvedDate = dateText ?? L10n.t("วันนี้", "Today", lang: lang)
+        if lang == .en {
+            let countLine = snackCount > 0
+                ? "Logged: \(mainCount) main · \(snackCount) snack (weighted \(balance.totalWeight))"
+                : "Logged: \(balance.mealCount) meal(s)"
+            let lines = [
+                "KinWhy AI Nutrition Summary (\(resolvedDate))",
+                "Profile: \(prof.code) (\(prof.labelEn))",
+                countLine,
+                "\(prof.code) daily target similarity: \(balance.score)% (\(scoreWord(balance.score, lang: .en)))",
+                "• Veg \(Int(r.veg.rounded()))% (target \(formatPct(t.veg))%)",
+                "• Carbs \(Int(r.carb.rounded()))% (target \(formatPct(t.carb))%)",
+                "• Protein \(Int(r.protein.rounded()))% (target \(formatPct(t.protein))%)",
+                "Next meal tip: \(balance.nextMeal)",
+                "Note: Estimated from plate area on photo, not gram weight."
+            ]
+            return lines.joined(separator: "\n")
+        }
         let countLine = snackCount > 0
             ? "บันทึกแล้ว: มื้อหลัก \(mainCount) มื้อ · ของว่าง \(snackCount) มื้อ (ถ่วงน้ำหนัก \(balance.totalWeight))"
             : "บันทึกแล้ว: \(balance.mealCount) มื้อ"
         let lines = [
-            "สรุปสัดส่วนอาหาร KinWhy AI (\(dateText))",
+            "สรุปสัดส่วนอาหาร KinWhy AI (\(resolvedDate))",
             "โปรไฟล์: \(prof.code) (\(prof.labelTh))",
             countLine,
-            "ความใกล้เคียงเป้า \(prof.code) ทั้งวัน: \(balance.score)% (\(scoreWord(balance.score)))",
+            "ความใกล้เคียงเป้า \(prof.code) ทั้งวัน: \(balance.score)% (\(scoreWord(balance.score, lang: .th)))",
             "• ผัก \(Int(r.veg.rounded()))% (เป้า \(formatPct(t.veg))%)",
             "• ข้าว-แป้ง \(Int(r.carb.rounded()))% (เป้า \(formatPct(t.carb))%)",
             "• โปรตีน \(Int(r.protein.rounded()))% (เป้า \(formatPct(t.protein))%)",
@@ -401,13 +530,14 @@ enum NutritionEngine {
         return lines.joined(separator: "\n")
     }
 
-    static func detectedItems(from classAreas: [String: Double]) -> [DetectedItem] {
-        classAreas
+    static func detectedItems(from classAreas: [String: Double], lang: AppLanguage = L10n.current) -> [DetectedItem] {
+        let names = lang == .en ? classNamesEn : classNamesTh
+        return classAreas
             .filter { $0.key != "background" && $0.value > 0.002 }
             .sorted { $0.value > $1.value }
             .map { key, val in
                 DetectedItem(
-                    name: classNamesTh[key] ?? key,
+                    name: names[key] ?? key,
                     pct: ((val * 1000.0).rounded()) / 10.0
                 )
             }

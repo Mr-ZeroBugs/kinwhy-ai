@@ -1,6 +1,98 @@
 import SwiftUI
 import UIKit
 
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case th
+    case en
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .th: return "ไทย"
+        case .en: return "EN"
+        }
+    }
+
+    var fullLabel: String {
+        switch self {
+        case .th: return "ไทย"
+        case .en: return "English"
+        }
+    }
+}
+
+enum L10n {
+    static var current: AppLanguage = .th
+
+    static func t(_ th: String, _ en: String, lang: AppLanguage = current) -> String {
+        lang == .en ? en : th
+    }
+
+    static func weekdays(_ lang: AppLanguage = current) -> [String] {
+        lang == .en
+            ? ["S", "M", "T", "W", "T", "F", "S"]
+            : ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"]
+    }
+
+    private static let shortWeekdaysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    private static let shortMonthsTh = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+    private static let shortMonthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    private static let fullMonthsTh = [
+        "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+        "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+    ]
+    private static let fullMonthsEn = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+    private static let fullWeekdaysTh = ["วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัส", "วันศุกร์", "วันเสาร์"]
+
+    static func shortDate(_ date: Date, lang: AppLanguage = current) -> String {
+        let cal = Calendar(identifier: .gregorian)
+        let comps = cal.dateComponents([.month, .day], from: date)
+        let m = max(1, min(12, comps.month ?? 1)) - 1
+        let d = comps.day ?? 1
+        return lang == .en ? "\(shortMonthsEn[m]) \(d)" : "\(d) \(shortMonthsTh[m])"
+    }
+
+    static func fullDate(_ date: Date, lang: AppLanguage = current) -> String {
+        let cal = Calendar(identifier: .gregorian)
+        let comps = cal.dateComponents([.year, .month, .day, .weekday], from: date)
+        let wdIdx = max(1, min(7, comps.weekday ?? 1)) - 1
+        let mIdx = max(1, min(12, comps.month ?? 1)) - 1
+        let d = comps.day ?? 1
+        let y = comps.year ?? 2026
+        if lang == .en {
+            return "\(shortWeekdaysEn[wdIdx]), \(shortMonthsEn[mIdx]) \(d), \(y)"
+        }
+        return "\(fullWeekdaysTh[wdIdx]) \(d) \(shortMonthsTh[mIdx]) \(y + 543)"
+    }
+
+    static func monthYear(_ date: Date, lang: AppLanguage = current) -> String {
+        let cal = Calendar(identifier: .gregorian)
+        let comps = cal.dateComponents([.year, .month], from: date)
+        let mIdx = max(1, min(12, comps.month ?? 1)) - 1
+        let y = comps.year ?? 2026
+        if lang == .en {
+            return "\(fullMonthsEn[mIdx]) \(y)"
+        }
+        return "\(fullMonthsTh[mIdx]) \(y + 543)"
+    }
+
+    static func hm(_ date: Date) -> String {
+        let cal = Calendar.current
+        let comps = cal.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
+    }
+
+    static func time(_ date: Date, lang: AppLanguage = current) -> String {
+        let s = hm(date)
+        return lang == .en ? s : "\(s) น."
+    }
+}
+
 enum AppThemeMode: String, CaseIterable, Identifiable {
     case dark
     case light
@@ -8,7 +100,16 @@ enum AppThemeMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var labelTh: String {
+    var labelTh: String { label(.th) }
+
+    func label(_ lang: AppLanguage) -> String {
+        if lang == .en {
+            switch self {
+            case .dark: return "Dark"
+            case .light: return "Light"
+            case .system: return "Auto"
+            }
+        }
         switch self {
         case .dark: return "มืด"
         case .light: return "สว่าง"

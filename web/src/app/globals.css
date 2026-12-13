@@ -147,6 +147,20 @@ h1, h2, h3, h4, .font-head {
   font-family: var(--font-heading);
 }
 
+html[lang="en"] body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-thai), system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+html[lang="en"] h1,
+html[lang="en"] h2,
+html[lang="en"] h3,
+html[lang="en"] h4,
+html[lang="en"] .font-head {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-thai), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
 @layer components {
   .ceramic-card {
     background: var(--card);

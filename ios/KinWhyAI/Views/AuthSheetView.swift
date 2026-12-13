@@ -28,6 +28,12 @@ struct AuthSheetView: View {
         case password
     }
 
+    private var navTitle: String {
+        (!showNameOnboarding && store.supabase.session != nil && !showAddAccountForm)
+            ? store.t("สลับบัญชี", "Switch Account")
+            : ""
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -46,21 +52,21 @@ struct AuthSheetView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(KinWhyBackdrop())
-            .navigationTitle(!showNameOnboarding && store.supabase.session != nil && !showAddAccountForm ? "สลับบัญชี" : "")
+            .navigationTitle(navTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .alert("เปลี่ยนชื่อแสดงผล", isPresented: $showEditNameAlert) {
-                TextField("เช่น คุณสมชาย, แม่แดง", text: $nameDraft)
-                Button("บันทึก") {
+            .alert(store.t("เปลี่ยนชื่อแสดงผล", "Edit Display Name"), isPresented: $showEditNameAlert) {
+                TextField(store.t("เช่น คุณสมชาย, แม่แดง", "e.g. Alex, Mom"), text: $nameDraft)
+                Button(store.t("บันทึก", "Save")) {
                     Task { await store.updateMyDisplayName(nameDraft) }
                 }
-                Button("ยกเลิก", role: .cancel) {}
+                Button(store.t("ยกเลิก", "Cancel"), role: .cancel) {}
             } message: {
-                Text("ชื่อนี้จะแสดงบนโปรไฟล์ของคุณและให้ครอบครัว/ผู้ดูแลเห็น")
+                Text(store.t("ชื่อนี้จะแสดงบนโปรไฟล์ของคุณและให้ครอบครัว/ผู้ดูแลเห็น", "This name appears on your profile and for family/caregivers."))
             }
             .toolbar {
                 if showAddAccountForm && store.supabase.session != nil && !showNameOnboarding {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("ย้อนกลับ") {
+                        Button(store.t("ย้อนกลับ", "Back")) {
                             withAnimation(KinWhyMotion.snappy) {
                                 showAddAccountForm = false
                                 errorMsg = nil
@@ -71,22 +77,42 @@ struct AuthSheetView: View {
                 }
                 if !showNameOnboarding {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            dismiss()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(KinWhyTheme.foreground)
-                                .frame(width: 30, height: 30)
-                                .background(Circle().fill(KinWhyTheme.pillSurface))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("ปิด")
+                        trailingToolbarButtons
                     }
                 }
             }
         }
         .preferredColorScheme(store.themeMode.colorScheme)
+    }
+
+    private var trailingToolbarButtons: some View {
+        HStack(spacing: 8) {
+            Button {
+                KinWhyHaptics.select()
+                store.setLanguage(store.language == .th ? .en : .th)
+            } label: {
+                Text(store.language == .th ? "EN" : "ไทย")
+                    .kwFont(11, weight: .bold)
+                    .foregroundStyle(KinWhyTheme.foreground)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(Capsule().fill(KinWhyTheme.pillSurface))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.t("สลับเป็นภาษาอังกฤษ", "Switch to Thai"))
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(KinWhyTheme.foreground)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(KinWhyTheme.pillSurface))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.t("ปิด", "Close"))
+        }
     }
 
     // MARK: - First-Time Name Onboarding
@@ -102,11 +128,11 @@ struct AuthSheetView: View {
                         .foregroundStyle(KinWhyTheme.foreground)
                 }
 
-                Text("ตั้งชื่อของคุณ")
+                Text(store.t("ตั้งชื่อของคุณ", "What's your name?"))
                     .kwFont(24, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
 
-                Text("ใช้เป็นชื่อบัญชีและชื่อแสดงผลให้ครอบครัวเห็น\n(เปลี่ยนชื่อแสดงผลได้ภายหลังในตั้งค่า)")
+                Text(store.t("ใช้เป็นชื่อบัญชีและชื่อแสดงผลให้ครอบครัวเห็น\n(เปลี่ยนชื่อแสดงผลได้ภายหลังในตั้งค่า)", "Shown on your profile and shared with family.\n(You can change this later in Settings.)"))
                     .font(.caption)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                     .multilineTextAlignment(.center)
@@ -115,7 +141,7 @@ struct AuthSheetView: View {
             .padding(.top, 16)
 
             VStack(spacing: 14) {
-                TextField("เช่น คุณสมชาย, แม่แดง", text: $onboardingName)
+                TextField(store.t("เช่น คุณสมชาย, แม่แดง", "e.g. Alex, Mom"), text: $onboardingName)
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)
                     .focused($onboardingFocused)
@@ -140,7 +166,7 @@ struct AuthSheetView: View {
                         if isSavingOnboarding {
                             ProgressView().tint(KinWhyTheme.primaryButtonForeground)
                         } else {
-                            Text("เริ่มต้นใช้งาน")
+                            Text(store.t("เริ่มต้นใช้งาน", "Get Started"))
                                 .font(.subheadline.weight(.bold))
                         }
                     }
@@ -153,7 +179,7 @@ struct AuthSheetView: View {
                 .buttonStyle(PressableStyle(scale: 0.97))
                 .disabled(isSavingOnboarding || onboardingName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                Button("ข้ามไปก่อน") {
+                Button(store.t("ข้ามไปก่อน", "Skip for now")) {
                     Task { await saveOnboardingName("") }
                 }
                 .font(.caption.weight(.semibold))
@@ -260,7 +286,7 @@ struct AuthSheetView: View {
                             .background(Circle().fill(KinWhyTheme.pillSurface))
                             .overlay(Circle().stroke(KinWhyTheme.border, lineWidth: 1))
 
-                        Text("เพิ่มบัญชี KinWhy")
+                        Text(store.t("เพิ่มบัญชี KinWhy", "Add KinWhy account"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.foreground)
 
@@ -289,10 +315,10 @@ struct AuthSheetView: View {
                             .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("เปลี่ยนชื่อแสดงผล")
+                            Text(store.t("เปลี่ยนชื่อแสดงผล", "Edit display name"))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(KinWhyTheme.foreground)
-                            Text("โปรไฟล์ \(NutritionEngine.getProfile(store.profileId).code) · ดูแล \(store.followedPatients.count) คน")
+                            Text(store.t("โปรไฟล์ \(NutritionEngine.getProfile(store.profileId).code) · ดูแล \(store.followedPatients.count) คน", "Profile \(NutritionEngine.getProfile(store.profileId).code) · Following \(store.followedPatients.count)"))
                                 .font(.caption)
                                 .foregroundStyle(KinWhyTheme.mutedForeground)
                         }
@@ -321,7 +347,7 @@ struct AuthSheetView: View {
                             .frame(width: 32, height: 32)
                             .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.destructive.opacity(0.10)))
 
-                        Text("ออกจากระบบบัญชีนี้")
+                        Text(store.t("ออกจากระบบบัญชีนี้", "Sign out of this account"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.destructive)
 
@@ -344,11 +370,11 @@ struct AuthSheetView: View {
     private var loginFormView: some View {
         VStack(alignment: .leading, spacing: 26) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(isSignUp ? "สร้างบัญชี KinWhy" : "ยินดีต้อนรับกลับ")
+                Text(isSignUp ? store.t("สร้างบัญชี KinWhy", "Create KinWhy Account") : store.t("ยินดีต้อนรับกลับ", "Welcome Back"))
                     .kwFont(30, weight: .bold)
                     .foregroundStyle(KinWhyTheme.foreground)
 
-                Text(isSignUp ? "เริ่มต้นดูแลโภชนาการของคุณและครอบครัว" : "ดูแลมื้ออาหารของคุณและคนที่คุณรัก")
+                Text(isSignUp ? store.t("เริ่มต้นดูแลโภชนาการของคุณและครอบครัว", "Start tracking meals for you and your family") : store.t("ดูแลมื้ออาหารของคุณและคนที่คุณรัก", "Balanced meals for you and your loved ones"))
                     .font(.subheadline)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
@@ -357,7 +383,7 @@ struct AuthSheetView: View {
             if store.supabaseURL.isEmpty || store.supabaseAnonKey.isEmpty {
                 bannerRow(
                     icon: "exclamationmark.triangle.fill",
-                    text: "ยังไม่ได้ตั้งค่า Supabase ใน Secrets.xcconfig",
+                    text: store.t("ยังไม่ได้ตั้งค่า Supabase ใน Secrets.xcconfig", "Supabase is not configured in Secrets.xcconfig"),
                     tint: KinWhyTheme.ok
                 )
             }
@@ -368,7 +394,7 @@ struct AuthSheetView: View {
                         .font(.subheadline)
                         .foregroundStyle(focusedField == .email ? KinWhyTheme.primary : KinWhyTheme.mutedForeground)
                         .frame(width: 20)
-                    TextField("อีเมลของคุณ", text: $email)
+                    TextField(store.t("อีเมลของคุณ", "Your email"), text: $email)
                         .keyboardType(.emailAddress)
                         .textContentType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -397,9 +423,9 @@ struct AuthSheetView: View {
                         .frame(width: 20)
                     Group {
                         if showPassword {
-                            TextField("รหัสผ่าน", text: $password)
+                            TextField(store.t("รหัสผ่าน", "Password"), text: $password)
                         } else {
-                            SecureField("รหัสผ่าน", text: $password)
+                            SecureField(store.t("รหัสผ่าน", "Password"), text: $password)
                         }
                     }
                     .textContentType(isSignUp ? .newPassword : .password)
@@ -423,7 +449,7 @@ struct AuthSheetView: View {
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน")
+                    .accessibilityLabel(showPassword ? store.t("ซ่อนรหัสผ่าน", "Hide password") : store.t("แสดงรหัสผ่าน", "Show password"))
                 }
                 .padding(.horizontal, 18)
                 .frame(height: 54)
@@ -454,7 +480,7 @@ struct AuthSheetView: View {
                     if isLoading {
                         ProgressView().tint(KinWhyTheme.primaryButtonForeground)
                     } else {
-                        Text(isSignUp ? "สร้างบัญชีใหม่" : "เข้าสู่ระบบ")
+                        Text(isSignUp ? store.t("สร้างบัญชีใหม่", "Create Account") : store.t("เข้าสู่ระบบ", "Sign In"))
                             .font(.subheadline.weight(.bold))
                     }
                 }
@@ -469,7 +495,7 @@ struct AuthSheetView: View {
 
             HStack(spacing: 12) {
                 Rectangle().fill(KinWhyTheme.border).frame(height: 1)
-                Text("หรือ")
+                Text(store.t("หรือ", "or"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                 Rectangle().fill(KinWhyTheme.border).frame(height: 1)
@@ -485,7 +511,7 @@ struct AuthSheetView: View {
                     } else {
                         GoogleGMark()
                             .frame(width: 20, height: 20)
-                        Text("ดำเนินการต่อด้วย Google")
+                        Text(store.t("ดำเนินการต่อด้วย Google", "Continue with Google"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(KinWhyTheme.foreground)
                     }
@@ -501,14 +527,14 @@ struct AuthSheetView: View {
             }
             .buttonStyle(PressableStyle(scale: 0.97))
             .disabled(isGoogleLoading || isLoading)
-            .accessibilityLabel("เข้าสู่ระบบด้วย Google")
+            .accessibilityLabel(store.t("เข้าสู่ระบบด้วย Google", "Sign in with Google"))
 
             HStack(spacing: 5) {
                 Spacer()
-                Text(isSignUp ? "มีบัญชีอยู่แล้ว?" : "ยังไม่มีบัญชี?")
+                Text(isSignUp ? store.t("มีบัญชีอยู่แล้ว?", "Already have an account?") : store.t("ยังไม่มีบัญชี?", "Don't have an account?"))
                     .font(.caption)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
-                Button(isSignUp ? "เข้าสู่ระบบ" : "สมัครสมาชิก") {
+                Button(isSignUp ? store.t("เข้าสู่ระบบ", "Sign In") : store.t("สมัครสมาชิก", "Sign Up")) {
                     withAnimation(KinWhyMotion.snappy) {
                         isSignUp.toggle()
                         errorMsg = nil
@@ -554,7 +580,7 @@ struct AuthSheetView: View {
             email = account.email
             password = ""
             isSignUp = false
-            infoMsg = "เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง"
+            infoMsg = store.t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง", "Session expired, please sign in again.")
             showAddAccountForm = true
         }
     }
@@ -565,7 +591,7 @@ struct AuthSheetView: View {
             _ = await store.switchToAccount(next)
             dismiss()
         } else {
-            store.notify("ออกจากระบบแล้ว")
+            store.notify(store.t("ออกจากระบบแล้ว", "Signed out"))
             dismiss()
         }
     }
@@ -588,7 +614,7 @@ struct AuthSheetView: View {
                     showNameOnboarding = true
                 }
             } else {
-                store.notify("เข้าสู่ระบบด้วย Google แล้ว")
+                store.notify(store.t("เข้าสู่ระบบด้วย Google แล้ว", "Signed in with Google"))
                 dismiss()
             }
         } catch let err as SupabaseError {
@@ -624,11 +650,11 @@ struct AuthSheetView: View {
                             showNameOnboarding = true
                         }
                     } else {
-                        store.notify("สมัครและเข้าสู่ระบบแล้ว")
+                        store.notify(store.t("สมัครและเข้าสู่ระบบแล้ว", "Signed up and signed in"))
                         dismiss()
                     }
                 } else {
-                    infoMsg = "ส่งอีเมลยืนยันไปแล้ว กรุณาเช็กกล่องข้อความแล้วกลับมาเข้าสู่ระบบ"
+                    infoMsg = store.t("ส่งอีเมลยืนยันไปแล้ว กรุณาเช็กกล่องข้อความแล้วกลับมาเข้าสู่ระบบ", "Confirmation email sent. Please check your inbox and sign in.")
                 }
             } else {
                 try await store.supabase.signIn(
@@ -647,7 +673,7 @@ struct AuthSheetView: View {
                         showNameOnboarding = true
                     }
                 } else {
-                    store.notify("เข้าสู่ระบบแล้ว")
+                    store.notify(store.t("เข้าสู่ระบบแล้ว", "Signed in"))
                     dismiss()
                 }
             }

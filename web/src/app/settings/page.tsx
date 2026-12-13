@@ -24,16 +24,19 @@ import {
   Wheat,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { useLanguage } from "@/components/language-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { MealMediaImg } from "@/components/meal-media-img";
 import { NutritionOverview } from "@/components/nutrition-overview";
 import { ProfilePicker } from "@/components/profile-picker";
 import { useTheme, type ThemeMode } from "@/components/theme-provider";
+import type { Locale } from "@/lib/i18n";
 import {
   dailyBalance,
   dominantGroup,
   formatPct,
   getProfile,
+  profileShort,
   type PlateRatio,
   type ProfileId,
 } from "@/lib/plate";
@@ -44,21 +47,6 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
 type ProfileHighlight = "all" | "balanced" | "veg" | "carb" | "protein" | "snack";
-
-const HIGHLIGHTS: { id: ProfileHighlight; title: string }[] = [
-  { id: "all", title: "ทั้งหมด" },
-  { id: "balanced", title: "ครบ 3 หมวด" },
-  { id: "veg", title: "เน้นผัก" },
-  { id: "carb", title: "เน้นแป้ง" },
-  { id: "protein", title: "โปรตีน" },
-  { id: "snack", title: "ของว่าง" },
-];
-
-const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
-  { id: "dark", label: "มืด" },
-  { id: "light", label: "สว่าง" },
-  { id: "system", label: "ตามระบบ" },
-];
 
 function startOfDayKey(ts: number): string {
   const d = new Date(ts);
@@ -80,9 +68,25 @@ function groupDotVar(ratio: PlateRatio): string {
 
 export default function ProfileSettingsPage() {
   const { user, signOut } = useAuth();
+  const { locale, setLocale, t } = useLanguage();
   const { triggerCapture, notify } = useMealCapture();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { meals, profileId, setProfileId, links, profilesById, reload } = useKinWhyData();
+
+  const HIGHLIGHTS: { id: ProfileHighlight; title: string }[] = [
+    { id: "all", title: t("ทั้งหมด", "All") },
+    { id: "balanced", title: t("ครบ 3 หมวด", "Balanced") },
+    { id: "veg", title: t("เน้นผัก", "Veg") },
+    { id: "carb", title: t("เน้นแป้ง", "Carbs") },
+    { id: "protein", title: t("โปรตีน", "Protein") },
+    { id: "snack", title: t("ของว่าง", "Snacks") },
+  ];
+
+  const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
+    { id: "dark", label: t("มืด", "Dark") },
+    { id: "light", label: t("สว่าง", "Light") },
+    { id: "system", label: t("ตามระบบ", "System") },
+  ];
 
   const [activeTab, setActiveTab] = useState<"photos" | "overview">("photos");
   const [activeHighlight, setActiveHighlight] = useState<ProfileHighlight>("all");
@@ -97,11 +101,11 @@ export default function ProfileSettingsPage() {
   const foodMeals = useMemo(() => meals.filter((m) => m.status === "done" && m.isFood), [meals]);
   const prof = getProfile(profileId);
 
-  const handle = user?.email?.split("@")[0] || "ผู้ใช้งานทั่วไป";
+  const handle = user?.email?.split("@")[0] || t("ผู้ใช้งานทั่วไป", "Guest");
   const displayName =
     (user && profilesById[user.id]?.display_name) ||
     (user?.user_metadata?.full_name as string | undefined) ||
-    (user ? handle : "ผู้ใช้งานทั่วไป");
+    (user ? handle : t("ผู้ใช้งานทั่วไป", "Guest"));
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || "K";
 
   const { activeDaysCount, lifetimeAvgScore } = useMemo(() => {
@@ -153,7 +157,7 @@ export default function ProfileSettingsPage() {
     if (user && supabase) {
       await updateMyProfile(supabase, user.id, { plate_profile: next });
     }
-    notify(`ตั้งเป้าหมายจานเป็น ${getProfile(next).code} แล้ว`);
+    notify(t(`ตั้งเป้าหมายจานเป็น ${getProfile(next).code} แล้ว`, `Plate target set to ${getProfile(next).code}`));
   };
 
   const handleSaveName = async () => {
@@ -162,11 +166,11 @@ export default function ProfileSettingsPage() {
     if (!trimmed || !user || !supabase) return;
     const ok = await updateMyProfile(supabase, user.id, { display_name: trimmed });
     if (ok) {
-      notify("อัปเดตชื่อแสดงผลแล้ว");
+      notify(t("อัปเดตชื่อแสดงผลแล้ว", "Display name updated"));
       setEditingName(false);
       await reload();
     } else {
-      notify("บันทึกชื่อไม่สำเร็จ");
+      notify(t("บันทึกชื่อไม่สำเร็จ", "Could not save name"));
     }
   };
 
@@ -181,9 +185,9 @@ export default function ProfileSettingsPage() {
       await signOut();
       setConfirmDeleteAccount(false);
       setShowSettingsSheet(false);
-      notify("ลบบัญชีและข้อมูลทั้งหมดแล้ว");
+      notify(t("ลบบัญชีและข้อมูลทั้งหมดแล้ว", "Account and all data deleted"));
     } else {
-      notify("ลบบัญชีไม่สำเร็จ ลองใหม่อีกครั้ง");
+      notify(t("ลบบัญชีไม่สำเร็จ ลองใหม่อีกครั้ง", "Could not delete account. Please try again."));
     }
   };
 
@@ -212,7 +216,7 @@ export default function ProfileSettingsPage() {
         <button
           type="button"
           onClick={triggerCapture}
-          aria-label="เพิ่มมื้ออาหาร"
+          aria-label={t("เพิ่มมื้ออาหาร", "Add meal")}
           className="grid h-9 w-9 cursor-pointer place-items-center text-foreground transition-transform active:scale-90"
         >
           <Plus className="h-[18px] w-[18px]" />
@@ -227,7 +231,7 @@ export default function ProfileSettingsPage() {
         <button
           type="button"
           onClick={() => setShowSettingsSheet(true)}
-          aria-label="ตั้งค่า"
+          aria-label={t("ตั้งค่า", "Settings")}
           className="grid h-9 w-9 cursor-pointer place-items-center text-foreground transition-transform active:scale-90"
         >
           <Menu className="h-[19px] w-[19px]" />
@@ -254,17 +258,17 @@ export default function ProfileSettingsPage() {
           <div className="grid grid-cols-3 text-left">
             <div>
               <p className="num text-[17px] font-bold leading-tight text-foreground">{foodMeals.length}</p>
-              <p className="text-[11px] font-medium text-muted-foreground">มื้อทั้งหมด</p>
+              <p className="text-[11px] font-medium text-muted-foreground">{t("มื้อทั้งหมด", "Meals")}</p>
             </div>
             <div>
               <p className="num text-[17px] font-bold leading-tight text-foreground">
                 {lifetimeAvgScore !== null ? `${lifetimeAvgScore}%` : "—"}
               </p>
-              <p className="text-[11px] font-medium text-muted-foreground">เฉลี่ยรวม</p>
+              <p className="text-[11px] font-medium text-muted-foreground">{t("เฉลี่ยรวม", "Avg")}</p>
             </div>
             <div>
               <p className="num text-[17px] font-bold leading-tight text-foreground">{activeDaysCount}</p>
-              <p className="text-[11px] font-medium text-muted-foreground">วันที่บันทึก</p>
+              <p className="text-[11px] font-medium text-muted-foreground">{t("วันที่บันทึก", "Days")}</p>
             </div>
           </div>
         </div>
@@ -278,7 +282,7 @@ export default function ProfileSettingsPage() {
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-(--pill) px-3 py-1.5 text-xs font-semibold text-foreground"
         >
           <Leaf className="h-[13px] w-[13px] text-foreground" />
-          <span>โปรไฟล์ {prof.code} · {prof.short_th}</span>
+          <span>{locale === "en" ? `${prof.code} · ${profileShort(prof, locale)}` : `โปรไฟล์ ${prof.code} · ${profileShort(prof, locale)}`}</span>
         </button>
       </div>
 
@@ -289,11 +293,11 @@ export default function ProfileSettingsPage() {
           onClick={() => setShowSettingsSheet(true)}
           className="flex-1 cursor-pointer rounded-[12px] border border-border bg-(--pill) py-[9px] text-xs font-bold text-foreground transition-transform active:scale-96"
         >
-          ตั้งค่าโปรไฟล์
+          {t("ตั้งค่าโปรไฟล์", "Edit Profile")}
         </button>
         <Link
           href="/care?follow=1"
-          aria-label="ติดตามผู้อื่นด้วยรหัส"
+          aria-label={t("ติดตามผู้อื่นด้วยรหัส", "Follow with invite code")}
           className="grid h-[34px] w-9 shrink-0 place-items-center rounded-[12px] border border-border bg-(--pill) text-foreground transition-transform active:scale-94"
         >
           <UserPlus className="h-[15px] w-[15px]" />
@@ -344,7 +348,7 @@ export default function ProfileSettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("photos")}
-            aria-label="รูปอาหาร"
+            aria-label={t("รูปอาหาร", "Meal photos")}
             className="flex cursor-pointer flex-col items-center"
           >
             <span className="py-2.5">
@@ -364,7 +368,7 @@ export default function ProfileSettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
-            aria-label="ภาพรวมสถิติ"
+            aria-label={t("ภาพรวมสถิติ", "Nutrition overview")}
             className="flex cursor-pointer flex-col items-center"
           >
             <span className="py-2.5">
@@ -389,8 +393,8 @@ export default function ProfileSettingsPage() {
         filteredMeals.length === 0 ? (
           <div className="space-y-2.5 px-5 py-12 text-center">
             <ImageIcon className="mx-auto h-[34px] w-[34px] text-muted-foreground/55" strokeWidth={1.5} />
-            <p className="text-sm font-semibold text-foreground">ยังไม่มีภาพอาหารในหมวดนี้</p>
-            <p className="text-xs text-muted-foreground">กดปุ่มกล้องด้านล่างเพื่อบันทึกมื้ออาหาร</p>
+            <p className="text-sm font-semibold text-foreground">{t("ยังไม่มีภาพอาหารในหมวดนี้", "No meal photos in this category")}</p>
+            <p className="text-xs text-muted-foreground">{t("กดปุ่มกล้องด้านล่างเพื่อบันทึกมื้ออาหาร", "Tap the camera button below to log a meal")}</p>
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-0.5">
@@ -406,7 +410,7 @@ export default function ProfileSettingsPage() {
                     blob={meal.photoBlob}
                     fallbackSrc={meal.photoSrc}
                     storagePath={meal.photoPath}
-                    alt="ภาพอาหาร"
+                    alt={t("ภาพอาหาร", "Meal photo")}
                     className="h-full w-full"
                   />
                   {hasRatio && (
@@ -417,7 +421,7 @@ export default function ProfileSettingsPage() {
                   )}
                   {meal.mealType !== "main_meal" && (
                     <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      รอง
+                      {t("รอง", "Snack")}
                     </span>
                   )}
                 </Link>
@@ -442,13 +446,13 @@ export default function ProfileSettingsPage() {
           <div className="mx-auto max-w-[480px] space-y-5">
             <div className="flex items-center justify-between">
               <span className="w-12" />
-              <h2 className="font-head text-base font-semibold text-foreground">ตั้งค่า</h2>
+              <h2 className="font-head text-base font-semibold text-foreground">{t("ตั้งค่า", "Settings")}</h2>
               <button
                 type="button"
                 onClick={() => setShowSettingsSheet(false)}
                 className="w-12 cursor-pointer text-right text-sm font-semibold text-foreground"
               >
-                เสร็จ
+                {t("เสร็จ", "Done")}
               </button>
             </div>
 
@@ -466,7 +470,7 @@ export default function ProfileSettingsPage() {
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {user.email} · ซิงก์เปิดอยู่
+                      {user.email} · {t("ซิงก์เปิดอยู่", "Sync enabled")}
                     </p>
                   </div>
                 </>
@@ -474,84 +478,111 @@ export default function ProfileSettingsPage() {
                 <>
                   <UserCircle2 className="h-[38px] w-[38px] shrink-0 text-foreground" strokeWidth={1.6} />
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm font-bold text-foreground">เข้าสู่ระบบ</p>
-                    <p className="text-xs text-muted-foreground">ซิงก์รูปและมื้ออาหารข้ามเครื่อง</p>
+                    <p className="text-sm font-bold text-foreground">{t("เข้าสู่ระบบ", "Sign in")}</p>
+                    <p className="text-xs text-muted-foreground">{t("ซิงก์รูปและมื้ออาหารข้ามเครื่อง", "Sync photos and meals across devices")}</p>
                   </div>
                 </>
               )}
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
             </Link>
 
-            {/* 2. Theme Card (มืด | สว่าง | ตามระบบ) */}
-            <div className="ceramic-card space-y-3 rounded-[24px] p-[18px]">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-bold text-foreground">ธีมหน้าจอ</p>
-                <span className="text-xs text-muted-foreground">Liquid Glass</span>
+            {/* 2. Unified Preferences Card (Theme, Language, Plate Profile, On-Device AI) */}
+            <div className="ceramic-card divide-y divide-border overflow-hidden rounded-[24px]">
+              {/* Theme */}
+              <div className="flex items-center justify-between gap-3 px-[18px] py-3.5">
+                <p className="shrink-0 text-sm font-semibold text-foreground">{t("ธีม", "Theme")}</p>
+                <div className="grid w-[210px] grid-cols-3 gap-1 rounded-full bg-(--pill) p-1">
+                  {THEME_OPTIONS.map((opt) => {
+                    const active = themeMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setThemeMode(opt.id)}
+                        className={`cursor-pointer rounded-full py-1.5 text-xs font-bold transition-all ${
+                          active ? "bg-(--pill-selected) text-foreground" : "text-muted-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-1 rounded-full bg-(--pill) p-1">
-                {THEME_OPTIONS.map((opt) => {
-                  const active = themeMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setThemeMode(opt.id)}
-                      className={`cursor-pointer rounded-full py-[9px] text-xs font-bold transition-all ${
-                        active ? "bg-(--pill-selected) text-foreground" : "text-muted-foreground"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
-            {/* 3. Profile Card */}
-            <div className="ceramic-card space-y-3 rounded-[24px] p-[18px]">
-              <div className="flex items-center justify-between gap-2">
-                <p className="shrink-0 text-sm font-bold text-foreground">โปรไฟล์จาน</p>
-                <span className="truncate text-xs text-muted-foreground">{prof.label_th}</span>
+              {/* Language */}
+              <div className="flex items-center justify-between gap-3 px-[18px] py-3.5">
+                <p className="shrink-0 text-sm font-semibold text-foreground">{t("ภาษา", "Language")}</p>
+                <div className="grid w-[148px] grid-cols-2 gap-1 rounded-full bg-(--pill) p-1">
+                  {(
+                    [
+                      { id: "th", label: "ไทย" },
+                      { id: "en", label: "EN" },
+                    ] as { id: Locale; label: string }[]
+                  ).map((opt) => {
+                    const active = locale === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setLocale(opt.id)}
+                        className={`cursor-pointer rounded-full py-1.5 text-xs font-bold transition-all ${
+                          active ? "bg-(--pill-selected) text-foreground" : "text-muted-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <p className="text-xs text-muted-foreground">
-                ใช้กำหนดเป้าสัดส่วนจานของคุณ
-              </p>
-              <ProfilePicker value={profileId} onChange={(next) => void handleProfileChange(next)} />
-              <p className="num text-xs text-muted-foreground">
-                เป้าหมาย ผัก {formatPct(prof.target.veg)}% · แป้ง {formatPct(prof.target.carb)}% · โปรตีน{" "}
-                {formatPct(prof.target.protein)}%
-              </p>
-            </div>
 
-            {/* 4. Privacy Card (iOS Switch) */}
-            <div className="ceramic-card flex items-center justify-between gap-3 rounded-[24px] p-[18px]">
-              <div className="space-y-0.5">
-                <p className="text-sm font-bold text-foreground">ความเป็นส่วนตัว (On-Device AI)</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  รันโมเดล SegFormer บนเครื่อง 100% โดยไม่ส่งรูปขึ้น Cloud AI
-                </p>
+              {/* Plate Profile */}
+              <div className="space-y-2.5 px-[18px] py-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="shrink-0 text-sm font-semibold text-foreground">{t("โปรไฟล์จาน", "Plate target")}</p>
+                  <span className="num truncate text-[11px] font-medium text-muted-foreground">
+                    {t("ผัก", "V")} {formatPct(prof.target.veg)} · {t("แป้ง", "C")} {formatPct(prof.target.carb)} · {t("โปรตีน", "P")}{" "}
+                    {formatPct(prof.target.protein)}%
+                  </span>
+                </div>
+                <ProfilePicker value={profileId} onChange={(next) => void handleProfileChange(next)} />
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={onDeviceOnly}
-                aria-label="ความเป็นส่วนตัว (On-Device AI)"
-                onClick={() => {
-                  const next = !onDeviceOnly;
-                  setOnDeviceOnly(next);
-                  setCloudConfig({ mode: next ? "local" : "auto" });
-                  notify(next ? "ใช้ AI บนเครื่องอย่างเดียวแล้ว" : "เปิดโหมด Hybrid Cloud + Local");
-                }}
-                className={`relative h-[31px] w-[51px] shrink-0 cursor-pointer rounded-full transition-colors ${
-                  onDeviceOnly ? "bg-brand" : "bg-(--track)"
-                }`}
-              >
-                <span
-                  className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-sm transition-transform ${
-                    onDeviceOnly ? "translate-x-[20px]" : "translate-x-0"
+
+              {/* On-Device AI */}
+              <div className="flex items-center justify-between gap-3 px-[18px] py-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">On-Device AI</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {t("ประมวลผลบนเครื่อง", "Process locally on device")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={onDeviceOnly}
+                  aria-label="On-Device AI"
+                  onClick={() => {
+                    const next = !onDeviceOnly;
+                    setOnDeviceOnly(next);
+                    setCloudConfig({ mode: next ? "local" : "auto" });
+                    notify(
+                      next
+                        ? t("ใช้ AI บนเครื่องอย่างเดียวแล้ว", "Switched to on-device AI only")
+                        : t("เปิดโหมด Hybrid Cloud + Local", "Enabled Hybrid Cloud + Local mode"),
+                    );
+                  }}
+                  className={`relative h-[31px] w-[51px] shrink-0 cursor-pointer rounded-full transition-colors ${
+                    onDeviceOnly ? "bg-brand" : "bg-(--track)"
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-sm transition-transform ${
+                      onDeviceOnly ? "translate-x-[20px]" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
             {/* 5. Grouped Links Card */}
@@ -569,7 +600,7 @@ export default function ProfileSettingsPage() {
                     <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[12px] bg-foreground/12 text-foreground">
                       <Pencil className="h-3.5 w-3.5" />
                     </span>
-                    <span className="text-sm font-medium text-foreground">เปลี่ยนชื่อแสดงผล</span>
+                    <span className="text-sm font-medium text-foreground">{t("เปลี่ยนชื่อแสดงผล", "Edit display name")}</span>
                     <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
                       {displayName}
                       <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
@@ -582,7 +613,7 @@ export default function ProfileSettingsPage() {
                         type="text"
                         value={nameDraft}
                         onChange={(e) => setNameDraft(e.target.value)}
-                        placeholder="เช่น คุณสมชาย, แม่แดง"
+                        placeholder={t("เช่น คุณสมชาย, แม่แดง", "e.g., Alex, Mom")}
                         className="h-10 flex-1 rounded-[12px] border border-border bg-(--pill) px-3 text-sm text-foreground outline-none"
                       />
                       <button
@@ -590,7 +621,7 @@ export default function ProfileSettingsPage() {
                         onClick={() => void handleSaveName()}
                         className="h-10 cursor-pointer rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground"
                       >
-                        บันทึก
+                        {t("บันทึก", "Save")}
                       </button>
                     </div>
                   )}
@@ -607,7 +638,7 @@ export default function ProfileSettingsPage() {
                 <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[12px] bg-prot/12 text-prot">
                   <Heart className="h-3.5 w-3.5" />
                 </span>
-                <span className="text-sm font-medium text-foreground">ครอบครัว / ผู้ดูแล</span>
+                <span className="text-sm font-medium text-foreground">{t("ครอบครัว / ผู้ดูแล", "Family / Caregivers")}</span>
                 <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
                   {links.length > 0 && <span className="num">{links.length}</span>}
                   <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
@@ -629,8 +660,10 @@ export default function ProfileSettingsPage() {
                 >
                   <Trash2 className="h-[15px] w-[15px]" />
                 </span>
-                <span className="text-sm font-medium text-foreground">ข้อมูลในเครื่อง</span>
-                <span className="num ml-auto text-xs text-muted-foreground">{meals.length} มื้อ</span>
+                <span className="text-sm font-medium text-foreground">{t("ข้อมูลในเครื่อง", "Local data")}</span>
+                <span className="num ml-auto text-xs text-muted-foreground">
+                  {t(`${meals.length} มื้อ`, `${meals.length} meals`)}
+                </span>
               </button>
 
               {user && (
@@ -647,7 +680,7 @@ export default function ProfileSettingsPage() {
                       <User className="h-[15px] w-[15px]" />
                     </span>
                     <span className="text-sm font-medium text-destructive">
-                      {isDeletingAccount ? "กำลังลบบัญชี..." : "ลบบัญชี"}
+                      {isDeletingAccount ? t("กำลังลบบัญชี...", "Deleting account...") : t("ลบบัญชี", "Delete account")}
                     </span>
                   </button>
                 </>
@@ -656,25 +689,25 @@ export default function ProfileSettingsPage() {
 
             {confirmClearLocal && (
               <div className="ceramic-card space-y-3 rounded-[20px] border-destructive/30 p-4">
-                <p className="text-xs font-semibold text-foreground">ลบประวัติมื้ออาหารทั้งหมดในเครื่อง?</p>
+                <p className="text-xs font-semibold text-foreground">{t("ลบประวัติมื้ออาหารทั้งหมดในเครื่อง?", "Clear all local meal history?")}</p>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={async () => {
                       await clearLocalMeals();
                       setConfirmClearLocal(false);
-                      notify("ลบข้อมูลในเครื่องแล้ว");
+                      notify(t("ลบข้อมูลในเครื่องแล้ว", "Local data cleared"));
                     }}
                     className="h-10 flex-1 cursor-pointer rounded-full bg-destructive text-xs font-semibold text-destructive-foreground"
                   >
-                    ลบทั้งหมด
+                    {t("ลบทั้งหมด", "Delete all")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmClearLocal(false)}
                     className="h-10 cursor-pointer rounded-full bg-(--pill) px-4 text-xs font-semibold text-foreground"
                   >
-                    ยกเลิก
+                    {t("ยกเลิก", "Cancel")}
                   </button>
                 </div>
               </div>
@@ -683,7 +716,10 @@ export default function ProfileSettingsPage() {
             {confirmDeleteAccount && (
               <div className="ceramic-card space-y-3 rounded-[20px] border-destructive/30 p-4">
                 <p className="text-xs leading-relaxed text-foreground">
-                  ลบบัญชีถาวร? โปรไฟล์ มื้ออาหาร รูปภาพ และการเชื่อมต่อผู้ดูแลของบัญชีนี้จะถูกลบถาวร และกู้คืนไม่ได้
+                  {t(
+                    "ลบบัญชีถาวร? โปรไฟล์ มื้ออาหาร รูปภาพ และการเชื่อมต่อผู้ดูแลของบัญชีนี้จะถูกลบถาวร และกู้คืนไม่ได้",
+                    "Permanently delete account? Your profile, meals, photos, and caregiver links will be permanently erased and cannot be recovered.",
+                  )}
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -691,22 +727,25 @@ export default function ProfileSettingsPage() {
                     onClick={() => void handleDeleteAccount()}
                     className="h-10 flex-1 cursor-pointer rounded-full bg-destructive text-xs font-semibold text-destructive-foreground"
                   >
-                    ลบบัญชีและข้อมูลทั้งหมด
+                    {t("ลบบัญชีและข้อมูลทั้งหมด", "Delete account & all data")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteAccount(false)}
                     className="h-10 cursor-pointer rounded-full bg-(--pill) px-4 text-xs font-semibold text-foreground"
                   >
-                    ยกเลิก
+                    {t("ยกเลิก", "Cancel")}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* 6. Medical Disclaimer */}
-            <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
-              KinWhy AI ให้ข้อมูลโภชนาการทั่วไปจากภาพถ่ายเพื่อช่วยติดตามสัดส่วนอาหาร ไม่ใช่การวินิจฉัย รักษา หรือคำแนะนำทางการแพทย์ หากมีโรคประจำตัวหรือต้องควบคุมอาหารเฉพาะ โปรดปรึกษาแพทย์หรือนักกำหนดอาหาร
+            {/* 4. Medical Disclaimer */}
+            <p className="px-1 text-center text-[11px] leading-relaxed text-muted-foreground">
+              {t(
+                "ใช้ติดตามสัดส่วนอาหารทั่วไป ไม่ใช่คำแนะนำทางการแพทย์",
+                "For general nutrition tracking only, not medical advice.",
+              )}
             </p>
           </div>
         </div>

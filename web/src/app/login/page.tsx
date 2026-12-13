@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth, type SavedAccount } from "@/components/auth-provider";
+import { useLanguage } from "@/components/language-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
 import { getProfile } from "@/lib/plate";
 import { fetchProfilesByIds, getPref, setPref, updateMyProfile } from "@/lib/store";
@@ -61,6 +62,11 @@ export default function LoginPage() {
     updateSavedAccountName,
   } = useAuth();
   const { notify } = useMealCapture();
+  const { locale, setLocale, t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const { profileId, followedPatients, profilesById, reload } = useKinWhyData();
 
   const [isSignUp, setIsSignUp] = useState(false);
@@ -112,7 +118,7 @@ export default function LoginPage() {
       if (detail?.ok) {
         setNativePostAuthPending(true);
       } else {
-        setErrorMsg("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+        setErrorMsg(tRef.current("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "Google sign-in failed. Please try again."));
       }
     };
     window.addEventListener("kinwhy:oauth-result", onOAuthResult);
@@ -125,7 +131,7 @@ export default function LoginPage() {
     const search = new URLSearchParams(window.location.search);
     const err = search.get("error");
     if (err === "auth_callback_failed") {
-      setErrorMsg("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+      setErrorMsg(tRef.current("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "Google sign-in failed. Please try again."));
     }
 
     const postAuth = nativePostAuthPending || search.get("postAuth") === "1";
@@ -145,7 +151,7 @@ export default function LoginPage() {
           setShowNameOnboarding(true);
         } else {
           await reload();
-          notify("เข้าสู่ระบบด้วย Google แล้ว");
+          notify(tRef.current("เข้าสู่ระบบด้วย Google แล้ว", "Signed in with Google"));
           router.replace("/");
         }
       };
@@ -200,7 +206,7 @@ export default function LoginPage() {
         const ok = await updateMyProfile(supabase, user.id, { display_name: trimmed });
         if (ok) {
           updateSavedAccountName(user.id, trimmed);
-          notify("ตั้งชื่อเรียบร้อยแล้ว");
+          notify(t("ตั้งชื่อเรียบร้อยแล้ว", "Name saved"));
         }
       }
       setPref(`onboardedName:${user.id}`, true);
@@ -220,13 +226,13 @@ export default function LoginPage() {
     setSwitchingUserId(null);
     if (ok) {
       await reload();
-      notify("สลับบัญชีแล้ว");
+      notify(t("สลับบัญชีแล้ว", "Switched account"));
       dismissPage();
     } else {
       setEmail(account.email);
       setPassword("");
       setIsSignUp(false);
-      setInfoMsg("เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง");
+      setInfoMsg(t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง", "Session expired. Please sign in again."));
       setShowAddAccountForm(true);
     }
   };
@@ -235,9 +241,9 @@ export default function LoginPage() {
     const result = await signOutAndFallback();
     await reload();
     if (result === "switched") {
-      notify("สลับไปบัญชีอื่นแล้ว");
+      notify(t("สลับไปบัญชีอื่นแล้ว", "Switched to another account"));
     } else {
-      notify("ออกจากระบบแล้ว");
+      notify(t("ออกจากระบบแล้ว", "Signed out"));
     }
     dismissPage();
   };
@@ -253,10 +259,10 @@ export default function LoginPage() {
         updateSavedAccountName(user.id, trimmed);
         setPref(`onboardedName:${user.id}`, true);
         await reload();
-        notify("อัปเดตชื่อแสดงผลแล้ว");
+        notify(t("อัปเดตชื่อแสดงผลแล้ว", "Display name updated"));
         setShowEditNameModal(false);
       } else {
-        notify("บันทึกชื่อไม่สำเร็จ");
+        notify(t("บันทึกชื่อไม่สำเร็จ", "Could not save name"));
       }
     } finally {
       setIsSavingName(false);
@@ -268,7 +274,7 @@ export default function LoginPage() {
     if (isLoading || isGoogleLoading || !email.trim() || !password) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setErrorMsg("ยังไม่ได้ตั้งค่า Supabase ในสภาพแวดล้อมของเว็บ");
+      setErrorMsg(t("ยังไม่ได้ตั้งค่า Supabase ในสภาพแวดล้อมของเว็บ", "Supabase is not configured in web environment"));
       return;
     }
 
@@ -290,11 +296,11 @@ export default function LoginPage() {
             setOnboardingName("");
             setShowNameOnboarding(true);
           } else {
-            notify("สมัครและเข้าสู่ระบบแล้ว");
+            notify(t("สมัครและเข้าสู่ระบบแล้ว", "Account created and signed in"));
             dismissPage();
           }
         } else {
-          setInfoMsg("ส่งอีเมลยืนยันไปแล้ว กรุณาเช็กกล่องข้อความแล้วกลับมาเข้าสู่ระบบ");
+          setInfoMsg(t("ส่งอีเมลยืนยันไปแล้ว กรุณาเช็กกล่องข้อความแล้วกลับมาเข้าสู่ระบบ", "Confirmation email sent. Please check your inbox and sign in."));
         }
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -310,12 +316,12 @@ export default function LoginPage() {
           setOnboardingName("");
           setShowNameOnboarding(true);
         } else {
-          notify("เข้าสู่ระบบแล้ว");
+          notify(t("เข้าสู่ระบบแล้ว", "Signed in"));
           dismissPage();
         }
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "อีเมลหรือรหัสผ่านไม่ถูกต้อง");
+      setErrorMsg(err instanceof Error ? err.message : t("อีเมลหรือรหัสผ่านไม่ถูกต้อง", "Invalid email or password"));
     } finally {
       setIsLoading(false);
     }
@@ -325,7 +331,7 @@ export default function LoginPage() {
     if (isGoogleLoading || isLoading) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setErrorMsg("ยังไม่ได้ตั้งค่า Supabase ในสภาพแวดล้อมของเว็บ");
+      setErrorMsg(t("ยังไม่ได้ตั้งค่า Supabase ในสภาพแวดล้อมของเว็บ", "Supabase is not configured in web environment"));
       return;
     }
     setIsGoogleLoading(true);
@@ -342,7 +348,7 @@ export default function LoginPage() {
           },
         });
         if (error) throw error;
-        if (!data?.url) throw new Error("ไม่พบลิงก์เข้าสู่ระบบ Google");
+        if (!data?.url) throw new Error(t("ไม่พบลิงก์เข้าสู่ระบบ Google", "Google sign-in URL missing"));
 
         finishedHandle = await Browser.addListener("browserFinished", () => {
           setIsGoogleLoading(false);
@@ -367,7 +373,7 @@ export default function LoginPage() {
         void finishedHandle.remove();
         finishedHandle = null;
       }
-      setErrorMsg(err instanceof Error ? err.message : "เข้าสู่ระบบด้วย Google ไม่สำเร็จ");
+      setErrorMsg(err instanceof Error ? err.message : t("เข้าสู่ระบบด้วย Google ไม่สำเร็จ", "Google sign-in failed"));
       setIsGoogleLoading(false);
     }
   };
@@ -390,20 +396,28 @@ export default function LoginPage() {
                 }}
                 className="cursor-pointer text-[15px] font-medium text-primary"
               >
-                ย้อนกลับ
+                {t("ย้อนกลับ", "Back")}
               </button>
             )}
           </div>
 
           <h1 className="font-head text-[17px] font-semibold text-foreground">
-            {showSwitcher ? "สลับบัญชี" : ""}
+            {showSwitcher ? t("สลับบัญชี", "Switch Account") : ""}
           </h1>
 
-          <div className="flex min-w-[68px] justify-end">
+          <div className="flex min-w-[68px] items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setLocale(locale === "th" ? "en" : "th")}
+              aria-label={t("เปลี่ยนภาษาเป็นอังกฤษ", "Switch language to Thai")}
+              className="h-[30px] cursor-pointer rounded-full bg-(--pill) px-2.5 text-[11px] font-bold text-foreground transition-transform active:scale-92"
+            >
+              {locale === "th" ? "EN" : "ไทย"}
+            </button>
             <button
               type="button"
               onClick={dismissPage}
-              aria-label="ปิด"
+              aria-label={t("ปิด", "Close")}
               className="grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground transition-transform active:scale-92"
             >
               <X className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -420,11 +434,11 @@ export default function LoginPage() {
               <div className="grid h-[68px] w-[68px] place-items-center rounded-[20px] bg-(--pill) text-foreground">
                 <UserIcon className="h-7 w-7" strokeWidth={1.9} />
               </div>
-              <h1 className="font-head text-2xl font-bold text-foreground">ตั้งชื่อของคุณ</h1>
+              <h1 className="font-head text-2xl font-bold text-foreground">{t("ตั้งชื่อของคุณ", "Set your name")}</h1>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                ใช้เป็นชื่อบัญชีและชื่อแสดงผลให้ครอบครัวเห็น
+                {t("ใช้เป็นชื่อบัญชีและชื่อแสดงผลให้ครอบครัวเห็น", "Shown on your profile and to family/caregivers")}
                 <br />
-                (เปลี่ยนชื่อแสดงผลได้ภายหลังในตั้งค่า)
+                {t("(เปลี่ยนชื่อแสดงผลได้ภายหลังในตั้งค่า)", "(You can change it later in Settings)")}
               </p>
             </div>
 
@@ -440,7 +454,7 @@ export default function LoginPage() {
                     void saveOnboardingName(onboardingName);
                   }
                 }}
-                placeholder="เช่น คุณสมชาย, แม่แดง"
+                placeholder={t("เช่น คุณสมชาย, แม่แดง", "e.g., Alex, Mom")}
                 className="h-[50px] w-full rounded-[12px] border border-border bg-(--pill) px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
               />
 
@@ -453,7 +467,7 @@ export default function LoginPage() {
                 {isSavingOnboarding ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  "เริ่มต้นใช้งาน"
+                  t("เริ่มต้นใช้งาน", "Get started")
                 )}
               </button>
 
@@ -463,7 +477,7 @@ export default function LoginPage() {
                 onClick={() => void saveOnboardingName("")}
                 className="w-full cursor-pointer pt-0.5 text-center text-xs font-semibold text-muted-foreground disabled:opacity-50"
               >
-                ข้ามไปก่อน
+                {t("ข้ามไปก่อน", "Skip for now")}
               </button>
             </div>
           </div>
@@ -545,7 +559,7 @@ export default function LoginPage() {
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border bg-(--pill) text-foreground">
                   <Plus className="h-4 w-4" strokeWidth={2.4} />
                 </span>
-                <span className="text-sm font-semibold text-foreground">เพิ่มบัญชี KinWhy</span>
+                <span className="text-sm font-semibold text-foreground">{t("เพิ่มบัญชี KinWhy", "Add KinWhy account")}</span>
               </button>
             </div>
 
@@ -569,10 +583,13 @@ export default function LoginPage() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold text-foreground">
-                    เปลี่ยนชื่อแสดงผล
+                    {t("เปลี่ยนชื่อแสดงผล", "Edit display name")}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    โปรไฟล์ {getProfile(profileId).code} · ดูแล {followedPatients.length} คน
+                    {t(
+                      `โปรไฟล์ ${getProfile(profileId).code} · ดูแล ${followedPatients.length} คน`,
+                      `Profile ${getProfile(profileId).code} · Caring for ${followedPatients.length}`,
+                    )}
                   </span>
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
@@ -589,7 +606,7 @@ export default function LoginPage() {
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[12px] bg-destructive/10 text-destructive">
                   <LogOut className="h-4 w-4" />
                 </span>
-                <span className="text-sm font-semibold text-destructive">ออกจากระบบบัญชีนี้</span>
+                <span className="text-sm font-semibold text-destructive">{t("ออกจากระบบบัญชีนี้", "Sign out this account")}</span>
               </button>
             </div>
           </div>
@@ -598,12 +615,12 @@ export default function LoginPage() {
           <div className="space-y-6">
             <div className="space-y-1.5 pt-7">
               <h1 className="font-head text-[30px] font-bold leading-tight tracking-tight text-foreground">
-                {isSignUp ? "สร้างบัญชี KinWhy" : "ยินดีต้อนรับกลับ"}
+                {isSignUp ? t("สร้างบัญชี KinWhy", "Create KinWhy account") : t("ยินดีต้อนรับกลับ", "Welcome back")}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {isSignUp
-                  ? "เริ่มต้นดูแลโภชนาการของคุณและครอบครัว"
-                  : "ดูแลมื้ออาหารของคุณและคนที่คุณรัก"}
+                  ? t("เริ่มต้นดูแลโภชนาการของคุณและครอบครัว", "Start tracking balanced meals for you and your family")
+                  : t("ดูแลมื้ออาหารของคุณและคนที่คุณรัก", "Care for your meals and your loved ones")}
               </p>
             </div>
 
@@ -616,7 +633,7 @@ export default function LoginPage() {
                 }}
               >
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>ยังไม่ได้ตั้งค่า Supabase ในสภาพแวดล้อมของเว็บ</span>
+                <span>{t("ยังไม่ได้ตั้งค่า Supabase ในสภาพแวดล้อมของเว็บ", "Supabase is not configured in web environment")}</span>
               </div>
             )}
 
@@ -632,7 +649,7 @@ export default function LoginPage() {
                   autoCorrect="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="อีเมลของคุณ"
+                  placeholder={t("อีเมลของคุณ", "Your email")}
                   className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
               </label>
@@ -646,13 +663,13 @@ export default function LoginPage() {
                   autoComplete={isSignUp ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="รหัสผ่าน"
+                  placeholder={t("รหัสผ่าน", "Password")}
                   className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+                  aria-label={showPassword ? t("ซ่อนรหัสผ่าน", "Hide password") : t("แสดงรหัสผ่าน", "Show password")}
                   className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center text-muted-foreground"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -687,9 +704,9 @@ export default function LoginPage() {
                 {isLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : isSignUp ? (
-                  "สร้างบัญชีใหม่"
+                  t("สร้างบัญชีใหม่", "Create account")
                 ) : (
-                  "เข้าสู่ระบบ"
+                  t("เข้าสู่ระบบ", "Sign in")
                 )}
               </button>
             </form>
@@ -697,7 +714,7 @@ export default function LoginPage() {
             {/* Divider */}
             <div className="flex items-center gap-3">
               <div className="h-px flex-1 bg-border" />
-              <span className="text-xs font-medium text-muted-foreground">หรือ</span>
+              <span className="text-xs font-medium text-muted-foreground">{t("หรือ", "or")}</span>
               <div className="h-px flex-1 bg-border" />
             </div>
 
@@ -706,7 +723,7 @@ export default function LoginPage() {
               type="button"
               disabled={isGoogleLoading || isLoading}
               onClick={() => void signInGoogle()}
-              aria-label="เข้าสู่ระบบด้วย Google"
+              aria-label={t("เข้าสู่ระบบด้วย Google", "Continue with Google")}
               className="flex h-[54px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-border bg-(--pill) text-sm font-semibold text-foreground backdrop-blur-md transition-transform active:scale-97 disabled:opacity-45"
             >
               {isGoogleLoading ? (
@@ -714,7 +731,7 @@ export default function LoginPage() {
               ) : (
                 <>
                   <GoogleGMark />
-                  <span>ดำเนินการต่อด้วย Google</span>
+                  <span>{t("ดำเนินการต่อด้วย Google", "Continue with Google")}</span>
                 </>
               )}
             </button>
@@ -722,7 +739,7 @@ export default function LoginPage() {
             {/* Toggle Sign-Up / Sign-In */}
             <div className="flex items-center justify-center gap-1.5 pt-1 text-xs">
               <span className="text-muted-foreground">
-                {isSignUp ? "มีบัญชีอยู่แล้ว?" : "ยังไม่มีบัญชี?"}
+                {isSignUp ? t("มีบัญชีอยู่แล้ว?", "Already have an account?") : t("ยังไม่มีบัญชี?", "Don't have an account?")}
               </span>
               <button
                 type="button"
@@ -733,7 +750,7 @@ export default function LoginPage() {
                 }}
                 className="cursor-pointer font-bold text-foreground"
               >
-                {isSignUp ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}
+                {isSignUp ? t("เข้าสู่ระบบ", "Sign in") : t("สมัครสมาชิก", "Sign up")}
               </button>
             </div>
           </div>
@@ -751,10 +768,13 @@ export default function LoginPage() {
           <div className="w-full max-w-xs space-y-4 rounded-[24px] border border-border bg-card p-5 shadow-2xl">
             <div className="space-y-1 text-center">
               <h2 id="edit-name-title" className="font-head text-base font-semibold text-foreground">
-                เปลี่ยนชื่อแสดงผล
+                {t("เปลี่ยนชื่อแสดงผล", "Edit display name")}
               </h2>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                ชื่อนี้จะแสดงบนโปรไฟล์ของคุณและให้ครอบครัว/ผู้ดูแลเห็น
+                {t(
+                  "ชื่อนี้จะแสดงบนโปรไฟล์ของคุณและให้ครอบครัว/ผู้ดูแลเห็น",
+                  "Shown on your profile and visible to your family/caregivers.",
+                )}
               </p>
             </div>
 
@@ -768,7 +788,7 @@ export default function LoginPage() {
                   void handleSaveEditedName();
                 }
               }}
-              placeholder="เช่น คุณสมชาย, แม่แดง"
+              placeholder={t("เช่น คุณสมชาย, แม่แดง", "e.g., Alex, Mom")}
               className="h-11 w-full rounded-[12px] border border-border bg-(--pill) px-3.5 text-sm text-foreground outline-none focus:border-primary"
             />
 
@@ -779,7 +799,7 @@ export default function LoginPage() {
                 onClick={() => setShowEditNameModal(false)}
                 className="h-10 cursor-pointer rounded-full bg-(--pill) text-sm font-semibold text-foreground"
               >
-                ยกเลิก
+                {t("ยกเลิก", "Cancel")}
               </button>
               <button
                 type="button"
@@ -787,7 +807,7 @@ export default function LoginPage() {
                 onClick={() => void handleSaveEditedName()}
                 className="h-10 cursor-pointer rounded-full bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-50"
               >
-                {isSavingName ? "กำลังบันทึก..." : "บันทึก"}
+                {isSavingName ? t("กำลังบันทึก...", "Saving...") : t("บันทึก", "Save")}
               </button>
             </div>
           </div>

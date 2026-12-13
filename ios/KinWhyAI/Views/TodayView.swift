@@ -61,7 +61,8 @@ struct TodayView: View {
         let scored = todays.filter { $0.status == .done && $0.isFood && $0.hasRatio }
         let balance = NutritionEngine.dailyBalance(
             meals: scored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-            profile: store.profileId
+            profile: store.profileId,
+            lang: store.language
         )
         let main = scored.filter { $0.mealWeight >= 0.8 }.count
 
@@ -72,6 +73,7 @@ struct TodayView: View {
         var carb7d: [Double] = []
         var prot7d: [Double] = []
 
+        let weekdays = L10n.weekdays(store.language)
         for offset in (0..<7).reversed() {
             guard let day = cal.date(byAdding: .day, value: -offset, to: today) else { continue }
             let dayMeals = grouped[day] ?? []
@@ -79,7 +81,8 @@ struct TodayView: View {
             let dayScored = dayMeals.filter { $0.status == .done && $0.isFood && $0.hasRatio }
             let dayBal = NutritionEngine.dailyBalance(
                 meals: dayScored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-                profile: store.profileId
+                profile: store.profileId,
+                lang: store.language
             )
             if let dayBal {
                 scores7d.append(dayBal.score)
@@ -90,7 +93,7 @@ struct TodayView: View {
             let wd = max(0, min(6, cal.component(.weekday, from: day) - 1))
             last7.append(DayBarPoint(
                 id: day,
-                label: Self.weekdayTh[wd],
+                label: weekdays[wd],
                 score: dayBal?.score,
                 hasMeal: dayFood
             ))
@@ -199,7 +202,7 @@ struct TodayView: View {
 
     private var headerBar: some View {
         HStack(alignment: .center) {
-            Text("วันนี้")
+            Text(store.t("วันนี้", "Today"))
                 .kwFont(32, weight: .bold)
                 .foregroundStyle(KinWhyTheme.foreground)
 
@@ -222,7 +225,7 @@ struct TodayView: View {
                 }
             }
             .buttonStyle(PressableStyle(scale: 0.9))
-            .accessibilityLabel("บัญชีผู้ใช้")
+            .accessibilityLabel(store.t("บัญชีผู้ใช้", "Account"))
         }
     }
 
@@ -259,7 +262,7 @@ struct TodayView: View {
                 if hasToday {
                     storyLaunch = StoryLaunch(
                         ownerPatientId: nil,
-                        ownerTitle: "ของฉัน",
+                        ownerTitle: store.t("ของฉัน", "Me"),
                         link: nil,
                         fallbackIndex: 0,
                         mealIds: snap.chronological.map(\.id)
@@ -305,7 +308,7 @@ struct TodayView: View {
             .contentShape(Circle())
             }
             .buttonStyle(PressableStyle(scale: 0.94))
-            .accessibilityLabel(hasToday ? "ดูสตอรี่มื้ออาหารของฉันวันนี้" : "เพิ่มมื้ออาหาร")
+            .accessibilityLabel(hasToday ? store.t("ดูสตอรี่มื้ออาหารของฉันวันนี้", "View my meal stories today") : store.t("เพิ่มมื้ออาหาร", "Add meal"))
             .overlay(alignment: .bottomTrailing) {
                 Button {
                     onTriggerCapture()
@@ -320,11 +323,11 @@ struct TodayView: View {
                         .overlay(Circle().stroke(KinWhyTheme.storyGap, lineWidth: 2))
                 }
                 .buttonStyle(PressableStyle(scale: 0.88))
-                .accessibilityLabel("เพิ่มมื้ออาหาร")
+                .accessibilityLabel(store.t("เพิ่มมื้ออาหาร", "Add meal"))
                 .offset(x: -1, y: -1)
             }
 
-            Text("ของฉัน")
+            Text(store.t("ของฉัน", "Me"))
                 .kwFont(11, weight: .semibold)
                 .foregroundStyle(KinWhyTheme.foreground)
                 .lineLimit(1)
@@ -401,7 +404,7 @@ struct TodayView: View {
         .buttonStyle(PressableStyle(scale: 0.92))
         .contextMenu {
             if !todayMeals.isEmpty {
-                Button("ดูสตอรี่วันนี้") {
+                Button(store.t("ดูสตอรี่วันนี้", "View today's stories")) {
                     storyLaunch = StoryLaunch(
                         ownerPatientId: link.patientId,
                         ownerTitle: realName,
@@ -411,7 +414,7 @@ struct TodayView: View {
                     )
                 }
             }
-            Button("ดูโปรไฟล์ & สถิติ") {
+            Button(store.t("ดูโปรไฟล์ & สถิติ", "View profile & stats")) {
                 selectedPatientProfile = PatientProfileTarget(id: link.id, link: link, index: index)
             }
         }
@@ -434,7 +437,7 @@ struct TodayView: View {
                 }
                 .frame(width: 72, height: 72)
 
-                Text("ติดตาม")
+                Text(store.t("ติดตาม", "Follow"))
                     .kwFont(11, weight: .medium)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                     .lineLimit(1)
@@ -458,15 +461,15 @@ struct TodayView: View {
                         .frame(width: 8, height: 8)
                     Text(
                         store.ble.state == .receiving
-                            ? "กำลังรับภาพ \(store.ble.receivedBytes / 1024) KB"
-                            : (store.ble.connectedDeviceName ?? store.ble.state.labelTh)
+                            ? store.t("กำลังรับภาพ \(store.ble.receivedBytes / 1024) KB", "Receiving \(store.ble.receivedBytes / 1024) KB")
+                            : (store.ble.connectedDeviceName ?? store.ble.state.label(store.language))
                     )
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.foreground)
                     .lineLimit(1)
 
                     if store.ble.state == .connected {
-                        Text("เชื่อมต่อแล้ว")
+                        Text(store.t("เชื่อมต่อแล้ว", "Connected"))
                             .kwFont(10, weight: .bold)
                             .foregroundStyle(KinWhyTheme.good)
                             .padding(.horizontal, 8)
@@ -484,7 +487,7 @@ struct TodayView: View {
                     KinWhyHaptics.tap()
                     store.ble.triggerRemoteCapture()
                 } label: {
-                    Text("ถ่ายภาพ")
+                    Text(store.t("ถ่ายภาพ", "Capture"))
                         .kwFont(12, weight: .semibold)
                         .foregroundStyle(KinWhyTheme.primaryButtonForeground)
                         .padding(.horizontal, 14)
@@ -523,7 +526,7 @@ struct TodayView: View {
 
             if let balance {
                 VStack(spacing: 3) {
-                    Text(NutritionEngine.scoreWord(balance.score))
+                    Text(NutritionEngine.scoreWord(balance.score, lang: store.language))
                         .kwFont(20, weight: .semibold)
                         .foregroundStyle(KinWhyTheme.foreground)
 
@@ -536,10 +539,10 @@ struct TodayView: View {
             } else {
                 VStack(spacing: 14) {
                     VStack(spacing: 4) {
-                        Text("พร้อมบันทึกมื้อแรก")
+                        Text(store.t("พร้อมบันทึกมื้อแรก", "Log your first meal"))
                             .kwFont(20, weight: .semibold)
                             .foregroundStyle(KinWhyTheme.foreground)
-                        Text("ถ่ายภาพจานอาหาร แล้ว AI จะประเมินสัดส่วนให้")
+                        Text(store.t("ถ่ายภาพจานอาหาร แล้ว AI จะประเมินสัดส่วนให้", "Snap a photo to check your plate balance."))
                             .kwFont(13, weight: .regular)
                             .foregroundStyle(KinWhyTheme.mutedForeground)
                             .multilineTextAlignment(.center)
@@ -551,7 +554,7 @@ struct TodayView: View {
                     } label: {
                         HStack(spacing: 8) {
                             LucideIcon("camera", size: 16)
-                            Text("ถ่ายมื้อแรก")
+                            Text(store.t("ถ่ายมื้อแรก", "Scan Meal"))
                                 .kwFont(15, weight: .semibold)
                         }
                         .foregroundStyle(KinWhyTheme.primaryButtonForeground)
@@ -565,19 +568,19 @@ struct TodayView: View {
 
             if balance != nil {
             HStack(spacing: 0) {
-                macroStatColumn("ผัก", actual: balance?.ratio.veg, target: currentProfile.target.veg, color: KinWhyTheme.veg)
+                macroStatColumn(store.t("ผัก", "Veg"), actual: balance?.ratio.veg, target: currentProfile.target.veg, color: KinWhyTheme.veg)
 
                 Capsule()
                     .fill(KinWhyTheme.border)
                     .frame(width: 1, height: 28)
 
-                macroStatColumn("แป้ง", actual: balance?.ratio.carb, target: currentProfile.target.carb, color: KinWhyTheme.carb)
+                macroStatColumn(store.t("แป้ง", "Carbs"), actual: balance?.ratio.carb, target: currentProfile.target.carb, color: KinWhyTheme.carb)
 
                 Capsule()
                     .fill(KinWhyTheme.border)
                     .frame(width: 1, height: 28)
 
-                macroStatColumn("โปรตีน", actual: balance?.ratio.protein, target: currentProfile.target.protein, color: KinWhyTheme.protein)
+                macroStatColumn(store.t("โปรตีน", "Protein"), actual: balance?.ratio.protein, target: currentProfile.target.protein, color: KinWhyTheme.protein)
             }
             .padding(.top, 2)
             }
@@ -601,9 +604,9 @@ struct TodayView: View {
 
     private func mealCountSummary(main: Int, snack: Int) -> String? {
         switch (main > 0, snack > 0) {
-        case (true, true): return "\(main) มื้อหลัก · \(snack) ของว่าง"
-        case (true, false): return "\(main) มื้อหลัก"
-        case (false, true): return "\(snack) ของว่าง"
+        case (true, true): return store.t("\(main) มื้อหลัก · \(snack) ของว่าง", "\(main) main · \(snack) snack")
+        case (true, false): return store.t("\(main) มื้อหลัก", "\(main) main")
+        case (false, true): return store.t("\(snack) ของว่าง", "\(snack) snack")
         case (false, false): return nil
         }
     }
@@ -634,7 +637,7 @@ struct TodayView: View {
 
     private func bentoStatsGrid(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ภาพรวม 7 วันล่าสุด")
+            Text(store.t("ภาพรวม 7 วันล่าสุด", "Last 7 Days"))
                 .kwFont(13, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .padding(.horizontal, 4)
@@ -650,11 +653,10 @@ struct TodayView: View {
 
     private func scoreTrendBentoCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ความใกล้เคียงเป้า \(currentProfile.code)")
+            Text(store.t("ความใกล้เคียงเป้า \(currentProfile.code)", "\(currentProfile.code) Match"))
                 .kwFont(12, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
 
             Text(snap.avgScore7d.map { "\($0)%" } ?? "—")
                 .kwFont(30, weight: .light, mono: .digit)
@@ -673,7 +675,7 @@ struct TodayView: View {
 
     private func streakBentoCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("บันทึกต่อเนื่อง")
+            Text(store.t("บันทึกต่อเนื่อง", "Streak"))
                 .kwFont(12, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .lineLimit(1)
@@ -682,7 +684,7 @@ struct TodayView: View {
                 Text("\(snap.streakDays)")
                     .kwFont(30, weight: .light, mono: .digit)
                     .foregroundStyle(KinWhyTheme.foreground)
-                Text("วัน")
+                Text(store.t("วัน", snap.streakDays == 1 ? "day" : "days"))
                     .kwFont(13, weight: .medium)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
@@ -711,7 +713,7 @@ struct TodayView: View {
         let t = currentProfile.target
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("สัดส่วนเฉลี่ย 7 วัน")
+                Text(store.t("สัดส่วนเฉลี่ย 7 วัน", "7-Day Balance"))
                     .kwFont(12, weight: .medium)
                     .foregroundStyle(KinWhyTheme.mutedForeground)
                 Spacer()
@@ -721,9 +723,9 @@ struct TodayView: View {
             }
 
             VStack(spacing: 11) {
-                targetBarRow(label: "ผัก", actual: snap.avgVeg7d, target: t.veg, color: KinWhyTheme.veg)
-                targetBarRow(label: "แป้ง", actual: snap.avgCarb7d, target: t.carb, color: KinWhyTheme.carb)
-                targetBarRow(label: "โปรตีน", actual: snap.avgProt7d, target: t.protein, color: KinWhyTheme.protein)
+                targetBarRow(label: store.t("ผัก", "Veg"), actual: snap.avgVeg7d, target: t.veg, color: KinWhyTheme.veg)
+                targetBarRow(label: store.t("แป้ง", "Carbs"), actual: snap.avgCarb7d, target: t.carb, color: KinWhyTheme.carb)
+                targetBarRow(label: store.t("โปรตีน", "Protein"), actual: snap.avgProt7d, target: t.protein, color: KinWhyTheme.protein)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -790,20 +792,12 @@ struct TodayView: View {
 
     // MARK: - Thai Date Formatters
 
-    private static let buddhistCalendar = Calendar(identifier: .buddhist)
-    private static let shortMonthsTh = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
-    private static let fullMonthsTh = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
-
-    static func shortDateTh(_ date: Date) -> String {
-        let comps = Calendar.current.dateComponents([.day, .month], from: date)
-        let idx = max(0, min(11, (comps.month ?? 1) - 1))
-        return "\(comps.day ?? 1) \(shortMonthsTh[idx])"
+    static func shortDateTh(_ date: Date, lang: AppLanguage = L10n.current) -> String {
+        L10n.shortDate(date, lang: lang)
     }
 
-    static func fullDateTh(_ date: Date) -> String {
-        let comps = buddhistCalendar.dateComponents([.day, .month, .year], from: date)
-        let idx = max(0, min(11, (comps.month ?? 1) - 1))
-        return "\(comps.day ?? 1) \(fullMonthsTh[idx]) \(comps.year ?? 2569)"
+    static func fullDateTh(_ date: Date, lang: AppLanguage = L10n.current) -> String {
+        L10n.fullDate(date, lang: lang)
     }
 }
 
@@ -1004,17 +998,17 @@ private struct MealStoryViewer: View {
                             .background(Capsule().fill(Color.white.opacity(0.14)))
                             .lineLimit(1)
                     }
-                    Text(timeString(meal.createdAt))
+                    Text(L10n.time(meal.createdAt, lang: store.language))
                         .font(.caption2.weight(.medium).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.78))
-                    Text(meal.mealType == .main_meal ? "มื้อหลัก" : "ของว่าง")
+                    Text(meal.mealType == .main_meal ? store.t("มื้อหลัก", "Main") : store.t("ของว่าง", "Snack"))
                         .kwFont(10, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.9))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.white.opacity(0.18)))
                 }
-                Text("มื้อที่ \(safeIndex + 1) จาก \(count)")
+                Text(store.t("มื้อที่ \(safeIndex + 1) จาก \(count)", "Meal \(safeIndex + 1) of \(count)"))
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.72))
             }
@@ -1045,7 +1039,7 @@ private struct MealStoryViewer: View {
                     .background(Circle().fill(.ultraThinMaterial))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("ปิด")
+            .accessibilityLabel(store.t("ปิด", "Close"))
         }
     }
 
@@ -1068,12 +1062,12 @@ private struct MealStoryViewer: View {
 
                     if meal.status == .done && meal.isFood && meal.hasRatio {
                         HStack(spacing: 8) {
-                            macroBadge("ผัก", icon: KinWhyTheme.vegIcon, val: meal.ratio.veg, color: KinWhyTheme.veg)
-                            macroBadge("แป้ง", icon: KinWhyTheme.carbIcon, val: meal.ratio.carb, color: KinWhyTheme.carb)
-                            macroBadge("โปรตีน", icon: KinWhyTheme.proteinIcon, val: meal.ratio.protein, color: KinWhyTheme.protein)
+                            macroBadge(store.t("ผัก", "Veg"), icon: KinWhyTheme.vegIcon, val: meal.ratio.veg, color: KinWhyTheme.veg)
+                            macroBadge(store.t("แป้ง", "Carbs"), icon: KinWhyTheme.carbIcon, val: meal.ratio.carb, color: KinWhyTheme.carb)
+                            macroBadge(store.t("โปรตีน", "Protein"), icon: KinWhyTheme.proteinIcon, val: meal.ratio.protein, color: KinWhyTheme.protein)
                         }
                     } else {
-                        Text(meal.status == .analyzing ? "กำลังวิเคราะห์ภาพ..." : "ปัดขึ้นหรือแตะรายละเอียด")
+                        Text(meal.status == .analyzing ? store.t("กำลังวิเคราะห์ภาพ...", "Analyzing photo...") : store.t("ปัดขึ้นหรือแตะรายละเอียด", "Swipe up or tap Details"))
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.75))
                     }
@@ -1084,7 +1078,7 @@ private struct MealStoryViewer: View {
                 Button {
                     detailMeal = meal
                 } label: {
-                    Text("รายละเอียด")
+                    Text(store.t("รายละเอียด", "Details"))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 12)
@@ -1123,23 +1117,13 @@ private struct MealStoryViewer: View {
 
     private func storyTitle(_ meal: StoredMeal) -> String {
         switch meal.status {
-        case .analyzing: return "กำลังวิเคราะห์..."
-        case .error: return "วิเคราะห์ไม่สำเร็จ"
+        case .analyzing: return store.t("กำลังวิเคราะห์...", "Analyzing...")
+        case .error: return store.t("วิเคราะห์ไม่สำเร็จ", "Analysis failed")
         case .done:
-            if !meal.isFood { return "ไม่พบอาหาร" }
+            if !meal.isFood { return store.t("ไม่พบอาหาร", "No food detected") }
             if let name = meal.name, !name.isEmpty { return name }
-            if meal.hasRatio { return NutritionEngine.plateSummaryTitle(meal.ratio) }
-            return "ผลไม้ / เครื่องดื่ม"
+            if meal.hasRatio { return NutritionEngine.plateSummaryTitle(meal.ratio, lang: store.language) }
+            return store.t("ผลไม้ / เครื่องดื่ม", "Fruit / Drink")
         }
-    }
-
-    private static let storyTimeFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateFormat = "HH:mm น."
-        return df
-    }()
-
-    private func timeString(_ date: Date) -> String {
-        Self.storyTimeFormatter.string(from: date)
     }
 }
