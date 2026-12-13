@@ -34,7 +34,7 @@ struct DeviceView: View {
                     headerSection
 
                     if store.ble.state != .disconnected {
-                        liveCameraPill
+                        deviceStatusCard
                     }
 
                     if store.supabase.session == nil {
@@ -69,7 +69,7 @@ struct DeviceView: View {
             }
             .sheet(isPresented: $showCameraSheet) {
                 PendantCameraSheet()
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
             .sheet(item: $selectedPatient) { target in
@@ -148,32 +148,150 @@ struct DeviceView: View {
         }
     }
 
-    // MARK: - Live BLE Status Strip (visible only when connected/scanning)
+    // MARK: - Always-Visible BLE Status Card
 
-    private var liveCameraPill: some View {
-        Button {
-            showCameraSheet = true
-        } label: {
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(store.ble.state.isLive ? KinWhyTheme.good : KinWhyTheme.carb)
-                    .frame(width: 7, height: 7)
-                Text(store.ble.connectedDeviceName ?? "กล้องห้อยคอ BLE")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(KinWhyTheme.foreground)
-                Text("· \(store.ble.state.labelTh)")
-                    .font(.caption)
-                    .foregroundStyle(KinWhyTheme.mutedForeground)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.6))
+    private var deviceStatusCard: some View {
+        let ble = store.ble
+        let isLive = ble.state.isLive
+        let isSearching = ble.state == .scanning || ble.state == .connecting
+
+        return HStack(spacing: 12) {
+            Button {
+                showCameraSheet = true
+            } label: {
+                HStack(spacing: 12) {
+                    Circle()
+                        .fill(
+                            isLive
+                                ? KinWhyTheme.good.opacity(0.15)
+                                : (isSearching ? KinWhyTheme.ok.opacity(0.15) : KinWhyTheme.pillSurface)
+                        )
+                        .frame(width: 44, height: 44)
+                        .overlay(
+                            LucideIcon(isLive ? "camera" : "radio", size: 19)
+                                .foregroundStyle(
+                                    isLive
+                                        ? KinWhyTheme.good
+                                        : (isSearching ? KinWhyTheme.ok : KinWhyTheme.foreground)
+                                )
+                        )
+                        .overlay(alignment: .bottomTrailing) {
+                            if isLive {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 16, height: 16)
+                                    .background(Circle().fill(KinWhyTheme.good))
+                                    .overlay(Circle().stroke(KinWhyTheme.background, lineWidth: 2))
+                                    .offset(x: 2, y: 2)
+                            }
+                        }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(isLive ? (ble.connectedDeviceName ?? "KinWhy Cam BLE") : "กล้องห้อยคอ BLE")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(KinWhyTheme.foreground)
+                                .lineLimit(1)
+
+                            if ble.state == .connected {
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(KinWhyTheme.good)
+                                        .frame(width: 6, height: 6)
+                                    Text("เชื่อมต่อแล้ว")
+                                        .kwFont(10, weight: .bold)
+                                }
+                                .foregroundStyle(KinWhyTheme.good)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(KinWhyTheme.good.opacity(0.15)))
+                            } else if ble.state == .receiving {
+                                Text("กำลังรับภาพ \(ble.receivedBytes / 1024) KB")
+                                    .kwFont(10, weight: .bold, mono: .digit)
+                                    .foregroundStyle(KinWhyTheme.brand)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(KinWhyTheme.brand.opacity(0.15)))
+                            }
+                        }
+
+                        Text(deviceCardSubtitle(for: ble.state))
+                            .font(.caption)
+                            .foregroundStyle(KinWhyTheme.mutedForeground)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Capsule().fill(KinWhyTheme.pillSurface))
+            .buttonStyle(.plain)
+
+            if isLive {
+                Button {
+                    KinWhyHaptics.tap()
+                    ble.triggerRemoteCapture()
+                } label: {
+                    Text("ถ่ายภาพ")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(KinWhyTheme.primary))
+                }
+                .buttonStyle(PressableStyle(scale: 0.95))
+                .disabled(ble.state == .receiving)
+                .opacity(ble.state == .receiving ? 0.5 : 1)
+            } else {
+                Button {
+                    showCameraSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(isSearching ? "กำลังหา..." : "เชื่อมต่อ")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(KinWhyTheme.foreground)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(KinWhyTheme.pillSurface))
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.6))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
+                .fill(
+                    isLive
+                        ? KinWhyTheme.good.opacity(0.08)
+                        : (isSearching ? KinWhyTheme.ok.opacity(0.08) : KinWhyTheme.ceramicSurface)
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: KinWhyRadius.card, style: .continuous)
+                .strokeBorder(
+                    isLive
+                        ? KinWhyTheme.good.opacity(0.35)
+                        : (isSearching ? KinWhyTheme.ok.opacity(0.35) : KinWhyTheme.border),
+                    lineWidth: (isLive || isSearching) ? 1 : 0.5
+                )
+        )
+    }
+
+    private func deviceCardSubtitle(for state: BLEConnectionState) -> String {
+        switch state {
+        case .connected: return "พร้อมรับภาพอัตโนมัติ · Bluetooth LE"
+        case .receiving: return "กำลังส่งภาพเข้าสู่แอป..."
+        case .scanning: return "กำลังค้นหากล้อง..."
+        case .connecting: return "กำลังเชื่อมต่อ..."
+        case .bluetoothOff: return "กรุณาเปิด Bluetooth บน iPhone"
+        case .unauthorized: return "ยังไม่ได้รับสิทธิ์ Bluetooth"
+        case .disconnected: return "ยังไม่ได้เชื่อมต่อ"
+        }
     }
 
     // MARK: - Signed Out
@@ -589,122 +707,31 @@ struct FollowByCodeSheet: View {
 private struct PendantCameraSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @State private var pulseActive = false
+
+    private var ble: BLECameraManager { store.ble }
+    private var isLive: Bool { ble.state.isLive }
+    private var isSearching: Bool { ble.state == .scanning || ble.state == .connecting }
 
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
-                    Text("สำหรับผู้สูงอายุ · ผู้ป่วย — เชื่อมต่อกล้องห้อยคอผ่าน Bluetooth LE")
-                        .font(.caption)
-                        .foregroundStyle(KinWhyTheme.mutedForeground)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    heroStatusCard
 
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(KinWhyTheme.pillSurface)
-                                .frame(width: 46, height: 46)
-                            LucideIcon(store.ble.state.isLive ? "camera" : "radio", size: 20)
-                                .foregroundStyle(store.ble.state.isLive ? KinWhyTheme.brand : KinWhyTheme.foreground)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(store.ble.connectedDeviceName ?? "KinWhy Cam BLE")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(KinWhyTheme.foreground)
-                            if store.ble.state == .receiving {
-                                Text("กำลังรับภาพ \(store.ble.receivedBytes / 1024) KB")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(KinWhyTheme.brand)
-                            } else {
-                                Text(store.ble.state.labelTh)
-                                    .font(.caption)
-                                    .foregroundStyle(KinWhyTheme.mutedForeground)
-                            }
-                        }
-                        Spacer()
-                    }
-                    .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
-
-                    if let err = store.ble.lastError {
-                        Text(err)
-                            .font(.caption)
-                            .foregroundStyle(KinWhyTheme.destructive)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    if let guidance = bluetoothGuidance {
+                        calloutCard(guidance, isError: ble.lastError != nil || ble.state == .unauthorized)
                     }
 
-                    if store.ble.state.isLive {
-                        HStack(spacing: 10) {
-                            Button("ถ่ายภาพ") {
-                                store.ble.triggerRemoteCapture()
-                            }
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(KinWhyTheme.primaryButtonForeground)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Capsule().fill(KinWhyTheme.primary))
-                            .buttonStyle(PressableStyle(scale: 0.97))
+                    actionButtons
 
-                            Button("ตัดเชื่อมต่อ") {
-                                store.ble.disconnect()
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(KinWhyTheme.foreground)
-                            .padding(.horizontal, 18)
-                            .frame(height: 48)
-                            .background(Capsule().fill(KinWhyTheme.pillSurface))
-                            .buttonStyle(PressableStyle(scale: 0.97))
-                        }
-                    } else {
-                        Button {
-                            if store.ble.state == .scanning {
-                                store.ble.stopScan()
-                            } else {
-                                store.ble.startScan()
-                            }
-                        } label: {
-                            Text(store.ble.state == .scanning ? "หยุดค้นหา" : "ค้นหากล้องห้อยคอ")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(KinWhyTheme.primaryButtonForeground)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 48)
-                                .background(Capsule().fill(KinWhyTheme.primary))
-                        }
-                        .buttonStyle(PressableStyle(scale: 0.97))
-                    }
-
-                    if !store.ble.discoveredDevices.isEmpty && !store.ble.state.isLive {
-                        VStack(spacing: 0) {
-                            ForEach(Array(store.ble.discoveredDevices.enumerated()), id: \.element.id) { idx, cam in
-                                Button {
-                                    store.ble.connect(to: cam)
-                                } label: {
-                                    HStack {
-                                        Text(cam.name)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(KinWhyTheme.foreground)
-                                        Spacer()
-                                        Text("เชื่อมต่อ")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(KinWhyTheme.foreground)
-                                    }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 12)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                if idx < store.ble.discoveredDevices.count - 1 {
-                                    Divider()
-                                }
-                            }
-                        }
-                        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 4)
+                    if !ble.discoveredDevices.isEmpty && !isLive {
+                        discoveredDevicesCard
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
             }
             .background(KinWhyBackdrop())
             .navigationTitle("กล้องห้อยคอ")
@@ -724,7 +751,247 @@ private struct PendantCameraSheet: View {
                     .accessibilityLabel("ปิด")
                 }
             }
+            .onAppear { pulseActive = true }
         }
         .preferredColorScheme(store.themeMode.colorScheme)
+    }
+
+    private var heroStatusCard: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                if isSearching {
+                    Circle()
+                        .stroke(KinWhyTheme.ok.opacity(0.35), lineWidth: 2)
+                        .frame(width: 84, height: 84)
+                        .scaleEffect(pulseActive ? 1.15 : 0.92)
+                        .opacity(pulseActive ? 0.15 : 0.75)
+                        .animation(.easeOut(duration: 1.3).repeatForever(autoreverses: false), value: pulseActive)
+                } else if isLive {
+                    Circle()
+                        .fill(KinWhyTheme.good.opacity(0.12))
+                        .frame(width: 84, height: 84)
+                }
+
+                Circle()
+                    .fill(
+                        isLive
+                            ? KinWhyTheme.good.opacity(0.16)
+                            : (isSearching ? KinWhyTheme.ok.opacity(0.15) : KinWhyTheme.pillSurface)
+                    )
+                    .frame(width: 72, height: 72)
+                    .overlay(
+                        LucideIcon(isLive ? "camera" : "radio", size: 28)
+                            .foregroundStyle(
+                                isLive
+                                    ? KinWhyTheme.good
+                                    : (isSearching ? KinWhyTheme.ok : KinWhyTheme.foreground)
+                            )
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        if isLive {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundStyle(KinWhyTheme.good)
+                                .background(Circle().fill(KinWhyTheme.background).padding(2))
+                                .offset(x: 2, y: 2)
+                        }
+                    }
+            }
+            .frame(height: 84)
+
+            Text(ble.connectedDeviceName ?? "KinWhy Cam BLE")
+                .kwFont(16, weight: .bold)
+                .foregroundStyle(KinWhyTheme.foreground)
+
+            statusBadge
+
+            if ble.state == .receiving {
+                ProgressView()
+                    .tint(KinWhyTheme.brand)
+                    .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: KinWhyRadius.hero, style: .continuous)
+                .fill(isLive ? KinWhyTheme.good.opacity(0.06) : KinWhyTheme.ceramicSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: KinWhyRadius.hero, style: .continuous)
+                .strokeBorder(isLive ? KinWhyTheme.good.opacity(0.30) : KinWhyTheme.border, lineWidth: isLive ? 1 : 0.5)
+        )
+    }
+
+    @ViewBuilder
+    private var statusBadge: some View {
+        switch ble.state {
+        case .connected:
+            HStack(spacing: 6) {
+                Circle().fill(KinWhyTheme.good).frame(width: 7, height: 7)
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                Text("เชื่อมต่อแล้ว").font(.caption.weight(.bold))
+            }
+            .foregroundStyle(KinWhyTheme.good)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(KinWhyTheme.good.opacity(0.15)))
+        case .receiving:
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.7).tint(KinWhyTheme.brand)
+                Text("กำลังรับภาพ \(ble.receivedBytes / 1024) KB")
+                    .font(.caption.weight(.bold).monospacedDigit())
+            }
+            .foregroundStyle(KinWhyTheme.brand)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(KinWhyTheme.brand.opacity(0.15)))
+        case .scanning:
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.7).tint(KinWhyTheme.ok)
+                Text("กำลังค้นหากล้อง...").font(.caption.weight(.bold))
+            }
+            .foregroundStyle(KinWhyTheme.ok)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(KinWhyTheme.ok.opacity(0.15)))
+        case .connecting:
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.7).tint(KinWhyTheme.ok)
+                Text("กำลังเชื่อมต่อ...").font(.caption.weight(.bold))
+            }
+            .foregroundStyle(KinWhyTheme.ok)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(KinWhyTheme.ok.opacity(0.15)))
+        case .bluetoothOff, .unauthorized:
+            Text(ble.state.labelTh)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(KinWhyTheme.destructive)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(KinWhyTheme.destructive.opacity(0.14)))
+        case .disconnected:
+            Text("ยังไม่ได้เชื่อมต่อ")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(KinWhyTheme.mutedForeground)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(KinWhyTheme.pillSurface))
+        }
+    }
+
+    private var bluetoothGuidance: String? {
+        if let err = ble.lastError, !err.isEmpty { return err }
+        if ble.state == .bluetoothOff { return "กรุณาเปิด Bluetooth แล้วลองค้นหาอีกครั้ง" }
+        if ble.state == .unauthorized { return "ไปที่ การตั้งค่า > KinWhy AI > เปิดสิทธิ์ Bluetooth" }
+        return nil
+    }
+
+    private func calloutCard(_ text: String, isError: Bool) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(isError ? KinWhyTheme.destructive : KinWhyTheme.mutedForeground)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isError ? KinWhyTheme.destructive.opacity(0.10) : KinWhyTheme.pillSurface)
+            )
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        if isLive {
+            HStack(spacing: 10) {
+                Button {
+                    KinWhyHaptics.tap()
+                    ble.triggerRemoteCapture()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "camera.fill")
+                            .font(.caption)
+                        Text(ble.state == .receiving ? "กำลังรับภาพ..." : "ถ่ายภาพ")
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(Capsule().fill(KinWhyTheme.primary))
+                }
+                .buttonStyle(PressableStyle(scale: 0.97))
+                .disabled(ble.state == .receiving)
+                .opacity(ble.state == .receiving ? 0.55 : 1)
+
+                Button("ตัดเชื่อมต่อ") {
+                    ble.disconnect()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(KinWhyTheme.foreground)
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(Capsule().fill(KinWhyTheme.pillSurface))
+                .buttonStyle(PressableStyle(scale: 0.97))
+            }
+        } else {
+            Button {
+                if ble.state == .scanning {
+                    ble.stopScan()
+                } else {
+                    ble.startScan()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if ble.state == .connecting {
+                        ProgressView().scaleEffect(0.8).tint(KinWhyTheme.primaryButtonForeground)
+                    }
+                    Text(
+                        ble.state == .scanning
+                            ? "หยุดค้นหา"
+                            : (ble.state == .connecting ? "กำลังเชื่อมต่อ..." : "ค้นหากล้องห้อยคอ")
+                    )
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(Capsule().fill(KinWhyTheme.primary))
+            }
+            .buttonStyle(PressableStyle(scale: 0.97))
+            .disabled(ble.state == .connecting)
+            .opacity(ble.state == .connecting ? 0.7 : 1)
+        }
+    }
+
+    private var discoveredDevicesCard: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(ble.discoveredDevices.enumerated()), id: \.element.id) { idx, cam in
+                Button {
+                    ble.connect(to: cam)
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(cam.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(KinWhyTheme.foreground)
+                        Spacer()
+                        Text("เชื่อมต่อ")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(KinWhyTheme.foreground)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(KinWhyTheme.pillSurface))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if idx < ble.discoveredDevices.count - 1 {
+                    Divider()
+                }
+            }
+        }
+        .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 6)
     }
 }

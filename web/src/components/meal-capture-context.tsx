@@ -95,6 +95,8 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const bleRef = useRef<WebBleCameraClient | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevBleStateRef = useRef<BleConnectionState>("disconnected");
+  const prevDeviceStateRef = useRef<DeviceState>("off");
 
   const [status, setStatus] = useState<ModelStatus>(() => modelStatus());
   const [deviceState, setDeviceState] = useState<DeviceState>("off");
@@ -195,6 +197,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       sseRef.current.close();
       sseRef.current = null;
     }
+    prevDeviceStateRef.current = "off";
     setDeviceState("off");
     setPref("liveWearable", false);
   }, []);
@@ -210,14 +213,25 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       sseRef.current = null;
     }
     setPref("liveWearable", true);
+    prevDeviceStateRef.current = "connecting";
     setDeviceState("connecting");
 
     const qs = cfg.accessCode ? `?code=${encodeURIComponent(cfg.accessCode)}` : "";
     const es = new EventSource(`${cfg.url}/api/device/stream${qs}`);
     sseRef.current = es;
 
-    es.onopen = () => setDeviceState("live");
-    es.onerror = () => setDeviceState("connecting");
+    es.onopen = () => {
+      const wasLive = prevDeviceStateRef.current === "live";
+      prevDeviceStateRef.current = "live";
+      setDeviceState("live");
+      if (!wasLive) {
+        notify("เชื่อมต่อสตรีม Wi-Fi Cloud แล้ว");
+      }
+    };
+    es.onerror = () => {
+      prevDeviceStateRef.current = "connecting";
+      setDeviceState("connecting");
+    };
     es.addEventListener("meal", async (ev: MessageEvent) => {
       try {
         const data = JSON.parse(String(ev.data));
@@ -275,9 +289,18 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
     setBleSupported(isWebBluetoothSupported());
     bleRef.current = new WebBleCameraClient({
       onState: (nextState, name) => {
+        const wasLive =
+          prevBleStateRef.current === "connected" || prevBleStateRef.current === "receiving";
+        prevBleStateRef.current = nextState;
         setBleState(nextState);
         if (name !== undefined) setBleDeviceName(name ?? null);
         if (nextState !== "receiving") setBleReceivedBytes(0);
+
+        if (!wasLive && nextState === "connected") {
+          notify(`เชื่อมต่อ ${name || "กล้องห้อยคอ"} แล้ว`);
+        } else if (wasLive && nextState === "disconnected") {
+          notify("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว");
+        }
       },
       onProgress: (bytes) => setBleReceivedBytes(bytes),
       onPhoto: (blob) => {

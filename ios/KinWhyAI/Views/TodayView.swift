@@ -464,6 +464,15 @@ struct TodayView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(KinWhyTheme.foreground)
                     .lineLimit(1)
+
+                    if store.ble.state == .connected {
+                        Text("เชื่อมต่อแล้ว")
+                            .kwFont(10, weight: .bold)
+                            .foregroundStyle(KinWhyTheme.good)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(KinWhyTheme.good.opacity(0.15)))
+                    }
                 }
             }
             .buttonStyle(.plain)

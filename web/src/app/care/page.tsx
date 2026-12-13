@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Loader2,
   Plus,
   Radio,
   Share2,
@@ -90,6 +91,9 @@ export default function CarePage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("follow") === "1") {
       setShowFollowModal(true);
+      window.history.replaceState(null, "", "/care");
+    } else if (params.get("camera") === "1") {
+      setShowCameraModal(true);
       window.history.replaceState(null, "", "/care");
     }
   }, []);
@@ -219,28 +223,90 @@ export default function CarePage() {
         </div>
       </header>
 
-      {/* Live BLE Status Strip (visible only when connected/scanning) */}
-      {bleState !== "disconnected" && (
-        <button
-          type="button"
+      {/* Live Device Status Card (hidden in + menu when disconnected) */}
+      {(bleState !== "disconnected" || deviceState !== "off") && (
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => setShowCameraModal(true)}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-full bg-(--pill) px-3.5 py-2.5 text-left"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setShowCameraModal(true);
+            }
+          }}
+          className={`ceramic-card flex w-full cursor-pointer items-center gap-3 rounded-[20px] p-3.5 text-left transition-colors ${
+            bleIsLive || (bleState === "disconnected" && deviceState === "live")
+              ? "border border-good/35 bg-good/8"
+              : "border border-ok/35 bg-ok/8"
+          }`}
         >
-          <span
-            className="h-[7px] w-[7px] shrink-0 rounded-full"
-            style={{ background: bleIsLive ? "var(--good)" : "var(--carb)" }}
-          />
-          <span className="text-xs font-semibold text-foreground">{bleDeviceName || "กล้องห้อยคอ BLE"}</span>
-          <span className="text-xs text-muted-foreground">
-            ·{" "}
-            {bleState === "receiving"
-              ? `กำลังรับภาพ ${Math.round(bleReceivedBytes / 1024)} KB`
-              : bleState === "connected"
-                ? "เชื่อมต่อแล้ว"
-                : "กำลังค้นหา..."}
-          </span>
-          <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/60" />
-        </button>
+          <div
+            className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-full ${
+              bleIsLive || (bleState === "disconnected" && deviceState === "live")
+                ? "bg-good/15 text-good"
+                : "bg-ok/15 text-ok"
+            }`}
+          >
+            {bleIsLive ? (
+              <Camera className="h-5 w-5" />
+            ) : bleState === "disconnected" && deviceState !== "off" ? (
+              <Wifi className="h-5 w-5" />
+            ) : (
+              <Radio className="h-5 w-5" />
+            )}
+            {(bleIsLive || (bleState === "disconnected" && deviceState === "live")) && (
+              <span className="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full bg-good text-white ring-2 ring-background">
+                <Check className="h-2.5 w-2.5" strokeWidth={3} />
+              </span>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="truncate text-sm font-bold text-foreground">
+                {bleState === "disconnected"
+                  ? "Wi-Fi Cloud"
+                  : bleDeviceName || "กล้องห้อยคอ BLE"}
+              </p>
+              {(bleState === "connected" || (bleState === "disconnected" && deviceState === "live")) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-bold text-good">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-good" />
+                  เชื่อมต่อแล้ว
+                </span>
+              )}
+              {bleState === "receiving" && (
+                <span className="num inline-flex items-center gap-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-bold text-brand">
+                  กำลังรับภาพ {Math.round(bleReceivedBytes / 1024)} KB
+                </span>
+              )}
+              {(bleState === "scanning" || bleState === "connecting" || (bleState === "disconnected" && deviceState === "connecting")) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok">
+                  {bleState === "scanning" ? "กำลังค้นหา..." : "กำลังเชื่อมต่อ..."}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {bleIsLive ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                disabled={bleState === "receiving"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void triggerBleCapture();
+                }}
+                className="h-9 cursor-pointer rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground transition-transform active:scale-95 disabled:opacity-50"
+              >
+                ถ่ายภาพ
+              </button>
+              <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
+            </div>
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+          )}
+        </div>
       )}
 
       {/* Signed-out compact horizontal row */}
@@ -546,7 +612,7 @@ export default function CarePage() {
         </div>
       )}
 
-      {/* Sheet 2: PendantCameraSheet (1:1 DeviceView.swift) */}
+      {/* Sheet 2: PendantCameraSheet (Minimal Pairing & Status Sheet) */}
       {showCameraModal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 overflow-y-auto bg-background px-5 pt-4 pb-10">
           <div className="mx-auto max-w-[480px] space-y-4">
@@ -563,54 +629,98 @@ export default function CarePage() {
               </button>
             </header>
 
-            <p className="text-xs text-muted-foreground">
-              สำหรับผู้สูงอายุ · ผู้ป่วย — เชื่อมต่อกล้องห้อยคอผ่าน Bluetooth LE
-            </p>
-
-            {/* Camera Status Card */}
-            <div className="ceramic-card flex items-center gap-3 rounded-[20px] p-3.5">
-              <div className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full bg-(--pill)">
-                {bleIsLive ? (
-                  <Camera className="h-5 w-5 text-brand" />
-                ) : (
-                  <Radio className="h-5 w-5 text-foreground" />
+            {/* Hero Status Card */}
+            <div
+              className={`ceramic-card flex flex-col items-center space-y-3 rounded-[24px] p-6 text-center ${
+                bleIsLive ? "border border-good/30 bg-good/6" : ""
+              }`}
+            >
+              <div className="relative grid h-[72px] w-[72px] place-items-center">
+                {(bleState === "scanning" || bleState === "connecting") && (
+                  <>
+                    <span className="absolute inset-0 animate-ping rounded-full bg-ok/25" />
+                    <span className="absolute inset-1.5 rounded-full bg-ok/15" />
+                  </>
+                )}
+                {bleIsLive && (
+                  <span className="absolute -inset-1.5 rounded-full bg-good/15" />
+                )}
+                <div
+                  className={`relative grid h-[72px] w-[72px] place-items-center rounded-full ${
+                    bleIsLive
+                      ? "bg-good/15 text-good ring-4 ring-good/10"
+                      : bleState === "scanning" || bleState === "connecting"
+                        ? "bg-ok/15 text-ok"
+                        : "bg-(--pill) text-foreground"
+                  }`}
+                >
+                  {bleIsLive ? (
+                    <Camera className="h-7 w-7" />
+                  ) : (
+                    <Radio className="h-7 w-7" />
+                  )}
+                </div>
+                {bleIsLive && (
+                  <span className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-good text-white ring-2 ring-background">
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  </span>
                 )}
               </div>
 
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="truncate text-sm font-bold text-foreground">
-                  {bleDeviceName ?? "KinWhy Cam BLE"}
-                </p>
-                {bleState === "receiving" ? (
-                  <p className="num text-xs text-brand">
-                    กำลังรับภาพ {Math.round(bleReceivedBytes / 1024)} KB
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    {bleState === "connected"
-                      ? "เชื่อมต่อแล้ว"
-                      : bleState === "scanning"
-                        ? "กำลังค้นหากล้อง..."
-                        : bleState === "connecting"
-                          ? "กำลังเชื่อมต่อ..."
-                          : "ยังไม่ได้เชื่อมต่อ"}
-                  </p>
-                )}
-              </div>
+              <p className="text-base font-bold text-foreground">
+                {bleDeviceName ?? "KinWhy Cam BLE"}
+              </p>
+
+              {/* Prominent Status Pill */}
+              {bleState === "connected" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-good/15 px-3 py-1 text-xs font-bold text-good">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-good" />
+                  <Check className="h-3.5 w-3.5" strokeWidth={2.7} />
+                  เชื่อมต่อแล้ว
+                </span>
+              ) : bleState === "receiving" ? (
+                <span className="num inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-bold text-brand">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  กำลังรับภาพ {Math.round(bleReceivedBytes / 1024)} KB
+                </span>
+              ) : bleState === "scanning" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ok/15 px-3 py-1 text-xs font-bold text-ok">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  กำลังค้นหา...
+                </span>
+              ) : bleState === "connecting" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ok/15 px-3 py-1 text-xs font-bold text-ok">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  กำลังเชื่อมต่อ...
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-(--pill) px-3 py-1 text-xs font-semibold text-muted-foreground">
+                  ยังไม่ได้เชื่อมต่อ
+                </span>
+              )}
+
+              {bleState === "receiving" && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-(--pill)">
+                  <div className="h-full w-2/3 animate-pulse rounded-full bg-brand" />
+                </div>
+              )}
             </div>
 
+            {/* Primary / Secondary Action Buttons */}
             {!bleSupported ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">
+              <div className="ceramic-card rounded-[16px] p-3.5 text-xs leading-relaxed text-muted-foreground">
                 เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — ใช้ Google Chrome บน Android/Desktop หรือแอป KinWhy AI บน iPhone
-              </p>
+              </div>
             ) : bleIsLive ? (
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
+                  disabled={bleState === "receiving"}
                   onClick={() => void triggerBleCapture()}
-                  className="h-12 flex-1 cursor-pointer rounded-full bg-primary text-sm font-bold text-primary-foreground transition-transform active:scale-97"
+                  className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-primary-foreground transition-transform active:scale-97 disabled:opacity-50"
                 >
-                  ถ่ายภาพ
+                  <Camera className="h-4 w-4" />
+                  {bleState === "receiving" ? "กำลังรับภาพ..." : "ถ่ายภาพ"}
                 </button>
                 <button
                   type="button"
@@ -623,31 +733,47 @@ export default function CarePage() {
             ) : (
               <button
                 type="button"
+                disabled={bleState === "scanning" || bleState === "connecting"}
                 onClick={() => void connectBle()}
-                className="h-12 w-full cursor-pointer rounded-full bg-primary text-sm font-bold text-primary-foreground transition-transform active:scale-97"
+                className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-primary-foreground transition-transform active:scale-97 disabled:opacity-70"
               >
-                {bleState === "scanning" ? "กำลังค้นหา..." : "ค้นหากล้องห้อยคอ"}
+                {(bleState === "scanning" || bleState === "connecting") && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+                {bleState === "scanning"
+                  ? "กำลังค้นหา..."
+                  : bleState === "connecting"
+                    ? "กำลังเชื่อมต่อ..."
+                    : "ค้นหากล้องห้อยคอ"}
               </button>
             )}
 
             {/* Secondary Wi-Fi Cloud Stream Fallback */}
-            <div className="ceramic-card flex items-center justify-between rounded-[20px] p-3.5">
-              <div className="flex items-center gap-2.5">
-                <Wifi className="h-4 w-4 text-foreground" />
-                <div>
-                  <p className="text-sm font-semibold text-foreground">สตรีมภาพผ่าน Wi-Fi Cloud</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {deviceState === "live" ? "กำลังรับภาพอัตโนมัติ" : "สำหรับกล้องโหมด Wi-Fi"}
-                  </p>
+            <div className="ceramic-card flex items-center justify-between gap-2 rounded-[20px] p-3.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Wifi className={`h-4 w-4 shrink-0 ${deviceState === "live" ? "text-good" : "text-foreground"}`} />
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <p className="text-sm font-semibold text-foreground">Wi-Fi Cloud</p>
+                  {deviceState === "live" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-good" />
+                      เชื่อมต่อแล้ว
+                    </span>
+                  )}
+                  {deviceState === "connecting" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 text-[10px] font-bold text-ok">
+                      กำลังเชื่อมต่อ...
+                    </span>
+                  )}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => (deviceState === "off" ? connectLive() : disconnectLive())}
-                className="flex h-9 cursor-pointer items-center gap-1 rounded-full bg-(--pill) px-3.5 text-xs font-semibold text-foreground"
+                className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-(--pill) px-3.5 text-xs font-semibold text-foreground"
               >
                 {deviceState !== "off" && <Check className="h-3.5 w-3.5 text-good" />}
-                {deviceState === "off" ? "เปิดรับภาพ" : "ปิด"}
+                {deviceState === "off" ? "เปิด" : "ปิด"}
               </button>
             </div>
           </div>

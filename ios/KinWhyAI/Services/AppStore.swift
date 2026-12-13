@@ -123,6 +123,23 @@ final class AppStore: ObservableObject {
             }
             .store(in: &cancellables)
 
+        var previousBleState: BLEConnectionState = ble.state
+        ble.$state
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] nextState in
+                guard let self else { return }
+                let wasLive = previousBleState.isLive
+                previousBleState = nextState
+                if !wasLive && nextState == .connected {
+                    KinWhyHaptics.success()
+                    self.notify("เชื่อมต่อ \(self.ble.connectedDeviceName ?? "กล้องห้อยคอ") แล้ว")
+                } else if wasLive && nextState == .disconnected {
+                    self.notify("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว")
+                }
+            }
+            .store(in: &cancellables)
+
         supabase.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in

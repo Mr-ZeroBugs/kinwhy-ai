@@ -358,10 +358,12 @@ export default function TodayPage() {
       {/* BLE Live Pill */}
       {bleState !== "disconnected" && (
         <div className="liquid-glass-dock flex items-center justify-between gap-3 rounded-full px-4 py-2.5">
-          <Link href="/care" className="flex min-w-0 items-center gap-2">
+          <Link href="/care?camera=1" className="flex min-w-0 items-center gap-2">
             <span
               className={`h-2 w-2 shrink-0 rounded-full ${
-                bleState === "connected" || bleState === "receiving" ? "bg-good" : "bg-ok"
+                bleState === "connected" || bleState === "receiving"
+                  ? "animate-pulse bg-good"
+                  : "animate-pulse bg-ok"
               }`}
             />
             <span className="truncate text-xs font-semibold text-foreground">
@@ -369,6 +371,11 @@ export default function TodayPage() {
                 ? `กำลังรับภาพ ${Math.round(bleReceivedBytes / 1024)} KB`
                 : bleDeviceName || (bleState === "scanning" ? "กำลังค้นหากล้อง..." : "กำลังเชื่อมต่อ...")}
             </span>
+            {bleState === "connected" && (
+              <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">
+                เชื่อมต่อแล้ว
+              </span>
+            )}
           </Link>
           {bleState === "connected" && (
             <button
