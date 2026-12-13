@@ -258,7 +258,7 @@ export default function ProfileSettingsPage() {
             </div>
             <div>
               <p className="num text-[17px] font-bold leading-tight text-foreground">
-                {lifetimeAvgScore ?? "—"}
+                {lifetimeAvgScore !== null ? `${lifetimeAvgScore}%` : "—"}
               </p>
               <p className="text-[11px] font-medium text-muted-foreground">เฉลี่ยรวม</p>
             </div>
@@ -514,7 +514,7 @@ export default function ProfileSettingsPage() {
                 <span className="truncate text-xs text-muted-foreground">{prof.label_th}</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                ใช้กำหนดเป้าสัดส่วนจานเพื่อคำนวณคะแนนของคุณ
+                ใช้กำหนดเป้าสัดส่วนจานของคุณ
               </p>
               <ProfilePicker value={profileId} onChange={(next) => void handleProfileChange(next)} />
               <p className="num text-xs text-muted-foreground">

@@ -317,7 +317,7 @@ export default function HistoryPage() {
           สรุป{FULL_MONTHS_TH[monthCursor.getMonth()]} {monthCursor.getFullYear() + 543}
         </p>
 
-        <div className="grid grid-cols-3 items-center divide-x divide-border text-center">
+        <div className="grid grid-cols-3 items-start divide-x divide-border text-center">
           <div className="space-y-0.5 px-1">
             <p className="text-[11px] font-medium text-muted-foreground">เฉลี่ยเดือนนี้</p>
             <p
@@ -327,9 +327,11 @@ export default function HistoryPage() {
                   monthAvgScore !== null ? scoreColorVar(monthAvgScore) : "var(--muted-foreground)",
               }}
             >
-              {monthAvgScore ?? "—"}
+              {monthAvgScore !== null ? `${monthAvgScore}%` : "—"}
             </p>
-            <p className="text-[11px] font-medium text-muted-foreground/85">คะแนน</p>
+            <p className="text-[10.5px] font-medium leading-tight text-muted-foreground/85">
+              ความใกล้เคียงเป้า {prof.code}
+            </p>
           </div>
 
           <div className="space-y-0.5 px-1">
@@ -340,7 +342,7 @@ export default function HistoryPage() {
             >
               {monthGoodDays}
             </p>
-            <p className="num text-[11px] font-medium text-muted-foreground/85">วัน (≥70)</p>
+            <p className="num text-[11px] font-medium text-muted-foreground/85">วัน (≥70%)</p>
           </div>
 
           <div className="space-y-0.5 px-1">

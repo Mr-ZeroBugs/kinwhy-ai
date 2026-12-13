@@ -391,7 +391,7 @@ enum NutritionEngine {
             "สรุปสัดส่วนอาหาร KinWhy AI (\(dateText))",
             "โปรไฟล์: \(prof.code) (\(prof.labelTh))",
             countLine,
-            "คะแนนสมดุลทั้งวัน: \(balance.score)/100 (\(scoreWord(balance.score)))",
+            "ความใกล้เคียงเป้า \(prof.code) ทั้งวัน: \(balance.score)% (\(scoreWord(balance.score)))",
             "• ผัก \(Int(r.veg.rounded()))% (เป้า \(formatPct(t.veg))%)",
             "• ข้าว-แป้ง \(Int(r.carb.rounded()))% (เป้า \(formatPct(t.carb))%)",
             "• โปรตีน \(Int(r.protein.rounded()))% (เป้า \(formatPct(t.protein))%)",

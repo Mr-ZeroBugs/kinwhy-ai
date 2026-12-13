@@ -12,7 +12,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { ActivityRings } from "@/components/activity-rings";
-import { dailyBalance, getProfile, scoreWord, type ProfileId } from "@/lib/plate";
+import { dailyBalance, dominantGroup, getProfile, scoreWord, type ProfileId } from "@/lib/plate";
 import type { StoredMeal } from "@/lib/store";
 
 const WEEKDAY_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -85,6 +85,8 @@ export function NutritionOverview({
     let meals7dCount = 0;
     let mainLast7d = 0;
     let snackLast7d = 0;
+    let scoredMeals7d = 0;
+    let balancedMeals7d = 0;
     const firstMins: number[] = [];
     const lastMins: number[] = [];
 
@@ -107,6 +109,8 @@ export function NutritionOverview({
       }
 
       const scored = dayMeals.filter((m) => m.ratio.veg + m.ratio.carb + m.ratio.protein > 0);
+      scoredMeals7d += scored.length;
+      balancedMeals7d += scored.filter((m) => dominantGroup(m.ratio) === "balanced").length;
       const bal = dailyBalance(scored, profileId);
       if (bal) {
         scores7d.push(bal.score);
@@ -193,6 +197,8 @@ export function NutritionOverview({
       avgProt7d,
       mainLast7d,
       snackLast7d,
+      scoredMeals7d,
+      balancedMeals7d,
       eatingWindowText,
       insights: insights.slice(0, 3),
     };
@@ -211,7 +217,7 @@ export function NutritionOverview({
     const nick = nicknameTag ? ` (${nicknameTag})` : "";
     const lines = [
       `สรุปโภชนาการ 7 วัน — ${reportTitle}${nick}`,
-      `คะแนนเฉลี่ย 7 วัน: ${stats.avgScore7d !== null ? `${stats.avgScore7d}/100` : "—"} · วันสมดุลดี: ${stats.goodDays7d}/${stats.loggedDays7d} วัน`,
+      `ความใกล้เคียงเป้า ${prof.code} เฉลี่ย 7 วัน: ${stats.avgScore7d !== null ? `${stats.avgScore7d}%` : "—"} · ครบ 3 หมวด: ${stats.balancedMeals7d}/${stats.scoredMeals7d} มื้อ · วันสมดุลดี (≥70%): ${stats.goodDays7d}/${stats.loggedDays7d} วัน`,
       `สัดส่วนเฉลี่ย: ผัก ${stats.avgVeg7d !== null ? `${stats.avgVeg7d}%` : "—"} (เป้า ${Math.round(target.veg)}%) · แป้ง ${stats.avgCarb7d !== null ? `${stats.avgCarb7d}%` : "—"} (เป้า ${Math.round(target.carb)}%) · โปรตีน ${stats.avgProt7d !== null ? `${stats.avgProt7d}%` : "—"} (เป้า ${Math.round(target.protein)}%)`,
       `จำนวนมื้อ 7 วัน: มื้อหลัก ${stats.mainLast7d} · ของว่าง ${stats.snackLast7d} · ช่วงเวลากิน: ${stats.eatingWindowText ?? "—"}`,
     ];
@@ -352,7 +358,7 @@ export function NutritionOverview({
               color: stats.avgScore7d !== null ? scoreColorVar(stats.avgScore7d) : "var(--muted-foreground)",
             }}
           >
-            {stats.avgScore7d !== null ? `เฉลี่ย ${stats.avgScore7d}` : "—"}
+            {stats.avgScore7d !== null ? `เฉลี่ย ${stats.avgScore7d}%` : "—"}
           </span>
         </div>
 
@@ -396,9 +402,11 @@ export function NutritionOverview({
 
         <div className="num flex items-center justify-between text-xs font-medium">
           <span className="text-foreground/90">
-            วันสมดุลดี (≥70): {stats.goodDays7d}/{stats.loggedDays7d} วัน
+            ครบ 3 หมวด {stats.balancedMeals7d}/{stats.scoredMeals7d} มื้อ
           </span>
-          <span className="text-muted-foreground">บันทึก {stats.loggedDays7d}/7 วัน</span>
+          <span className="text-muted-foreground">
+            สมดุลดี (≥70%) · {stats.goodDays7d}/{stats.loggedDays7d} วัน
+          </span>
         </div>
       </div>
 

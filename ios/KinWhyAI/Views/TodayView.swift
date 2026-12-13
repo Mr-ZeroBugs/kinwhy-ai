@@ -639,7 +639,7 @@ struct TodayView: View {
                 .foregroundStyle(KinWhyTheme.mutedForeground)
                 .padding(.horizontal, 4)
 
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 scoreTrendBentoCard(snap)
                 streakBentoCard(snap)
             }
@@ -650,12 +650,13 @@ struct TodayView: View {
 
     private func scoreTrendBentoCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("คะแนนเฉลี่ย 7 วัน")
+            Text("ความใกล้เคียงเป้า \(currentProfile.code) (7 วัน)")
                 .kwFont(12, weight: .medium)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Text(snap.avgScore7d.map { "\($0)" } ?? "—")
+            Text(snap.avgScore7d.map { "\($0)%" } ?? "—")
                 .kwFont(30, weight: .light, mono: .digit)
                 .foregroundStyle(KinWhyTheme.foreground)
 
@@ -666,7 +667,7 @@ struct TodayView: View {
                 color: KinWhyTheme.foreground
             )
         }
-        .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 156, alignment: .leading)
         .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
     }
 
@@ -702,7 +703,7 @@ struct TodayView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 156, alignment: .leading)
         .ceramicCard(cornerRadius: KinWhyRadius.card, padding: 14)
     }
 

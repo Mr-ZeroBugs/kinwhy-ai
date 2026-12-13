@@ -343,7 +343,7 @@ export function formatCaregiverSummary(opts: {
     snackCount > 0
       ? `บันทึกแล้ว: มื้อหลัก ${mainCount} มื้อ · ของว่าง ${snackCount} มื้อ (ถ่วงน้ำหนัก ${balance.totalWeight})`
       : `บันทึกแล้ว: ${balance.mealCount} มื้อ`,
-    `คะแนนสมดุลทั้งวัน: ${Math.round(balance.score)}/100 (${scoreWord(balance.score)})`,
+    `ความใกล้เคียงเป้า ${prof.code} ทั้งวัน: ${Math.round(balance.score)}% (${scoreWord(balance.score)})`,
     `• ผัก ${Math.round(r.veg)}% (เป้า ${t.veg}%)`,
     `• ข้าว-แป้ง ${Math.round(r.carb)}% (เป้า ${t.carb}%)`,
     `• โปรตีน ${Math.round(r.protein)}% (เป้า ${t.protein}%)`,

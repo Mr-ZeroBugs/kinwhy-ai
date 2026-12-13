@@ -94,7 +94,7 @@ export function ScoreRing({ score, size = 52 }: { score: number; size?: number }
   return (
     <span
       role="img"
-      aria-label={`คะแนน ${s} จาก 100`}
+      aria-label={`ความใกล้เคียงเป้า ${s}%`}
       className="relative inline-grid shrink-0 place-items-center"
       style={{ width: size, height: size }}
     >
@@ -120,10 +120,11 @@ export function ScoreRing({ score, size = 52 }: { score: number; size?: number }
         />
       </svg>
       <b
-        className="num absolute font-bold leading-none text-foreground"
-        style={{ fontSize: Math.round(size * 0.34) }}
+        className="num absolute inline-flex items-baseline font-bold leading-none text-foreground"
+        style={{ fontSize: Math.round(size * 0.29) }}
       >
         {s}
+        <span className="text-[0.62em] font-semibold text-muted-foreground">%</span>
       </b>
     </span>
   );

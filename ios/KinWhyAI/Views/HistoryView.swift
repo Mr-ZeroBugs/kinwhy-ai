@@ -147,16 +147,17 @@ struct HistoryView: View {
     // MARK: - Monthly History KPI Strip
 
     private func kpiStrip(_ snap: HistorySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let profile = NutritionEngine.getProfile(store.profileId)
+        return VStack(alignment: .leading, spacing: 10) {
             Text("สรุป\(monthYearTh(displayedMonth))")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(KinWhyTheme.mutedForeground)
 
-            HStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
                 kpiCell(
                     title: "เฉลี่ยเดือนนี้",
-                    value: snap.monthAvgScore.map { "\($0)" } ?? "—",
-                    subtext: "คะแนน",
+                    value: snap.monthAvgScore.map { "\($0)%" } ?? "—",
+                    subtext: "ความใกล้เคียงเป้า \(profile.code)",
                     valueColor: snap.monthAvgScore.map { KinWhyTheme.scoreColor($0) } ?? KinWhyTheme.mutedForeground
                 )
 
@@ -165,7 +166,7 @@ struct HistoryView: View {
                 kpiCell(
                     title: "สมดุลดี",
                     value: "\(snap.monthGoodDays)",
-                    subtext: "วัน (≥70)",
+                    subtext: "วัน (≥70%)",
                     valueColor: snap.monthGoodDays > 0 ? KinWhyTheme.good : KinWhyTheme.mutedForeground
                 )
 
@@ -199,7 +200,11 @@ struct HistoryView: View {
             Text(subtext)
                 .kwFont(10, weight: .medium, mono: .digit)
                 .foregroundStyle(KinWhyTheme.mutedForeground.opacity(0.85))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
     }
 

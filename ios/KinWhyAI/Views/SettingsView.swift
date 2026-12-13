@@ -266,7 +266,7 @@ struct SettingsView: View {
 
                 HStack(spacing: 0) {
                     igStat(value: "\(snap.foodMeals.count)", label: "มื้อทั้งหมด")
-                    igStat(value: snap.lifetimeAvgScore.map { "\($0)" } ?? "—", label: "เฉลี่ยรวม")
+                    igStat(value: snap.lifetimeAvgScore.map { "\($0)%" } ?? "—", label: "เฉลี่ยรวม")
                     igStat(value: "\(snap.activeDaysCount)", label: "วันที่บันทึก")
                 }
             }
@@ -682,7 +682,7 @@ private struct SettingsSheetView: View {
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
 
-            Text("ใช้กำหนดเป้าสัดส่วนจานเพื่อคำนวณคะแนนของคุณ")
+            Text("ใช้กำหนดเป้าสัดส่วนจานของคุณ")
                 .font(.caption)
                 .foregroundStyle(KinWhyTheme.mutedForeground)
 
@@ -1192,7 +1192,7 @@ struct PatientProfileView: View {
 
                 HStack(spacing: 0) {
                     statCol("\(allFoodMeals.count)", "มื้อทั้งหมด")
-                    statCol(lifetimeAvg.map { "\($0)" } ?? "—", "เฉลี่ยรวม")
+                    statCol(lifetimeAvg.map { "\($0)%" } ?? "—", "เฉลี่ยรวม")
                     statCol("\(activeDays)", "วันที่บันทึก")
                 }
             }
@@ -1374,6 +1374,8 @@ private struct NutritionOverviewView: View {
         let avgProt7d: Int?
         let mainLast7d: Int
         let snackLast7d: Int
+        let scoredMeals7d: Int
+        let balancedMeals7d: Int
         let eatingWindowText: String?
         let insights: [ClinicalInsight]
     }
@@ -1411,6 +1413,8 @@ private struct NutritionOverviewView: View {
         var meals7dCount = 0
         var main7d = 0
         var snack7d = 0
+        var scoredMeals7d = 0
+        var balancedMeals7d = 0
         var firstMealMinutes: [Int] = []
         var lastMealMinutes: [Int] = []
 
@@ -1433,6 +1437,8 @@ private struct NutritionOverviewView: View {
             }
 
             let scored = dayMeals.filter { $0.hasRatio }
+            scoredMeals7d += scored.count
+            balancedMeals7d += scored.filter { NutritionEngine.dominantGroup($0.ratio) == "balanced" }.count
             let bal = NutritionEngine.dailyBalance(
                 meals: scored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
                 profile: profileId
@@ -1528,6 +1534,8 @@ private struct NutritionOverviewView: View {
             avgProt7d: avgProt7d,
             mainLast7d: main7d,
             snackLast7d: snack7d,
+            scoredMeals7d: scoredMeals7d,
+            balancedMeals7d: balancedMeals7d,
             eatingWindowText: eatingWindowText,
             insights: Array(insights.prefix(3))
         )
@@ -1599,7 +1607,7 @@ private struct NutritionOverviewView: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(KinWhyTheme.foreground)
                 Spacer()
-                Text(stats.avgScore7d.map { "เฉลี่ย \($0)" } ?? "—")
+                Text(stats.avgScore7d.map { "เฉลี่ย \($0)%" } ?? "—")
                     .font(.caption.weight(.bold).monospacedDigit())
                     .foregroundStyle(stats.avgScore7d.map { KinWhyTheme.scoreColor($0) } ?? KinWhyTheme.mutedForeground)
                     .padding(.horizontal, 9)
@@ -1637,11 +1645,11 @@ private struct NutritionOverviewView: View {
             Divider().overlay(KinWhyTheme.border)
 
             HStack {
-                Text("วันสมดุลดี (≥70): \(stats.goodDays7d)/\(stats.loggedDays7d) วัน")
+                Text("ครบ 3 หมวด \(stats.balancedMeals7d)/\(stats.scoredMeals7d) มื้อ")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(KinWhyTheme.foreground.opacity(0.9))
                 Spacer()
-                Text("บันทึก \(stats.loggedDays7d)/7 วัน")
+                Text("สมดุลดี (≥70%) · \(stats.goodDays7d)/\(stats.loggedDays7d) วัน")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(KinWhyTheme.mutedForeground)
             }
@@ -1829,10 +1837,11 @@ private struct NutritionOverviewView: View {
 
     private func makeDoctorReport(_ stats: OverviewStats) -> String {
         let nick = nicknameTag.map { " (\($0))" } ?? ""
-        let target = NutritionEngine.getProfile(profileId).target
+        let prof = NutritionEngine.getProfile(profileId)
+        let target = prof.target
         var lines: [String] = [
             "สรุปโภชนาการ 7 วัน — \(reportTitle)\(nick)",
-            "คะแนนเฉลี่ย 7 วัน: \(stats.avgScore7d.map { "\($0)/100" } ?? "—") · วันสมดุลดี: \(stats.goodDays7d)/\(stats.loggedDays7d) วัน",
+            "ความใกล้เคียงเป้า \(prof.code) เฉลี่ย 7 วัน: \(stats.avgScore7d.map { "\($0)%" } ?? "—") · ครบ 3 หมวด: \(stats.balancedMeals7d)/\(stats.scoredMeals7d) มื้อ · วันสมดุลดี (≥70%): \(stats.goodDays7d)/\(stats.loggedDays7d) วัน",
             "สัดส่วนเฉลี่ย: ผัก \(stats.avgVeg7d.map { "\($0)%" } ?? "—") (เป้า \(Int(target.veg))%) · แป้ง \(stats.avgCarb7d.map { "\($0)%" } ?? "—") (เป้า \(Int(target.carb))%) · โปรตีน \(stats.avgProt7d.map { "\($0)%" } ?? "—") (เป้า \(Int(target.protein))%)",
             "จำนวนมื้อ 7 วัน: มื้อหลัก \(stats.mainLast7d) · ของว่าง \(stats.snackLast7d) · ช่วงเวลากิน: \(stats.eatingWindowText ?? "—")"
         ]

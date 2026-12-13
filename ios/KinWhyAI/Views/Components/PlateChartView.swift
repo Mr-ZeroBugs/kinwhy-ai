@@ -89,10 +89,15 @@ struct ScoreRingView: View {
                 .trim(from: 0, to: progress)
                 .stroke(color, style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text("\(score)")
-                .font(.system(size: size * 0.33, weight: .bold, design: .default))
-                .monospacedDigit()
-                .foregroundStyle(KinWhyTheme.foreground)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text("\(score)")
+                    .font(.system(size: size * 0.29, weight: .bold, design: .default))
+                    .monospacedDigit()
+                    .foregroundStyle(KinWhyTheme.foreground)
+                Text("%")
+                    .font(.system(size: size * 0.18, weight: .semibold, design: .default))
+                    .foregroundStyle(KinWhyTheme.mutedForeground)
+            }
         }
         .frame(width: size, height: size)
     }

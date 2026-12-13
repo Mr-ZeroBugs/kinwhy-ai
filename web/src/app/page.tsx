@@ -424,9 +424,12 @@ export default function TodayPage() {
             {/* 7-Day Average Score */}
             <div className="ceramic-card flex min-h-[140px] flex-col justify-between rounded-[20px] p-3.5">
               <div>
-                <p className="truncate text-xs font-medium text-muted-foreground">คะแนนเฉลี่ย 7 วัน</p>
+                <p className="text-xs font-medium leading-snug text-muted-foreground">
+                  ความใกล้เคียงเป้า {prof.code}{" "}
+                  <span className="whitespace-nowrap text-muted-foreground/75">(7 วัน)</span>
+                </p>
                 <p className="num font-head mt-1 text-[30px] font-light leading-none text-foreground">
-                  {snap.avgScore7d ?? "—"}
+                  {snap.avgScore7d !== null ? `${snap.avgScore7d}%` : "—"}
                 </p>
               </div>
               <div className="grid grid-cols-7 items-end gap-1 pt-3">

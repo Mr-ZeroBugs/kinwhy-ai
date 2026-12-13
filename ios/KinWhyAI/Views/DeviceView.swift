@@ -417,7 +417,7 @@ struct DeviceView: View {
                                 Spacer()
 
                                 if let bal = todayBalance {
-                                    Text("\(bal.score)")
+                                    Text("\(bal.score)%")
                                         .font(.caption.weight(.bold).monospacedDigit())
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 9)

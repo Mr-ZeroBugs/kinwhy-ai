@@ -230,7 +230,7 @@ export function PatientProfileModal({
               </div>
               <div>
                 <p className="num text-[17px] font-bold leading-tight text-foreground">
-                  {lifetimeAvg ?? "—"}
+                  {lifetimeAvg !== null ? `${lifetimeAvg}%` : "—"}
                 </p>
                 <p className="text-[11px] font-medium text-muted-foreground">เฉลี่ยรวม</p>
               </div>

@@ -21,12 +21,15 @@ struct ActivityRingsView: View {
             ringLayer(progress: appeared ? progress(ratio.protein, target.protein) : 0, color: KinWhyTheme.protein, diameter: size - step * 4, line: line)
 
             if let score {
-                VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text("\(score)")
-                        .font(.system(size: size * 0.24, weight: .bold, design: .default))
+                        .font(.system(size: size * 0.23, weight: .bold, design: .default))
                         .monospacedDigit()
                         .foregroundStyle(KinWhyTheme.foreground)
                         .contentTransition(.numericText())
+                    Text("%")
+                        .font(.system(size: size * 0.11, weight: .semibold, design: .default))
+                        .foregroundStyle(KinWhyTheme.mutedForeground)
                 }
             } else {
                 LucideIcon("utensils", size: size * 0.16)

@@ -393,7 +393,7 @@ export default function CarePage() {
                           className="num rounded-full px-2.5 py-1 text-xs font-bold text-white"
                           style={{ background: scoreColorVar(todayBal.score) }}
                         >
-                          {todayBal.score}
+                          {todayBal.score}%
                         </span>
                       )}
 

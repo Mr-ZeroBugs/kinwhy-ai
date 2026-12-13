@@ -37,7 +37,7 @@ export function ActivityRings({
       role="img"
       aria-label={
         hasScore
-          ? `คะแนน ${Math.round(score)} จาก 100 · ผัก ${Math.round(ratio.veg)}% แป้ง ${Math.round(ratio.carb)}% โปรตีน ${Math.round(ratio.protein)}%`
+          ? `ความใกล้เคียงเป้า ${Math.round(score)}% · ผัก ${Math.round(ratio.veg)}% แป้ง ${Math.round(ratio.carb)}% โปรตีน ${Math.round(ratio.protein)}%`
           : "วงแหวนสัดส่วนอาหาร"
       }
     >
@@ -80,10 +80,11 @@ export function ActivityRings({
       <div className="pointer-events-none absolute inset-0 grid place-items-center">
         {hasScore ? (
           <span
-            className="num font-light tracking-tight text-foreground"
-            style={{ fontSize: Math.round(size * 0.25) }}
+            className="num inline-flex items-baseline font-light tracking-tight text-foreground"
+            style={{ fontSize: Math.round(size * 0.24) }}
           >
             {Math.round(score)}
+            <span className="ml-0.5 text-[0.45em] font-medium text-muted-foreground">%</span>
           </span>
         ) : (
           <Utensils
