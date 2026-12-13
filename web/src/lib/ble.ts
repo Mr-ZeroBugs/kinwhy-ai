@@ -13,6 +13,23 @@ const MAX_FRAME_BYTES = 512 * 1024;
 
 export type BleConnectionState = "disconnected" | "scanning" | "connecting" | "connected" | "receiving";
 
+export type BleTimeKind = 0 | 1 | 2;
+
+export interface BlePhotoMeta {
+  photoId: number;
+  timeKind: BleTimeKind;
+  fromUtc: number;
+  toUtc: number;
+  crc32Hex: string;
+}
+
+interface PendingBleMeta {
+  photoId: number;
+  timeKind: BleTimeKind;
+  fromUtc: number;
+  toUtc: number;
+}
+
 interface BleCharLike {
   value?: DataView | null;
   addEventListener: (type: string, cb: (ev: Event) => void) => void;
@@ -40,7 +57,8 @@ interface BleDeviceLike {
 export interface BleCallbacks {
   onState: (state: BleConnectionState, deviceName?: string | null) => void;
   onProgress: (receivedBytes: number) => void;
-  onPhoto: (jpegBlob: Blob) => void;
+  onPhoto: (jpegBlob: Blob, meta?: BlePhotoMeta) => void;
+  onCtrlMessage?: (msg: string) => void;
   onError: (message: string) => void;
 }
 
@@ -89,16 +107,20 @@ export class WebBleCameraClient {
   private receivedLen = 0;
   private expectedSeq = 0;
   private receiving = false;
+  private pendingMeta: PendingBleMeta | null = null;
 
   constructor(callbacks: BleCallbacks) {
     this.callbacks = callbacks;
   }
 
-  private resetFrame() {
+  private resetFrame(clearMeta = false) {
     this.chunks = [];
     this.receivedLen = 0;
     this.expectedSeq = 0;
     this.receiving = false;
+    if (clearMeta) {
+      this.pendingMeta = null;
+    }
   }
 
   private handleNotificationDataView(dv: DataView | null | undefined, deviceName: string | null) {
@@ -107,10 +129,27 @@ export class WebBleCameraClient {
     const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
     const seq = (bytes[0] << 8) | bytes[1];
 
+    // Optional BLE v2 header packet: 0xFFFE + uint32BE photoId + uint8 timeKind + uint32BE fromUtc + uint32BE toUtc (15 bytes)
+    if (seq === 0xfffe) {
+      this.resetFrame(true);
+      if (bytes.byteLength >= 15) {
+        const photoId =
+          ((bytes[2] << 24) | (bytes[3] << 16) | (bytes[4] << 8) | bytes[5]) >>> 0;
+        const rawKind = bytes[6];
+        const timeKind: BleTimeKind = rawKind === 0 || rawKind === 1 || rawKind === 2 ? rawKind : 2;
+        const fromUtc =
+          ((bytes[7] << 24) | (bytes[8] << 16) | (bytes[9] << 8) | bytes[10]) >>> 0;
+        const toUtc =
+          ((bytes[11] << 24) | (bytes[12] << 16) | (bytes[13] << 8) | bytes[14]) >>> 0;
+        this.pendingMeta = { photoId, timeKind, fromUtc, toUtc };
+      }
+      return;
+    }
+
     // EOF marker: 0xFFFF + uint32 totalLen + uint32 crc32 (10 bytes total)
     if (seq === 0xffff) {
       if (!this.receiving || bytes.byteLength < 10) {
-        this.resetFrame();
+        this.resetFrame(true);
         this.callbacks.onState("connected", deviceName);
         this.callbacks.onError("ข้อมูลจบเฟรมภาพไม่สมบูรณ์");
         return;
@@ -128,7 +167,8 @@ export class WebBleCameraClient {
         off += ch.length;
       }
 
-      this.resetFrame();
+      const metaSnapshot = this.pendingMeta;
+      this.resetFrame(true);
       this.callbacks.onState("connected", deviceName);
 
       if (joined.length !== expectedLen) {
@@ -145,24 +185,29 @@ export class WebBleCameraClient {
         this.callbacks.onError("ไฟล์ภาพ JPEG เสียหาย");
         return;
       }
-      if (crc32(joined) !== expectedCrc) {
+      const actualCrc = crc32(joined);
+      if (actualCrc !== expectedCrc) {
         this.callbacks.onError("ตรวจสอบ CRC32 ไม่ผ่าน (สัญญาณ BLE ขาดช่วง)");
         return;
       }
 
-      this.callbacks.onPhoto(new Blob([joined], { type: "image/jpeg" }));
+      const crc32Hex = actualCrc.toString(16).toUpperCase().padStart(8, "0");
+      const fullMeta: BlePhotoMeta | undefined = metaSnapshot
+        ? { ...metaSnapshot, crc32Hex }
+        : undefined;
+      this.callbacks.onPhoto(new Blob([joined], { type: "image/jpeg" }), fullMeta);
       return;
     }
 
     if (seq === 0) {
-      this.resetFrame();
+      this.resetFrame(false);
       this.receiving = true;
       this.callbacks.onState("receiving", deviceName);
     }
     if (!this.receiving) return;
 
     if (seq !== this.expectedSeq) {
-      this.resetFrame();
+      this.resetFrame(true);
       this.callbacks.onState("connected", deviceName);
       this.callbacks.onError("แพ็กเก็ตภาพขาดช่วงระหว่างส่งผ่าน BLE");
       return;
@@ -170,7 +215,7 @@ export class WebBleCameraClient {
 
     const payload = bytes.slice(2);
     if (this.receivedLen + payload.length > MAX_FRAME_BYTES) {
-      this.resetFrame();
+      this.resetFrame(true);
       this.callbacks.onState("connected", deviceName);
       this.callbacks.onError("ขนาดภาพเกินขีดจำกัด BLE กรุณาลองใหม่");
       return;
@@ -185,6 +230,20 @@ export class WebBleCameraClient {
   private onPhotoNotification = (event: Event) => {
     const target = event.target as unknown as BleCharLike | null;
     this.handleNotificationDataView(target?.value, this.device?.name ?? null);
+  };
+
+  private handleCtrlDataView(dv: DataView | null | undefined) {
+    if (!dv || dv.byteLength === 0) return;
+    const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    const msg = new TextDecoder().decode(bytes).trim();
+    if (msg) {
+      this.callbacks.onCtrlMessage?.(msg);
+    }
+  }
+
+  private onCtrlNotification = (event: Event) => {
+    const target = event.target as unknown as BleCharLike | null;
+    this.handleCtrlDataView(target?.value);
   };
 
   async connect(): Promise<void> {
@@ -222,7 +281,7 @@ export class WebBleCameraClient {
         this.callbacks.onState("connecting", dev.name ?? null);
 
         dev.addEventListener("gattserverdisconnected", () => {
-          this.resetFrame();
+          this.resetFrame(true);
           this.photoChar = null;
           this.ctrlChar = null;
           this.callbacks.onState("disconnected", null);
@@ -231,16 +290,23 @@ export class WebBleCameraClient {
         const server = await dev.gatt?.connect();
         if (!server) throw new Error("เชื่อมต่อ GATT ไม่สำเร็จ");
         const service = await server.getPrimaryService(KINWHY_SERVICE_UUID);
+
+        // Step 1: Acquire CTRL first, send Unix UTC time (TM:<sec>) BEFORE subscribing to PHOTO notify.
+        try {
+          const ctrlChar = await service.getCharacteristic(CTRL_CHAR_UUID);
+          this.ctrlChar = ctrlChar;
+          await this.sendTimeSync();
+          ctrlChar.addEventListener("characteristicvaluechanged", this.onCtrlNotification);
+          await ctrlChar.startNotifications().catch(() => {});
+        } catch {
+          this.ctrlChar = null;
+        }
+
+        // Step 2: Subscribe to PHOTO notifications after TM time sync completes.
         const photoChar = await service.getCharacteristic(PHOTO_CHAR_UUID);
         photoChar.addEventListener("characteristicvaluechanged", this.onPhotoNotification);
         await photoChar.startNotifications();
         this.photoChar = photoChar;
-
-        try {
-          this.ctrlChar = await service.getCharacteristic(CTRL_CHAR_UUID);
-        } catch {
-          this.ctrlChar = null;
-        }
 
         this.callbacks.onState("connected", dev.name ?? "KinWhy-Cam");
       } catch (err) {
@@ -270,7 +336,7 @@ export class WebBleCameraClient {
       this.callbacks.onState("connecting", devName);
 
       await BleClient.connect(dev.deviceId, () => {
-        this.resetFrame();
+        this.resetFrame(true);
         this.nativeDeviceId = null;
         this.nativeDeviceName = null;
         this.callbacks.onState("disconnected", null);
@@ -281,6 +347,17 @@ export class WebBleCameraClient {
         ConnectionPriority.CONNECTION_PRIORITY_HIGH,
       ).catch(() => {});
 
+      // Step 1: Send Unix UTC time (TM:<sec>) on CTRL BEFORE enabling PHOTO notifications.
+      await this.sendTimeSync();
+
+      await BleClient.startNotifications(
+        dev.deviceId,
+        KINWHY_SERVICE_UUID,
+        CTRL_CHAR_UUID,
+        (dv) => this.handleCtrlDataView(dv),
+      ).catch(() => {});
+
+      // Step 2: Enable PHOTO notifications after TM has been written.
       await BleClient.startNotifications(
         dev.deviceId,
         KINWHY_SERVICE_UUID,
@@ -293,7 +370,7 @@ export class WebBleCameraClient {
       const partialId = this.nativeDeviceId;
       this.nativeDeviceId = null;
       this.nativeDeviceName = null;
-      this.resetFrame();
+      this.resetFrame(true);
       if (partialId) {
         await BleClient.disconnect(partialId).catch(() => {});
       }
@@ -305,54 +382,68 @@ export class WebBleCameraClient {
     }
   }
 
-  async triggerCapture(): Promise<void> {
+  private async writeCtrlText(text: string): Promise<boolean> {
+    const bytes = new TextEncoder().encode(text);
     if (isNativePlatform()) {
-      if (!this.nativeDeviceId) {
-        this.callbacks.onError("กล้องยังไม่พร้อมรับคำสั่งถ่ายภาพ");
-        return;
-      }
-      const bytes = new TextEncoder().encode("CAP");
+      if (!this.nativeDeviceId) return false;
       const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       try {
-        await BleClient.writeWithoutResponse(
-          this.nativeDeviceId,
-          KINWHY_SERVICE_UUID,
-          CTRL_CHAR_UUID,
-          dv,
-        );
+        await BleClient.write(this.nativeDeviceId, KINWHY_SERVICE_UUID, CTRL_CHAR_UUID, dv);
+        return true;
       } catch {
         try {
-          await BleClient.write(
+          await BleClient.writeWithoutResponse(
             this.nativeDeviceId,
             KINWHY_SERVICE_UUID,
             CTRL_CHAR_UUID,
             dv,
           );
+          return true;
         } catch {
-          this.callbacks.onError("ส่งคำสั่งถ่ายภาพไม่สำเร็จ");
+          return false;
         }
       }
-      return;
     }
 
-    if (!this.ctrlChar) {
-      this.callbacks.onError("กล้องยังไม่พร้อมรับคำสั่งถ่ายภาพ");
-      return;
-    }
+    if (!this.ctrlChar) return false;
     try {
-      const payload = new TextEncoder().encode("CAP");
-      await this.ctrlChar.writeValueWithoutResponse(payload);
+      await this.ctrlChar.writeValue(bytes);
+      return true;
     } catch {
       try {
-        await this.ctrlChar.writeValue(new TextEncoder().encode("CAP"));
+        await this.ctrlChar.writeValueWithoutResponse(bytes);
+        return true;
       } catch {
-        this.callbacks.onError("ส่งคำสั่งถ่ายภาพไม่สำเร็จ");
+        return false;
       }
     }
   }
 
+  private async sendTimeSync(): Promise<void> {
+    const unixUtc = Math.floor(Date.now() / 1000);
+    await this.writeCtrlText(`TM:${unixUtc}`);
+  }
+
+  async sendAck(photoId: number, crc32Hex: string): Promise<void> {
+    const ok = await this.writeCtrlText(`AK:${photoId}:${crc32Hex.toUpperCase()}`);
+    if (!ok) {
+      // Best-effort ack if CTRL disconnect races with capture cleanup.
+    }
+  }
+
+  async triggerCapture(): Promise<void> {
+    if ((isNativePlatform() && !this.nativeDeviceId) || (!isNativePlatform() && !this.ctrlChar)) {
+      this.callbacks.onError("กล้องยังไม่พร้อมรับคำสั่งถ่ายภาพ");
+      return;
+    }
+    const ok = await this.writeCtrlText("CAP");
+    if (!ok) {
+      this.callbacks.onError("ส่งคำสั่งถ่ายภาพไม่สำเร็จ");
+    }
+  }
+
   async disconnect(): Promise<void> {
-    this.resetFrame();
+    this.resetFrame(true);
 
     if (isNativePlatform()) {
       const devId = this.nativeDeviceId;
@@ -360,6 +451,9 @@ export class WebBleCameraClient {
       this.nativeDeviceName = null;
       if (devId) {
         await BleClient.stopNotifications(devId, KINWHY_SERVICE_UUID, PHOTO_CHAR_UUID).catch(
+          () => {},
+        );
+        await BleClient.stopNotifications(devId, KINWHY_SERVICE_UUID, CTRL_CHAR_UUID).catch(
           () => {},
         );
         await BleClient.disconnect(devId).catch(() => {});
@@ -372,6 +466,10 @@ export class WebBleCameraClient {
       if (this.photoChar) {
         this.photoChar.removeEventListener("characteristicvaluechanged", this.onPhotoNotification);
         await this.photoChar.stopNotifications().catch(() => {});
+      }
+      if (this.ctrlChar) {
+        this.ctrlChar.removeEventListener("characteristicvaluechanged", this.onCtrlNotification);
+        await this.ctrlChar.stopNotifications().catch(() => {});
       }
     } finally {
       this.photoChar = null;

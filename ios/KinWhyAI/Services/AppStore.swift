@@ -40,6 +40,7 @@ final class AppStore: ObservableObject {
     private let monitorQueue = DispatchQueue(label: "ai.kinwhy.netmon", qos: .utility)
     private var isOnline = true
     private var isSyncingQueue = false
+    private var inFlightBleAckKeys = Set<String>()
     private let imageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 60
@@ -55,6 +56,7 @@ final class AppStore: ObservableObject {
         static let myDisplayNamePrefix = "kinwhy.myDisplayName."
         static let myUsernamePrefix = "kinwhy.myUsername."
         static let nameSetupDonePrefix = "kinwhy.nameSetupDone."
+        static let bleAckedPhotos = "kinwhy.ble.ackedPhotos"
         static let cloudURL = "kinwhy.cloudURL"
         static let cloudAccessCode = "kinwhy.cloudAccessCode"
         static let supabaseURL = "kinwhy.supabaseURL"
@@ -147,10 +149,39 @@ final class AppStore: ObservableObject {
             }
             .store(in: &cancellables)
 
-        ble.onPhotoReceived = { [weak self] jpegData in
+        ble.onPhotoReceived = { [weak self] jpegData, capturedAt, capturedRange, needsDateConfirm, meta in
             guard let self else { return }
             Task { @MainActor in
-                await self.capturePhoto(data: jpegData, source: .wearable)
+                var inflightKey: String? = nil
+                if let meta, meta.photoId > 0 {
+                    let ackKey = "\(meta.photoId):\(meta.crc32Hex)"
+                    if self.inFlightBleAckKeys.contains(ackKey) {
+                        return
+                    }
+                    let existing = UserDefaults.standard.stringArray(forKey: PrefKeys.bleAckedPhotos) ?? []
+                    let savedInMeals = self.localMeals.contains {
+                        $0.blePhotoId == meta.photoId && $0.bleCrc32 == meta.crc32Hex
+                    }
+                    if existing.contains(ackKey) || savedInMeals {
+                        self.ble.sendAck(photoId: meta.photoId, crc32Hex: meta.crc32Hex)
+                        return
+                    }
+                    self.inFlightBleAckKeys.insert(ackKey)
+                    inflightKey = ackKey
+                }
+                defer {
+                    if let inflightKey {
+                        self.inFlightBleAckKeys.remove(inflightKey)
+                    }
+                }
+                await self.capturePhoto(
+                    data: jpegData,
+                    source: .wearable,
+                    createdAt: capturedAt,
+                    capturedRange: capturedRange,
+                    needsDateConfirm: needsDateConfirm,
+                    meta: meta
+                )
             }
         }
 
@@ -343,7 +374,14 @@ final class AppStore: ObservableObject {
 
     // MARK: - Capture & Analysis
 
-    func capturePhoto(data: Data, source: MealSource) async {
+    func capturePhoto(
+        data: Data,
+        source: MealSource,
+        createdAt: Date = Date(),
+        capturedRange: CaptureWindow? = nil,
+        needsDateConfirm: Bool = false,
+        meta: BLEPhotoMeta? = nil
+    ) async {
         // Resize/encode off the main thread so the UI never stalls right after a capture.
         let resizedOpt = await Task.detached(priority: .userInitiated) {
             CloudAnalyzerService.resizeJPEG(data: data)
@@ -359,7 +397,7 @@ final class AppStore: ObservableObject {
 
         let meal = StoredMeal(
             id: mealId,
-            createdAt: Date(),
+            createdAt: createdAt,
             name: nil,
             photoFileName: photoFile,
             overlayFileName: nil,
@@ -380,16 +418,61 @@ final class AppStore: ObservableObject {
             modelVersion: nil,
             ms: nil,
             via: .cloud,
-            ownerUserId: supabase.session?.userId
+            ownerUserId: supabase.session?.userId,
+            capturedRange: capturedRange,
+            needsDateConfirm: needsDateConfirm ? true : nil,
+            blePhotoId: meta?.photoId,
+            bleCrc32: meta?.crc32Hex
         )
 
         upsertLocalMeal(meal)
+        if let meta, meta.photoId > 0 {
+            let ackKey = "\(meta.photoId):\(meta.crc32Hex)"
+            var acked = UserDefaults.standard.stringArray(forKey: PrefKeys.bleAckedPhotos) ?? []
+            if !acked.contains(ackKey) {
+                acked.append(ackKey)
+                if acked.count > 500 {
+                    acked = Array(acked.suffix(500))
+                }
+                UserDefaults.standard.set(acked, forKey: PrefKeys.bleAckedPhotos)
+            }
+            ble.sendAck(photoId: meta.photoId, crc32Hex: meta.crc32Hex)
+        }
         selectedMealForDetail = meal
         if source == .wearable {
-            notify("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...")
+            notify(
+                needsDateConfirm
+                    ? "รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)"
+                    : "รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์..."
+            )
         }
 
         await runAnalysis(for: meal, jpegData: resized.data)
+    }
+
+    func confirmMealDate(mealId: String, date: Date) {
+        guard var target = localMeals.first(where: { $0.id == mealId }) else { return }
+        var bkkCal = Calendar(identifier: .gregorian)
+        bkkCal.timeZone = TimeZone(identifier: "Asia/Bangkok") ?? TimeZone(secondsFromGMT: 7 * 3600)!
+        let dayComps = bkkCal.dateComponents([.year, .month, .day], from: date)
+        let timeComps = bkkCal.dateComponents([.hour, .minute, .second], from: target.createdAt)
+        var merged = DateComponents()
+        merged.year = dayComps.year
+        merged.month = dayComps.month
+        merged.day = dayComps.day
+        merged.hour = timeComps.hour ?? 12
+        merged.minute = timeComps.minute ?? 0
+        merged.second = timeComps.second ?? 0
+        if let updatedDate = bkkCal.date(from: merged) {
+            target.createdAt = updatedDate
+        }
+        target.needsDateConfirm = false
+        target.needsCloudSync = true
+        upsertLocalMeal(target)
+        notify("ยืนยันวันที่บันทึกอาหารแล้ว")
+        if isOnline && supabase.session != nil && target.isFood {
+            Task { await syncPendingOfflineMeals() }
+        }
     }
 
     func reanalyzeMeal(_ meal: StoredMeal) async {

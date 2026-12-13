@@ -6,8 +6,24 @@ enum KinWhyBLEContract {
     static let serviceUUID = CBUUID(string: "9a520001-7c3d-4e92-b1a0-8f4d2e6c0001")
     static let photoCharUUID = CBUUID(string: "9a520002-7c3d-4e92-b1a0-8f4d2e6c0001")
     static let ctrlCharUUID = CBUUID(string: "9a520003-7c3d-4e92-b1a0-8f4d2e6c0001")
+    static let metaSequence: UInt16 = 0xFFFE
     static let eofSequence: UInt16 = 0xFFFF
     static let maxFrameBytes = 512 * 1024
+}
+
+struct BLEPhotoMeta {
+    let photoId: UInt32
+    let timeKind: UInt8
+    let fromUtc: UInt32
+    let toUtc: UInt32
+    let crc32Hex: String
+}
+
+private struct PendingBLEMeta {
+    let photoId: UInt32
+    let timeKind: UInt8
+    let fromUtc: UInt32
+    let toUtc: UInt32
 }
 
 enum BLEConnectionState: Equatable {
@@ -57,7 +73,7 @@ final class BLECameraManager: NSObject, ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var lastStatusNote: String?
 
-    var onPhotoReceived: ((Data) -> Void)?
+    var onPhotoReceived: ((Data, Date, CaptureWindow?, Bool, BLEPhotoMeta?) -> Void)?
 
     private var central: CBCentralManager?
     private var pendingScan = false
@@ -68,10 +84,33 @@ final class BLECameraManager: NSObject, ObservableObject {
     private var frameBuffer = Data()
     private var expectedSeq: UInt16 = 0
     private var isReceivingFrame = false
+    private var pendingMeta: PendingBLEMeta?
+    private var pendingPhotoNotifyAfterTimeSync = false
+    private var timeSyncFallbackTask: Task<Void, Never>?
 
     private let lastPeripheralKey = "kinwhy.ble.lastPeripheralUUID"
+    private let lastBleSeenAtKey = "kinwhy.ble.lastSeenAt"
     private var userInitiatedDisconnect = false
     private var reconnectTask: Task<Void, Never>?
+
+    private var offlineWindowStart: Date?
+    private var connectedAt: Date?
+    private var lastBurstPhotoAt: Date?
+    private var lastManualCapAt: Date?
+    private var explicitOfflineBatch = false
+
+    private static let offlineGapSec: TimeInterval = 5 * 60
+    private static let burstWindowSec: TimeInterval = 20
+    private static let manualCapSuppressSec: TimeInterval = 15
+
+    private func readLastBleSeenAt() -> Date? {
+        let ts = UserDefaults.standard.double(forKey: lastBleSeenAtKey)
+        return ts > 0 ? Date(timeIntervalSince1970: ts) : nil
+    }
+
+    private func saveLastBleSeenAt(_ date: Date) {
+        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: lastBleSeenAtKey)
+    }
 
     override init() {
         super.init()
@@ -142,6 +181,10 @@ final class BLECameraManager: NSObject, ObservableObject {
         stopScan()
         reconnectTask?.cancel()
         userInitiatedDisconnect = true
+        if state.isLive {
+            saveLastBleSeenAt(Date())
+        }
+        explicitOfflineBatch = false
         UserDefaults.standard.removeObject(forKey: lastPeripheralKey)
         if let peripheral = activePeripheral {
             if let photoChar {
@@ -173,39 +216,76 @@ final class BLECameraManager: NSObject, ObservableObject {
     }
 
     func triggerRemoteCapture() {
-        guard let peripheral = activePeripheral, let ctrlChar else {
+        guard activePeripheral != nil, ctrlChar != nil else {
             lastError = "ยังไม่พบช่องคำสั่งกล้อง (CTRL)"
             return
         }
-        guard let cmd = "CAP".data(using: .utf8) else { return }
-        let writeType: CBCharacteristicWriteType =
-            ctrlChar.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
-        peripheral.writeValue(cmd, for: ctrlChar, type: writeType)
-        lastStatusNote = "ส่งคำสั่งถ่ายภาพไปที่กล้องแล้ว"
+        lastManualCapAt = Date()
+        explicitOfflineBatch = false
+        if writeCtrl("CAP") {
+            lastStatusNote = "ส่งคำสั่งถ่ายภาพไปที่กล้องแล้ว"
+        }
+    }
+
+    func sendAck(photoId: UInt32, crc32Hex: String) {
+        _ = writeCtrl("AK:\(photoId):\(crc32Hex.uppercased())", preferResponse: true)
+    }
+
+    @discardableResult
+    private func writeCtrl(_ text: String, preferResponse: Bool = false) -> Bool {
+        guard let peripheral = activePeripheral, let ctrlChar,
+              let data = text.data(using: .utf8) else {
+            return false
+        }
+        let writeType: CBCharacteristicWriteType
+        if preferResponse && ctrlChar.properties.contains(.write) {
+            writeType = .withResponse
+        } else if ctrlChar.properties.contains(.writeWithoutResponse) {
+            writeType = .withoutResponse
+        } else {
+            writeType = .withResponse
+        }
+        peripheral.writeValue(data, for: ctrlChar, type: writeType)
+        return true
+    }
+
+    private func enablePhotoNotificationsIfNeeded(on peripheral: CBPeripheral) {
+        pendingPhotoNotifyAfterTimeSync = false
+        timeSyncFallbackTask?.cancel()
+        timeSyncFallbackTask = nil
+        if let photoChar, !photoChar.isNotifying {
+            peripheral.setNotifyValue(true, for: photoChar)
+        }
     }
 
     private func cleanupConnection() {
+        timeSyncFallbackTask?.cancel()
+        timeSyncFallbackTask = nil
+        pendingPhotoNotifyAfterTimeSync = false
         activePeripheral = nil
         photoChar = nil
         ctrlChar = nil
         connectedDeviceName = nil
-        resetFrameBuffer()
+        resetFrameBuffer(clearMeta: true)
         if central?.state == .poweredOn {
             state = .disconnected
         }
     }
 
-    private func resetFrameBuffer() {
+    private func resetFrameBuffer(clearMeta: Bool = false) {
         frameBuffer.removeAll(keepingCapacity: false)
         expectedSeq = 0
         isReceivingFrame = false
         receivedBytes = 0
         receivedChunks = 0
+        if clearMeta {
+            pendingMeta = nil
+        }
     }
 
     private func handlePhotoPacket(_ data: Data) {
         guard data.count >= 2 else {
-            resetFrameBuffer()
+            resetFrameBuffer(clearMeta: true)
             lastError = "แพ็กเก็ต BLE สั้นผิดปกติ"
             if state == .receiving { state = .connected }
             return
@@ -213,13 +293,42 @@ final class BLECameraManager: NSObject, ObservableObject {
 
         let seq = (UInt16(data[0]) << 8) | UInt16(data[1])
 
+        if seq == KinWhyBLEContract.metaSequence {
+            resetFrameBuffer(clearMeta: true)
+            if data.count >= 15 {
+                let photoId =
+                    (UInt32(data[2]) << 24)
+                    | (UInt32(data[3]) << 16)
+                    | (UInt32(data[4]) << 8)
+                    | UInt32(data[5])
+                let timeKind = data[6]
+                let fromUtc =
+                    (UInt32(data[7]) << 24)
+                    | (UInt32(data[8]) << 16)
+                    | (UInt32(data[9]) << 8)
+                    | UInt32(data[10])
+                let toUtc =
+                    (UInt32(data[11]) << 24)
+                    | (UInt32(data[12]) << 16)
+                    | (UInt32(data[13]) << 8)
+                    | UInt32(data[14])
+                pendingMeta = PendingBLEMeta(
+                    photoId: photoId,
+                    timeKind: timeKind,
+                    fromUtc: fromUtc,
+                    toUtc: toUtc
+                )
+            }
+            return
+        }
+
         if seq == KinWhyBLEContract.eofSequence {
             guard isReceivingFrame else {
-                resetFrameBuffer()
+                resetFrameBuffer(clearMeta: true)
                 return
             }
             guard data.count == 10 else {
-                resetFrameBuffer()
+                resetFrameBuffer(clearMeta: true)
                 lastError = "แพ็กเก็ต EOF ความยาวไม่ถูกต้อง (\(data.count) bytes)"
                 state = .connected
                 return
@@ -237,7 +346,8 @@ final class BLECameraManager: NSObject, ObservableObject {
                 | UInt32(data[9])
 
             let completed = frameBuffer
-            resetFrameBuffer()
+            let metaSnapshot = pendingMeta
+            resetFrameBuffer(clearMeta: true)
             state = .connected
 
             guard completed.count == Int(expectedLength) else {
@@ -257,9 +367,57 @@ final class BLECameraManager: NSObject, ObservableObject {
                 return
             }
 
+            let crc32Hex = String(format: "%08X", actualCRC)
+            let now = Date()
+            saveLastBleSeenAt(now)
+
+            var resolvedCreatedAt = now
+            var window: CaptureWindow? = nil
+            var needsDateConfirm = false
+            var fullMeta: BLEPhotoMeta? = nil
+
+            if let meta = metaSnapshot {
+                fullMeta = BLEPhotoMeta(
+                    photoId: meta.photoId,
+                    timeKind: meta.timeKind,
+                    fromUtc: meta.fromUtc,
+                    toUtc: meta.toUtc,
+                    crc32Hex: crc32Hex
+                )
+                if meta.timeKind == 0 && meta.fromUtc > 0 {
+                    resolvedCreatedAt = Date(timeIntervalSince1970: TimeInterval(meta.fromUtc))
+                } else if meta.timeKind == 1 && meta.fromUtc > 0 && meta.toUtc >= meta.fromUtc {
+                    let fromDate = Date(timeIntervalSince1970: TimeInterval(meta.fromUtc))
+                    let toDate = Date(timeIntervalSince1970: TimeInterval(meta.toUtc))
+                    window = CaptureWindow(from: fromDate, to: toDate)
+                    resolvedCreatedAt = toDate
+                    needsDateConfirm = NutritionEngine.thaiDateKey(fromDate) != NutritionEngine.thaiDateKey(toDate)
+                } else {
+                    if let winStart = offlineWindowStart, winStart <= now {
+                        window = CaptureWindow(from: winStart, to: now)
+                    }
+                    needsDateConfirm = offlineWindowStart.map {
+                        NutritionEngine.thaiDateKey($0) != NutritionEngine.thaiDateKey(now)
+                    } ?? true
+                }
+            } else if let winStart = offlineWindowStart,
+                      let winEnd = connectedAt,
+                      winEnd.timeIntervalSince(winStart) >= Self.offlineGapSec {
+                let manualSuppress =
+                    lastManualCapAt.map { now.timeIntervalSince($0) <= Self.manualCapSuppressSec } ?? false
+                let withinBurst =
+                    now.timeIntervalSince(winEnd) <= Self.burstWindowSec
+                    || (lastBurstPhotoAt.map { now.timeIntervalSince($0) <= Self.burstWindowSec } ?? false)
+                if explicitOfflineBatch || (!manualSuppress && withinBurst) {
+                    window = CaptureWindow(from: winStart, to: winEnd)
+                    lastBurstPhotoAt = now
+                    needsDateConfirm = NutritionEngine.thaiDateKey(winStart) != NutritionEngine.thaiDateKey(winEnd)
+                }
+            }
+
             lastError = nil
             lastStatusNote = "รับภาพสำเร็จ (\(completed.count) bytes)"
-            onPhotoReceived?(completed)
+            onPhotoReceived?(completed, resolvedCreatedAt, window, needsDateConfirm, fullMeta)
             return
         }
 
@@ -275,7 +433,7 @@ final class BLECameraManager: NSObject, ObservableObject {
 
         guard isReceivingFrame, seq == expectedSeq else {
             let exp = expectedSeq
-            resetFrameBuffer()
+            resetFrameBuffer(clearMeta: true)
             state = .connected
             lastError = "แพ็กเก็ตขาดช่วง (ได้รับ #\(seq) แต่รอ #\(exp))"
             return
@@ -283,7 +441,7 @@ final class BLECameraManager: NSObject, ObservableObject {
 
         let payload = data.subdata(in: 2..<data.count)
         if frameBuffer.count + payload.count > KinWhyBLEContract.maxFrameBytes {
-            resetFrameBuffer()
+            resetFrameBuffer(clearMeta: true)
             state = .connected
             lastError = "ขนาดภาพเกินขีดจำกัด (>\(KinWhyBLEContract.maxFrameBytes / 1024) KB)"
             return
@@ -297,7 +455,14 @@ final class BLECameraManager: NSObject, ObservableObject {
     private func handleCtrlPacket(_ data: Data) {
         if let msg = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
            !msg.isEmpty {
-            lastStatusNote = msg
+            let upper = msg.uppercased()
+            if upper == "SYNC_START" || upper == "OFFLINE" || upper == "BATCH" {
+                explicitOfflineBatch = true
+            } else if upper == "SYNC_END" || upper == "LIVE" {
+                explicitOfflineBatch = false
+            } else {
+                lastStatusNote = msg
+            }
         }
     }
 }
@@ -363,6 +528,12 @@ extension BLECameraManager: CBCentralManagerDelegate {
             guard let self else { return }
             self.userInitiatedDisconnect = false
             UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: self.lastPeripheralKey)
+            let now = Date()
+            self.offlineWindowStart = self.readLastBleSeenAt()
+            self.connectedAt = now
+            self.lastBurstPhotoAt = nil
+            self.explicitOfflineBatch = false
+            self.saveLastBleSeenAt(now)
             self.connectedDeviceName = peripheral.name ?? "KinWhy-Cam"
             self.state = .connected
             peripheral.discoverServices([KinWhyBLEContract.serviceUUID])
@@ -376,6 +547,10 @@ extension BLECameraManager: CBCentralManagerDelegate {
     ) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            if self.state.isLive {
+                self.saveLastBleSeenAt(Date())
+            }
+            self.explicitOfflineBatch = false
             self.cleanupConnection()
             self.lastError = error?.localizedDescription ?? "เชื่อมต่อกล้องไม่สำเร็จ"
         }
@@ -388,6 +563,10 @@ extension BLECameraManager: CBCentralManagerDelegate {
     ) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            if self.state.isLive {
+                self.saveLastBleSeenAt(Date())
+            }
+            self.explicitOfflineBatch = false
             self.cleanupConnection()
             if let error {
                 self.lastError = "การเชื่อมต่อหลุด: \(error.localizedDescription)"
@@ -438,13 +617,49 @@ extension BLECameraManager: CBPeripheralDelegate {
             for ch in chars {
                 if ch.uuid == KinWhyBLEContract.photoCharUUID {
                     self.photoChar = ch
-                    peripheral.setNotifyValue(true, for: ch)
                 } else if ch.uuid == KinWhyBLEContract.ctrlCharUUID {
                     self.ctrlChar = ch
-                    if ch.properties.contains(.notify) {
-                        peripheral.setNotifyValue(true, for: ch)
-                    }
                 }
+            }
+
+            if let ctrlChar = self.ctrlChar {
+                if ctrlChar.properties.contains(.notify) {
+                    peripheral.setNotifyValue(true, for: ctrlChar)
+                }
+                let unixUtc = Int(Date().timeIntervalSince1970)
+                if ctrlChar.properties.contains(.write) {
+                    self.pendingPhotoNotifyAfterTimeSync = true
+                    _ = self.writeCtrl("TM:\(unixUtc)", preferResponse: true)
+                    self.timeSyncFallbackTask?.cancel()
+                    self.timeSyncFallbackTask = Task { @MainActor [weak self, weak peripheral] in
+                        try? await Task.sleep(for: .milliseconds(600))
+                        guard !Task.isCancelled, let self, let peripheral else { return }
+                        if self.pendingPhotoNotifyAfterTimeSync {
+                            self.enablePhotoNotificationsIfNeeded(on: peripheral)
+                        }
+                    }
+                } else if ctrlChar.properties.contains(.writeWithoutResponse) {
+                    _ = self.writeCtrl("TM:\(unixUtc)", preferResponse: false)
+                    self.enablePhotoNotificationsIfNeeded(on: peripheral)
+                } else {
+                    self.enablePhotoNotificationsIfNeeded(on: peripheral)
+                }
+            } else {
+                self.enablePhotoNotificationsIfNeeded(on: peripheral)
+            }
+        }
+    }
+
+    nonisolated func peripheral(
+        _ peripheral: CBPeripheral,
+        didWriteValueFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        let uuid = characteristic.uuid
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if uuid == KinWhyBLEContract.ctrlCharUUID && self.pendingPhotoNotifyAfterTimeSync {
+                self.enablePhotoNotificationsIfNeeded(on: peripheral)
             }
         }
     }

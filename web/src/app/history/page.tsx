@@ -2,15 +2,19 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Calendar, ChevronLeft, ChevronRight, Utensils } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, Utensils, X } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
+import { useMealCapture } from "@/components/meal-capture-context";
 import { MealMediaImg } from "@/components/meal-media-img";
 import { PlateSvg, ScoreRing } from "@/components/plate-svg";
-import { dailyBalance, getProfile, plateSummaryTitle, scoreWord } from "@/lib/plate";
-import type { StoredMeal } from "@/lib/store";
+import { dailyBalance, getProfile, plateSummaryTitle, scoreRatio, scoreWord, thaiDateKey } from "@/lib/plate";
+import { putLocalMeal, syncMealToCloud, type StoredMeal } from "@/lib/store";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { mealHref } from "@/lib/routes";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
 const FULL_MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const SHORT_MONTHS_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const WEEKDAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 function startOfDayKey(ts: number): string {
@@ -32,6 +36,57 @@ function fmtTime(ts: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} น.`;
 }
 
+function fmtHmOnly(d: Date): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatCaptureRange(range: { from: number; to: number }): string {
+  const from = new Date(range.from);
+  const to = new Date(range.to);
+  const sameDay =
+    from.getFullYear() === to.getFullYear() &&
+    from.getMonth() === to.getMonth() &&
+    from.getDate() === to.getDate();
+  if (sameDay) {
+    return `ช่วง ${fmtHmOnly(from)} – ${fmtHmOnly(to)} น.`;
+  }
+  return `ช่วง ${from.getDate()} ${SHORT_MONTHS_TH[from.getMonth()]} ${fmtHmOnly(from)} – ${to.getDate()} ${SHORT_MONTHS_TH[to.getMonth()]} ${fmtHmOnly(to)}`;
+}
+
+function candidateThaiDays(meal: StoredMeal): string[] {
+  const keys: string[] = [];
+  if (meal.capturedRange) {
+    const startKey = thaiDateKey(meal.capturedRange.from);
+    const endKey = thaiDateKey(meal.capturedRange.to);
+    const [sy, sm, sd] = startKey.split("-").map(Number);
+    let cursorMs = Date.UTC(sy, (sm || 1) - 1, sd || 1);
+    const [ey, em, ed] = endKey.split("-").map(Number);
+    const endMs = Date.UTC(ey, (em || 1) - 1, ed || 1);
+    for (let i = 0; i < 7 && cursorMs <= endMs; i++) {
+      const d = new Date(cursorMs);
+      keys.push(
+        `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+      );
+      cursorMs += 86_400_000;
+    }
+    if (!keys.includes(endKey)) {
+      keys.push(endKey);
+    }
+  } else {
+    keys.push(thaiDateKey(meal.createdAt));
+  }
+  return keys;
+}
+
+function mergeThaiDayWithTime(dayKey: string, baseTs: number): number {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  const bkk = new Date(baseTs + 7 * 3600 * 1000);
+  const hh = bkk.getUTCHours();
+  const mm = bkk.getUTCMinutes();
+  const ss = bkk.getUTCSeconds();
+  return Date.UTC(y, (m || 1) - 1, d || 1, hh, mm, ss) - 7 * 3600 * 1000;
+}
+
 function scoreColorVar(score: number): string {
   if (score >= 70) return "var(--good)";
   if (score >= 50) return "var(--ok)";
@@ -48,6 +103,8 @@ function mealRowTitle(meal: StoredMeal): string {
 }
 
 export default function HistoryPage() {
+  const { user } = useAuth();
+  const { notify } = useMealCapture();
   const { meals, profileId } = useKinWhyData();
   const prof = getProfile(profileId);
 
@@ -58,6 +115,29 @@ export default function HistoryPage() {
   const [monthCursor, setMonthCursor] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [dateConfirmMeal, setDateConfirmMeal] = useState<StoredMeal | null>(null);
+  const [customDateInput, setCustomDateInput] = useState("");
+
+  const applyConfirmedDate = async (meal: StoredMeal, dayKey: string) => {
+    if (!dayKey) return;
+    const updatedTs = mergeThaiDayWithTime(dayKey, meal.createdAt);
+    const updated: StoredMeal = {
+      ...meal,
+      createdAt: updatedTs,
+      needsDateConfirm: false,
+    };
+    await putLocalMeal(updated);
+    const supabase = getSupabaseBrowserClient();
+    if (user && supabase && updated.isFood) {
+      const sc =
+        updated.ratio.veg + updated.ratio.carb + updated.ratio.protein > 0
+          ? scoreRatio(updated.ratio, profileId)
+          : null;
+      await syncMealToCloud(supabase, user.id, updated, sc).catch(() => {});
+    }
+    setDateConfirmMeal(null);
+    notify("ยืนยันวันที่บันทึกอาหารแล้ว");
+  };
 
   const { groups, dayMap, monthAvgScore, monthGoodDays, monthLoggedDays } = useMemo(() => {
     const map = new Map<string, { id: string; date: Date; meals: StoredMeal[]; balance: ReturnType<typeof dailyBalance> }>();
@@ -164,8 +244,29 @@ export default function HistoryPage() {
                       ของว่าง
                     </span>
                   )}
+                  {meal.capturedRange && (
+                    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      ซิงก์ออฟไลน์
+                    </span>
+                  )}
+                  {meal.needsDateConfirm && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setCustomDateInput(thaiDateKey(meal.createdAt));
+                        setDateConfirmMeal(meal);
+                      }}
+                      className="shrink-0 cursor-pointer rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok"
+                    >
+                      ยืนยันวัน
+                    </button>
+                  )}
                 </div>
-                <p className="num text-[11px] text-muted-foreground">{fmtTime(meal.createdAt)}</p>
+                <p className="num text-[11px] text-muted-foreground">
+                  {meal.capturedRange ? formatCaptureRange(meal.capturedRange) : fmtTime(meal.createdAt)}
+                </p>
               </div>
 
               {meal.status === "done" && meal.isFood && hasRatio && (
@@ -531,6 +632,65 @@ export default function HistoryPage() {
               {renderMealGroupCard(grp.meals)}
             </section>
           ))}
+        </div>
+      )}
+
+      {dateConfirmMeal && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-5">
+          <div className="ceramic-card w-full max-w-sm space-y-4 rounded-[24px] p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-head text-base font-bold text-foreground">ยืนยันวันที่ของมื้อนี้</h2>
+              <button
+                type="button"
+                onClick={() => setDateConfirmMeal(null)}
+                aria-label="ปิด"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {dateConfirmMeal.capturedRange && (
+              <p className="text-xs text-muted-foreground">
+                {formatCaptureRange(dateConfirmMeal.capturedRange)}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {candidateThaiDays(dateConfirmMeal).map((dk) => (
+                <button
+                  key={dk}
+                  type="button"
+                  onClick={() => void applyConfirmedDate(dateConfirmMeal, dk)}
+                  className="cursor-pointer rounded-full bg-(--pill) px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
+                >
+                  {fullDateTh(keyToDate(dk))}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <label className="block text-[11px] font-medium text-muted-foreground">
+                หรือเลือกวันเอง
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="date"
+                  value={customDateInput}
+                  onChange={(e) => setCustomDateInput(e.target.value)}
+                  className="h-10 flex-1 rounded-[12px] border border-border bg-background px-3 text-xs font-medium text-foreground outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  disabled={!customDateInput}
+                  onClick={() => void applyConfirmedDate(dateConfirmMeal, customDateInput)}
+                  className="h-10 cursor-pointer rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
+                >
+                  ยืนยัน
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

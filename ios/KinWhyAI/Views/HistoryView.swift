@@ -6,6 +6,7 @@ struct HistoryView: View {
     @State private var selectedDay: Date? = nil
     @State private var showCalendar: Bool = false
     @State private var displayedMonth: Date = Calendar.current.startOfDay(for: Date())
+    @State private var dateConfirmMeal: StoredMeal? = nil
 
     private struct DayGroup: Identifiable {
         let id: Date
@@ -97,6 +98,11 @@ struct HistoryView: View {
             .navigationBarHidden(true)
             .refreshable {
                 await store.refreshMeals()
+            }
+            .sheet(item: $dateConfirmMeal) { meal in
+                DateConfirmSheet(meal: meal)
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
             }
         }
     }
@@ -510,6 +516,29 @@ struct HistoryView: View {
                                         .background(Capsule().fill(KinWhyTheme.muted))
                                         .foregroundStyle(KinWhyTheme.mutedForeground)
                                 }
+
+                                if meal.capturedRange != nil {
+                                    Text("ซิงก์ออฟไลน์")
+                                        .kwFont(10, weight: .semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(KinWhyTheme.muted))
+                                        .foregroundStyle(KinWhyTheme.mutedForeground)
+                                }
+
+                                if meal.needsDateConfirm == true {
+                                    Button {
+                                        dateConfirmMeal = meal
+                                    } label: {
+                                        Text("ยืนยันวัน")
+                                            .kwFont(10, weight: .bold)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill(KinWhyTheme.ok.opacity(0.16)))
+                                            .foregroundStyle(KinWhyTheme.ok)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
 
                             Text(timeText(meal))
@@ -549,6 +578,17 @@ struct HistoryView: View {
         return "ผลไม้/น้ำ"
     }
 
+    private static let shortMonthsTh = [
+        "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+        "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+    ]
+
+    private static let hmFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm"
+        return df
+    }()
+
     private static let mealTimeFormatter: DateFormatter = {
         let df = DateFormatter()
         df.dateFormat = "HH:mm น."
@@ -556,12 +596,129 @@ struct HistoryView: View {
     }()
 
     private func timeText(_ meal: StoredMeal) -> String {
-        Self.mealTimeFormatter.string(from: meal.createdAt)
+        if let range = meal.capturedRange {
+            return formatCaptureRange(range)
+        }
+        return Self.mealTimeFormatter.string(from: meal.createdAt)
+    }
+
+    private func formatCaptureRange(_ range: CaptureWindow) -> String {
+        let cal = Calendar.current
+        let hmFrom = Self.hmFormatter.string(from: range.from)
+        let hmTo = Self.hmFormatter.string(from: range.to)
+        if cal.isDate(range.from, inSameDayAs: range.to) {
+            return "ช่วง \(hmFrom) – \(hmTo) น."
+        }
+        let fDay = cal.component(.day, from: range.from)
+        let fMonth = Self.shortMonthsTh[max(0, min(11, cal.component(.month, from: range.from) - 1))]
+        let tDay = cal.component(.day, from: range.to)
+        let tMonth = Self.shortMonthsTh[max(0, min(11, cal.component(.month, from: range.to) - 1))]
+        return "ช่วง \(fDay) \(fMonth) \(hmFrom) – \(tDay) \(tMonth) \(hmTo)"
     }
 
     private func monthYearTh(_ date: Date) -> String {
         let comps = Self.buddhistCalendar.dateComponents([.month, .year], from: date)
         let monthIdx = max(0, min(11, (comps.month ?? 1) - 1))
         return "\(Self.monthNamesTh[monthIdx]) \(comps.year ?? 2569)"
+    }
+}
+
+private struct DateConfirmSheet: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    let meal: StoredMeal
+    @State private var chosenDate: Date
+
+    init(meal: StoredMeal) {
+        self.meal = meal
+        _chosenDate = State(initialValue: meal.createdAt)
+    }
+
+    private var candidateDates: [Date] {
+        var bkkCal = Calendar(identifier: .gregorian)
+        bkkCal.timeZone = TimeZone(identifier: "Asia/Bangkok") ?? TimeZone(secondsFromGMT: 7 * 3600)!
+        guard let range = meal.capturedRange else {
+            return [bkkCal.startOfDay(for: meal.createdAt)]
+        }
+        var dates: [Date] = []
+        var cursor = bkkCal.startOfDay(for: range.from)
+        let endDay = bkkCal.startOfDay(for: range.to)
+        while cursor <= endDay && dates.count < 7 {
+            dates.append(cursor)
+            guard let next = bkkCal.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+        }
+        if !dates.contains(where: { bkkCal.isDate($0, inSameDayAs: endDay) }) {
+            dates.append(endDay)
+        }
+        return dates
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(candidateDates, id: \.self) { day in
+                            Button {
+                                store.confirmMealDate(mealId: meal.id, date: day)
+                                dismiss()
+                            } label: {
+                                Text(TodayView.fullDateTh(day))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(KinWhyTheme.foreground)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(Capsule().fill(KinWhyTheme.pillSurface))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                DatePicker(
+                    "เลือกวันอื่น",
+                    selection: $chosenDate,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.compact)
+
+                Button {
+                    store.confirmMealDate(mealId: meal.id, date: chosenDate)
+                    dismiss()
+                } label: {
+                    Text("ยืนยันวันที่")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(KinWhyTheme.primaryButtonForeground)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(Capsule().fill(KinWhyTheme.primary))
+                }
+                .buttonStyle(PressableStyle(scale: 0.97))
+
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .background(KinWhyBackdrop())
+            .navigationTitle("ยืนยันวันที่ของมื้อนี้")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(KinWhyTheme.foreground)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(KinWhyTheme.pillSurface))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .preferredColorScheme(store.themeMode.colorScheme)
     }
 }

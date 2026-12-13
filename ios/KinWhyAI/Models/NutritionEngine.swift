@@ -419,4 +419,67 @@ enum NutritionEngine {
         }
         return String(format: "%.1f", value)
     }
+
+    struct WearableOverviewPayload: Codable, Equatable {
+        let veg: Int
+        let carb: Int
+        let protein: Int
+        let dateFrom: String
+        let dateTo: String
+    }
+
+    private static let bangkokCalendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Bangkok") ?? TimeZone(secondsFromGMT: 7 * 3600)!
+        return cal
+    }()
+
+    static func thaiDateKey(_ date: Date) -> String {
+        let comps = bangkokCalendar.dateComponents([.year, .month, .day], from: date)
+        let y = comps.year ?? 2026
+        let m = comps.month ?? 1
+        let d = comps.day ?? 1
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    static func wearableOverview(
+        meals: [StoredMeal],
+        profile: ProfileId = defaultProfile,
+        from: Date = Date(),
+        to: Date? = nil
+    ) -> WearableOverviewPayload {
+        let endDate = to ?? from
+        let k1 = thaiDateKey(from)
+        let k2 = thaiDateKey(endDate)
+        let dateFrom = min(k1, k2)
+        let dateTo = max(k1, k2)
+
+        let filtered = meals.filter { m in
+            guard m.status == .done && m.isFood else { return false }
+            let dk = thaiDateKey(m.createdAt)
+            return dk >= dateFrom && dk <= dateTo
+        }
+
+        guard let bal = dailyBalance(
+            meals: filtered.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
+            profile: profile
+        ) else {
+            return WearableOverviewPayload(veg: 0, carb: 0, protein: 0, dateFrom: dateFrom, dateTo: dateTo)
+        }
+
+        let vals = [bal.ratio.veg, bal.ratio.carb, bal.ratio.protein]
+        var floors = vals.map { Int(floor($0)) }
+        let rem = max(0, 100 - (floors[0] + floors[1] + floors[2]))
+        let order = [0, 1, 2].sorted { (vals[$0] - Double(floors[$0])) > (vals[$1] - Double(floors[$1])) }
+        for i in 0..<rem {
+            floors[order[i % 3]] += 1
+        }
+        return WearableOverviewPayload(
+            veg: floors[0],
+            carb: floors[1],
+            protein: floors[2],
+            dateFrom: dateFrom,
+            dateTo: dateTo
+        )
+    }
 }

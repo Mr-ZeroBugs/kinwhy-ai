@@ -17,6 +17,11 @@ enum AnalysisVia: String, Codable {
     case local
 }
 
+struct CaptureWindow: Codable, Hashable {
+    let from: Date
+    let to: Date
+}
+
 struct DetectedItem: Codable, Hashable, Identifiable {
     var id: String { name }
     let name: String
@@ -48,6 +53,10 @@ struct StoredMeal: Codable, Identifiable, Hashable {
     var via: AnalysisVia?
     var needsCloudSync: Bool?
     var ownerUserId: String? = nil
+    var capturedRange: CaptureWindow? = nil
+    var needsDateConfirm: Bool? = nil
+    var blePhotoId: UInt32? = nil
+    var bleCrc32: String? = nil
 
     var hasRatio: Bool {
         ratio.veg + ratio.carb + ratio.protein > 0

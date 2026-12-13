@@ -365,3 +365,75 @@ export function detectedFromClassAreas(
       pct: Math.round(Number(v) * 1000) / 10,
     }));
 }
+
+export interface WearableOverviewPayload {
+  veg: number;
+  carb: number;
+  protein: number;
+  dateFrom: string;
+  dateTo: string;
+}
+
+const BKK_OFFSET_MS = 7 * 3600 * 1000;
+
+export function thaiDateKey(tsMs: number): string {
+  const bkk = new Date(tsMs + BKK_OFFSET_MS);
+  const y = bkk.getUTCFullYear();
+  const m = String(bkk.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(bkk.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function buildWearableOverview(
+  meals: {
+    createdAt: number;
+    status?: string;
+    isFood: boolean;
+    mealType: MealType;
+    mealWeight: number;
+    ratio: PlateRatio;
+  }[],
+  profileId: ProfileId = DEFAULT_PROFILE,
+  range?: { fromMs: number; toMs?: number },
+): WearableOverviewPayload {
+  const fromMs = range?.fromMs ?? Date.now();
+  const toMs = range?.toMs ?? fromMs;
+  const k1 = thaiDateKey(fromMs);
+  const k2 = thaiDateKey(toMs);
+  const dateFrom = k1 <= k2 ? k1 : k2;
+  const dateTo = k1 <= k2 ? k2 : k1;
+
+  const filtered = meals.filter((m) => {
+    if ((m.status ?? "done") !== "done" || !m.isFood) return false;
+    const dk = thaiDateKey(m.createdAt);
+    return dk >= dateFrom && dk <= dateTo;
+  });
+
+  const bal = dailyBalance(
+    filtered.map((m) => ({
+      ratio: m.ratio,
+      weight: m.mealWeight,
+      mealType: m.mealType,
+    })),
+    profileId,
+  );
+  if (!bal) {
+    return { veg: 0, carb: 0, protein: 0, dateFrom, dateTo };
+  }
+
+  // Largest-remainder rounding so veg + carb + protein == 100
+  const vals = [bal.ratio.veg, bal.ratio.carb, bal.ratio.protein];
+  const floors = vals.map((v) => Math.floor(v));
+  const rem = 100 - (floors[0] + floors[1] + floors[2]);
+  const order = [0, 1, 2].sort((a, b) => (vals[b] - floors[b]) - (vals[a] - floors[a]));
+  for (let i = 0; i < rem; i++) {
+    floors[order[i % 3]] += 1;
+  }
+  return {
+    veg: floors[0],
+    carb: floors[1],
+    protein: floors[2],
+    dateFrom,
+    dateTo,
+  };
+}

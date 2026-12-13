@@ -27,6 +27,10 @@ export interface StoredMeal {
   ms?: number;
   via?: "cloud" | "local";
   deviceEventId?: string;
+  capturedRange?: { from: number; to: number };
+  needsDateConfirm?: boolean;
+  blePhotoId?: number;
+  bleCrc32?: string;
 }
 
 export interface CaregiverLink {

@@ -42,20 +42,99 @@ flowchart TD
 
 ---
 
-## 3. โปรโตคอล BLE GATT ที่ล็อกตรงกัน (ESP32-S3 ↔ `BLECameraManager.swift`)
+## 3. โปรโตคอล BLE GATT ที่ล็อกตรงกัน (BLE v2: ESP32-S3 ↔ iOS / Web / Android)
 
-ชิป **ESP32-S3** รองรับ **Bluetooth 5.0 LE** (ใช้ `NimBLE-Arduino` ที่กิน RAM น้อยกว่า Bluedroid ~50%) โดยกำหนด GATT Service ที่ใช้จริงทั้งฝั่งฮาร์ดแวร์และ iOS ดังนี้:
+ชิป **ESP32-S3** รองรับ **Bluetooth 5.0 LE** (ใช้ `NimBLE-Arduino` ที่กิน RAM น้อยกว่า Bluedroid ~50%) โดยกำหนด GATT Service และโปรโตคอล **BLE v2** (รองรับคิวภาพออฟไลน์ + ซิงก์เวลา + ACK กันซ้ำ, backward-compatible กับ v1) ดังนี้:
 
-- **Device Advertised Name:** `KinWhy-Cam-XXXX` *(4 ตัวท้ายจาก Chip/MAC HEX; ต้องใส่ Service UUID ลงใน Primary Advertising Packet)*
+- **Device Advertised Name:** `KinWhy-Cam-XXXX` *(4 ตัวท้ายจาก Chip/MAC HEX; ใส่ Service UUID ลงใน Primary Advertising Packet)*
 - **`KINWHY_SERVICE_UUID`:** `9a520001-7c3d-4e92-b1a0-8f4d2e6c0001`
-- **`PHOTO_CHAR_UUID` (`NOTIFY`):** `9a520002-7c3d-4e92-b1a0-8f4d2e6c0001` — ท่อส่งไฟล์ภาพ JPEG แบบแบ่งก้อน
-  - ตั้ง `NimBLEDevice::setMTU(517)` ตอนเชื่อมต่อ (ความเร็วส่งจริง: **~1–2 วินาที/ภาพ** ด้วย chunk `240 bytes` และ pacing `8 ms`)
-  - โครงสร้างแพ็กเก็ตแต่ละก้อน:
-    - **Data Chunk (`0x0000`..`0xFFFE`):** `[0..1]` `uint16_t` big-endian seq + `[2..N]` ไบต์ของ JPEG ดิบ
-    - **End-of-Frame Marker (`10 bytes`):** `[0..1]` `0xFFFF` + `[2..5]` `uint32_t` big-endian ความยาวไฟล์รวม + `[6..9]` `uint32_t` big-endian **IEEE 802.3 CRC32** (`poly 0xEDB88320`)
-- **`CTRL_CHAR_UUID` (`WRITE | WRITE_NR | NOTIFY`):** `9a520003-7c3d-4e92-b1a0-8f4d2e6c0001` — คำสั่งควบคุมและสถานะ (`CAP` สั่งถ่ายภาพจากแอป, `OK:SENT`, `ERR:CAPTURE`)
+- **`PHOTO_CHAR_UUID` (`NOTIFY`):** `9a520002-7c3d-4e92-b1a0-8f4d2e6c0001` — ท่อส่ง Metadata + ไฟล์ JPEG แบบแบ่งก้อน
+- **`CTRL_CHAR_UUID` (`WRITE | WRITE_NR | NOTIFY`):** `9a520003-7c3d-4e92-b1a0-8f4d2e6c0001` — คำสั่งควบคุม ซิงก์เวลา และ ACK
 
-> คู่มือฮาร์ดแวร์ฉบับเต็มพร้อม C++ Reference Code และ Flowchart สำหรับทีมฮาร์ดแวร์ดูได้ที่ [KinWhy-ESP32-BLE-Hardware-Spec.pdf](KinWhy-ESP32-BLE-Hardware-Spec.pdf)
+### 3.1 ลำดับการทำงานตอนเชื่อมต่อ (Connection & Time Sync)
+
+1. มือถือ (iOS / Android Capacitor / Web Bluetooth) เชื่อม GATT แล้วจะเขียน **`TM:<unix_utc_seconds>`** (ASCII UTF-8 เช่น `TM:1797140461`) ไปที่ `CTRL_CHAR_UUID` **ก่อน** เปิด `startNotifications(PHOTO_CHAR_UUID)`
+2. เมื่อบอร์ดได้รับ `TM:<unix_utc>` ให้ตั้ง/อัปเดตนาฬิกาภายใน (`nowUtc`) และปิดหน้าต่างช่วงออฟไลน์ของรูปที่ค้างอยู่ในคิว (ถ้ามี)
+3. หลังมือถือเปิดรับ Notify บน `PHOTO_CHAR_UUID` แล้ว บอร์ดจึงเริ่มทยอยส่งรูปในคิวทีละรูป
+
+### 3.2 โครงสร้างแพ็กเก็ตบน `PHOTO_CHAR_UUID` (Big-Endian)
+
+1. **Metadata Header Packet (`seq = 0xFFFE`, ความยาว 15 bytes — ส่งก่อน `seq = 0x0000` ของแต่ละรูป):**
+
+| Byte Offset | ชนิดข้อมูล | ฟิลด์ | คำอธิบาย |
+|---|---|---|---|
+| `0..1` | `uint16 BE` | `0xFFFE` | Header marker |
+| `2..5` | `uint32 BE` | `photoId` | รหัสรูปไม่ซ้ำบนบอร์ด (`> 0`, ใช้จับคู่ลบคิวตอนได้ `AK`) |
+| `6` | `uint8` | `timeKind` | `0 = EXACT` (เวลาถ่ายจริง), `1 = RANGE` (ช่วงเวลาถ่าย), `2 = UNKNOWN` (เวลาไม่ชัด) |
+| `7..10` | `uint32 BE` | `fromUtc` | Unix UTC วินาที (`0` ถ้าไม่มี) |
+| `11..14` | `uint32 BE` | `toUtc` | Unix UTC วินาที (ใช้คู่กับ `fromUtc` เมื่อ `timeKind = 1`) |
+
+2. **Data Chunks (`seq = 0x0000 .. 0xFFFD`):**
+   - `[0..1]` `uint16 BE seq` (เริ่มจาก `0x0000` เรียงต่อเนื่อง) + `[2..N]` ไบต์ของ JPEG ดิบ (`min(MTU-5, 500)` หรือ `240 bytes`, pacing `~8 ms`)
+3. **End-of-Frame Marker (`seq = 0xFFFF`, ความยาว 10 bytes):**
+   - `[0..1]` `0xFFFF` + `[2..5]` `uint32 BE totalLen` + `[6..9]` `uint32 BE` **IEEE 802.3 CRC32** (`poly 0xEDB88320`)
+
+### 3.3 การจัดวันเวลาไทย (`Asia/Bangkok`) และการตอบ `AK`
+
+- **การจัดวันที่ในแอป:**
+  - `timeKind = 0` (`EXACT`): ใช้ `fromUtc` เป็นเวลาถ่ายจริงและจัดเข้าวันตามเวลาไทย (`UTC+7`)
+  - `timeKind = 1` (`RANGE`): ถ้า `fromUtc` และ `toUtc` อยู่ใน **วันเดียวกัน** (เวลาไทย) จัดเข้าวันนั้นพร้อมแสดงช่วงเวลา; ถ้า **คร่อมวัน** แอปจะติดป้าย `ยืนยันวัน` ในหน้าประวัติให้ผู้ใช้กดเลือกวัน
+  - `timeKind = 2` (`UNKNOWN`) หรือไม่มี `0xFFFE`: แอปผูกกับช่วง `{เวลาเชื่อม BLE ครั้งล่าสุด – เวลาปัจจุบัน}` และติด `ยืนยันวัน` หากช่วงคร่อมวันหรือยังไม่มีเวลาตั้งต้น
+- **การส่งคำยืนยัน `AK` จากแอปกลับบอร์ด (`CTRL_CHAR_UUID`):**
+  - แอปตรวจ Length + JPEG SOI/EOI + `CRC32` และ **บันทึกรูปลงเครื่องเสร็จก่อน** จึงส่งข้อความ ASCII UTF-8 รูปแบบ **`AK:<photoId>:<CRC32_HEX8>`** (8 หลักตัวพิมพ์ใหญ่ เช่น `AK:42:9F8E7D6C`) กลับทาง `CTRL_CHAR_UUID`
+  - **กันรูปซ้ำ:** หากบอร์ดส่งรูปเดิมซ้ำเพราะยังไม่ได้ `AK` ในรอบก่อน เมื่อแอปตรวจเจอคู่ `photoId:CRC32` ที่เคยบันทึกแล้ว แอปจะไม่สร้างมื้อซ้ำ และตอบ `AK:<photoId>:<CRC32_HEX8>` กลับทันทีเพื่อให้บอร์ดลบออกจากคิวได้อย่างปลอดภัย
+
+### 3.4 สเปก Overview Summary สำหรับแสดงบนจอบอร์ด (Phase ถัดไป)
+
+แอปรวมผลมื้ออาหาร (`status == done && isFood`) ตามช่วงวันที่ในเวลาไทยผ่าน `buildWearableOverview` (Web/Android: `web/src/lib/plate.ts`) และ `NutritionEngine.wearableOverview` (iOS: `ios/KinWhyAI/Models/NutritionEngine.swift`) ได้โครงสร้างพร้อมส่ง:
+
+```json
+{
+  "veg": 48,
+  "carb": 27,
+  "protein": 25,
+  "dateFrom": "2026-12-13",
+  "dateTo": "2026-12-13"
+}
+```
+
+- `veg`, `carb`, `protein` เป็นจำนวนเต็มเปอร์เซ็นต์ (ผลรวมเท่ากับ `100` เมื่อมีข้อมูล, `0` เมื่อยังไม่มีมื้ออาหาร)
+- `dateFrom`, `dateTo` ใช้รูปแบบ `YYYY-MM-DD` (เวลาไทย) — หากเป็นวันเดียวทั้งสองฟิลด์จะตรงกัน
+
+### 3.5 ตัวอย่าง C++ / NimBLE Reference สำหรับฝั่ง ESP32-S3
+
+```cpp
+// 1) รับ TM:<unix_utc> และ AK:<photoId>:<CRC32_HEX8> บน CTRL Characteristic onWrite
+void onCtrlWrite(const std::string& val) {
+  if (val.rfind("TM:", 0) == 0) {
+    uint32_t nowUtc = strtoul(val.c_str() + 3, nullptr, 10);
+    setSystemTimeAndClosePendingRange(nowUtc);
+  } else if (val.rfind("AK:", 0) == 0) {
+    uint32_t photoId = 0;
+    uint32_t crc = 0;
+    if (sscanf(val.c_str(), "AK:%u:%X", &photoId, &crc) == 2) {
+      deleteQueuedPhotoIfMatches(photoId, crc);
+    }
+  } else if (val == "CAP") {
+    triggerLiveCapture();
+  }
+}
+
+// 2) ส่ง 15-byte 0xFFFE Metadata Header ก่อนส่ง Chunk 0x0000
+void sendPhotoHeader(NimBLECharacteristic* pPhotoChar, uint32_t photoId, uint8_t timeKind, uint32_t fromUtc, uint32_t toUtc) {
+  uint8_t hdr[15] = {0};
+  hdr[0] = 0xFF; hdr[1] = 0xFE;
+  hdr[2] = (photoId >> 24) & 0xFF; hdr[3] = (photoId >> 16) & 0xFF; hdr[4] = (photoId >> 8) & 0xFF; hdr[5] = photoId & 0xFF;
+  hdr[6] = timeKind; // 0=EXACT, 1=RANGE, 2=UNKNOWN
+  hdr[7] = (fromUtc >> 24) & 0xFF; hdr[8] = (fromUtc >> 16) & 0xFF; hdr[9] = (fromUtc >> 8) & 0xFF; hdr[10] = fromUtc & 0xFF;
+  hdr[11] = (toUtc >> 24) & 0xFF;  hdr[12] = (toUtc >> 16) & 0xFF;  hdr[13] = (toUtc >> 8) & 0xFF;  hdr[14] = toUtc & 0xFF;
+  pPhotoChar->setValue(hdr, sizeof(hdr));
+  pPhotoChar->notify();
+  delay(8);
+}
+```
+
+> คู่มือฮาร์ดแวร์เดิมดูได้ที่ [KinWhy-ESP32-BLE-Hardware-Spec.pdf](KinWhy-ESP32-BLE-Hardware-Spec.pdf)
 
 ---
 

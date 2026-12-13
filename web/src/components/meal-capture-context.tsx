@@ -11,7 +11,7 @@ import {
   isWebBluetoothSupported,
   type BleConnectionState,
 } from "@/lib/ble";
-import { DEFAULT_PROFILE, type ProfileId } from "@/lib/plate";
+import { DEFAULT_PROFILE, thaiDateKey, type ProfileId } from "@/lib/plate";
 import { mealHref } from "@/lib/routes";
 import {
   analyze,
@@ -37,9 +37,26 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type DeviceState = "off" | "connecting" | "live";
 
+const OFFLINE_GAP_MS = 5 * 60 * 1000;
+const BURST_WINDOW_MS = 20 * 1000;
+const MANUAL_CAP_SUPPRESS_MS = 15 * 1000;
+
+interface CaptureBlobOptions {
+  source?: "web" | "wearable";
+  createdAt?: number;
+  capturedRange?: { from: number; to: number };
+  needsDateConfirm?: boolean;
+  blePhotoId?: number;
+  bleCrc32?: string;
+  onPersisted?: () => void;
+}
+
 interface MealCaptureContextValue {
   triggerCapture: () => void;
-  captureBlob: (fileOrBlob: Blob, options?: { source?: "web" | "wearable" }) => Promise<void>;
+  captureBlob: (
+    fileOrBlob: Blob,
+    options?: CaptureBlobOptions,
+  ) => Promise<void>;
   reanalyzeMeal: (meal: StoredMeal) => Promise<void>;
   status: ModelStatus;
   retryModel: () => void;
@@ -97,6 +114,12 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevBleStateRef = useRef<BleConnectionState>("disconnected");
   const prevDeviceStateRef = useRef<DeviceState>("off");
+  const offlineWindowStartRef = useRef<number | null>(null);
+  const connectedAtRef = useRef<number | null>(null);
+  const lastBurstPhotoAtRef = useRef<number | null>(null);
+  const lastManualCapAtRef = useRef<number | null>(null);
+  const explicitOfflineBatchRef = useRef(false);
+  const inFlightBleAckRef = useRef<Set<string>>(new Set());
 
   const [status, setStatus] = useState<ModelStatus>(() => modelStatus());
   const [deviceState, setDeviceState] = useState<DeviceState>("off");
@@ -158,7 +181,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   );
 
   const captureBlob = useCallback(
-    async (fileOrBlob: Blob, options?: { source?: "web" | "wearable" }) => {
+    async (fileOrBlob: Blob, options?: CaptureBlobOptions) => {
       let shrunk: { blob: Blob; width: number; height: number };
       try {
         shrunk = await shrinkPhoto(fileOrBlob);
@@ -169,7 +192,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
 
       const meal: StoredMeal = {
         id: newMealId(),
-        createdAt: Date.now(),
+        createdAt: options?.createdAt ?? Date.now(),
         photoBlob: shrunk.blob,
         width: shrunk.width,
         height: shrunk.height,
@@ -179,8 +202,13 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         mealWeight: 1.0,
         ratio: { veg: 0, carb: 0, protein: 0 },
         source: options?.source ?? "web",
+        ...(options?.capturedRange ? { capturedRange: options.capturedRange } : {}),
+        ...(options?.needsDateConfirm ? { needsDateConfirm: true } : {}),
+        ...(options?.blePhotoId !== undefined ? { blePhotoId: options.blePhotoId } : {}),
+        ...(options?.bleCrc32 ? { bleCrc32: options.bleCrc32 } : {}),
       };
       await putLocalMeal(meal);
+      options?.onPersisted?.();
       router.push(mealHref(meal.id));
       void runAnalysis(meal);
     },
@@ -297,15 +325,110 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         if (nextState !== "receiving") setBleReceivedBytes(0);
 
         if (!wasLive && nextState === "connected") {
+          const nowTs = Date.now();
+          const prevSeen = getPref<number | null>("lastBleSeenAt", null);
+          offlineWindowStartRef.current = prevSeen;
+          connectedAtRef.current = nowTs;
+          lastBurstPhotoAtRef.current = null;
+          explicitOfflineBatchRef.current = false;
+          setPref("lastBleSeenAt", nowTs);
           notify(`เชื่อมต่อ ${name || "กล้องห้อยคอ"} แล้ว`);
         } else if (wasLive && nextState === "disconnected") {
+          setPref("lastBleSeenAt", Date.now());
+          explicitOfflineBatchRef.current = false;
           notify("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว");
         }
       },
       onProgress: (bytes) => setBleReceivedBytes(bytes),
-      onPhoto: (blob) => {
+      onCtrlMessage: (msg) => {
+        const upper = msg.trim().toUpperCase();
+        if (upper === "SYNC_START" || upper === "OFFLINE" || upper === "BATCH") {
+          explicitOfflineBatchRef.current = true;
+        } else if (upper === "SYNC_END" || upper === "LIVE") {
+          explicitOfflineBatchRef.current = false;
+        }
+      },
+      onPhoto: (blob, meta) => {
+        const nowTs = Date.now();
+        setPref("lastBleSeenAt", nowTs);
+
+        if (meta && meta.photoId > 0) {
+          const ackKey = `${meta.photoId}:${meta.crc32Hex}`;
+          if (inFlightBleAckRef.current.has(ackKey)) {
+            return;
+          }
+          const acked = getPref<string[]>("bleAckedPhotos", []);
+          if (acked.includes(ackKey)) {
+            void bleRef.current?.sendAck(meta.photoId, meta.crc32Hex);
+            return;
+          }
+          inFlightBleAckRef.current.add(ackKey);
+
+          let createdAt = nowTs;
+          let capturedRange: { from: number; to: number } | undefined;
+          let needsDateConfirm = false;
+
+          if (meta.timeKind === 0 && meta.fromUtc > 0) {
+            createdAt = meta.fromUtc * 1000;
+          } else if (meta.timeKind === 1 && meta.fromUtc > 0 && meta.toUtc >= meta.fromUtc) {
+            capturedRange = { from: meta.fromUtc * 1000, to: meta.toUtc * 1000 };
+            createdAt = capturedRange.to;
+            needsDateConfirm = thaiDateKey(capturedRange.from) !== thaiDateKey(capturedRange.to);
+          } else {
+            const winStart = offlineWindowStartRef.current;
+            if (winStart !== null && winStart <= nowTs) {
+              capturedRange = { from: winStart, to: nowTs };
+            }
+            needsDateConfirm = winStart === null || thaiDateKey(winStart) !== thaiDateKey(nowTs);
+          }
+
+          notify(
+            needsDateConfirm
+              ? "รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)"
+              : "รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...",
+          );
+
+          void captureBlobRef.current(blob, {
+            source: "wearable",
+            createdAt,
+            capturedRange,
+            needsDateConfirm,
+            blePhotoId: meta.photoId,
+            bleCrc32: meta.crc32Hex,
+            onPersisted: () => {
+              const cur = getPref<string[]>("bleAckedPhotos", []);
+              if (!cur.includes(ackKey)) {
+                setPref("bleAckedPhotos", [...cur, ackKey].slice(-500));
+              }
+              void bleRef.current?.sendAck(meta.photoId, meta.crc32Hex);
+            },
+          }).finally(() => {
+            inFlightBleAckRef.current.delete(ackKey);
+          });
+          return;
+        }
+
+        // Legacy v1 heuristic fallback (firmware without 0xFFFE metadata header)
+        const winStart = offlineWindowStartRef.current;
+        const winEnd = connectedAtRef.current;
+        let capturedRange: { from: number; to: number } | undefined;
+        let needsDateConfirm = false;
+        if (winStart !== null && winEnd !== null && winEnd - winStart >= OFFLINE_GAP_MS) {
+          const manualSuppress =
+            lastManualCapAtRef.current !== null &&
+            nowTs - lastManualCapAtRef.current <= MANUAL_CAP_SUPPRESS_MS;
+          const withinBurst =
+            nowTs - winEnd <= BURST_WINDOW_MS ||
+            (lastBurstPhotoAtRef.current !== null &&
+              nowTs - lastBurstPhotoAtRef.current <= BURST_WINDOW_MS);
+          if (explicitOfflineBatchRef.current || (!manualSuppress && withinBurst)) {
+            capturedRange = { from: winStart, to: winEnd };
+            lastBurstPhotoAtRef.current = nowTs;
+            needsDateConfirm = thaiDateKey(winStart) !== thaiDateKey(winEnd);
+          }
+        }
         notify("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...");
-        void captureBlobRef.current(blob, { source: "wearable" });
+        void captureBlobRef.current(blob, { source: "wearable", capturedRange, needsDateConfirm });
       },
       onError: (msg) => notify(msg),
     });
@@ -349,6 +472,8 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const triggerBleCapture = useCallback(async () => {
+    lastManualCapAtRef.current = Date.now();
+    explicitOfflineBatchRef.current = false;
     await bleRef.current?.triggerCapture();
   }, []);
 
