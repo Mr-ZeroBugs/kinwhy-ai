@@ -2,6 +2,6 @@
 !requirements.txt
 !requirements-server.txt
 !backend/
-!public/models/segformer_v7_fp16.onnx
+!public/models/segformer_v8_fp16.onnx
 !public/models/model.json
 **/__pycache__

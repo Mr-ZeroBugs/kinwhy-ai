@@ -4,12 +4,14 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BarChart2,
+  ChevronLeft,
   Coffee,
   Drumstick,
   Image as ImageIcon,
   LayoutGrid,
   Leaf,
   Sparkles,
+  Wheat,
 } from "lucide-react";
 import { MealMediaImg } from "@/components/meal-media-img";
 import { NutritionOverview } from "@/components/nutrition-overview";
@@ -17,12 +19,13 @@ import { dailyBalance, dominantGroup, getProfile, type ProfileId } from "@/lib/p
 import { mealHref } from "@/lib/routes";
 import type { CaregiverLink, StoredMeal } from "@/lib/store";
 
-type FilterMode = "all" | "balanced" | "veg" | "protein" | "snack";
+type FilterMode = "all" | "balanced" | "veg" | "carb" | "protein" | "snack";
 
 const FILTERS: { id: FilterMode; title: string }[] = [
   { id: "all", title: "ทั้งหมด" },
   { id: "balanced", title: "ครบ 3 หมวด" },
   { id: "veg", title: "เน้นผัก" },
+  { id: "carb", title: "เน้นแป้ง" },
   { id: "protein", title: "โปรตีน" },
   { id: "snack", title: "ของว่าง" },
 ];
@@ -99,6 +102,8 @@ export function PatientProfileModal({
         return allFoodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "balanced");
       case "veg":
         return allFoodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "veg");
+      case "carb":
+        return allFoodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "carb");
       case "protein":
         return allFoodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "protein");
       case "snack":
@@ -115,6 +120,8 @@ export function PatientProfileModal({
         return <Sparkles className={cls} />;
       case "veg":
         return <Leaf className={cls} />;
+      case "carb":
+        return <Wheat className={cls} />;
       case "protein":
         return <Drumstick className={cls} />;
       case "snack":
@@ -130,30 +137,22 @@ export function PatientProfileModal({
       className="fixed inset-0 z-50 overflow-y-auto bg-background pb-10"
     >
       <div className="mx-auto max-w-[480px] space-y-4 pt-3">
-        {/* Top Bar: ชื่อเล่น | displayName | เสร็จ */}
+        {/* Top Bar: Back | displayName | spacer */}
         <header className="flex items-center justify-between px-5">
           <button
             type="button"
-            onClick={() => {
-              setRenameDraft(nickname);
-              setShowRename((v) => !v);
-            }}
-            className="w-14 cursor-pointer text-left text-sm text-foreground"
+            onClick={onClose}
+            aria-label="ปิด"
+            className="grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-full bg-(--pill) text-foreground transition-transform active:scale-95"
           >
-            ชื่อเล่น
+            <ChevronLeft className="h-5 w-5" />
           </button>
 
           <h2 className="font-head max-w-[200px] truncate text-base font-semibold text-foreground">
             {displayName}
           </h2>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-14 cursor-pointer text-right text-sm font-semibold text-foreground"
-          >
-            เสร็จ
-          </button>
+          <span className="w-[34px]" />
         </header>
 
         {/* Inline Nickname Editor */}

@@ -130,7 +130,7 @@ export function dominantGroup(ratio: Partial<PlateRatio>): "balanced" | "veg" | 
   const veg = Number(ratio?.veg) || 0;
   const carb = Number(ratio?.carb) || 0;
   const prot = Number(ratio?.protein) || 0;
-  if (veg >= 18 && carb >= 18 && prot >= 18) return "balanced";
+  if (veg >= 15 && carb >= 15 && prot >= 15) return "balanced";
   if (veg >= carb && veg >= prot) return "veg";
   if (prot >= carb) return "protein";
   return "carb";

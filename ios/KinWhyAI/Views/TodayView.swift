@@ -512,44 +512,14 @@ struct TodayView: View {
         let displayRatio = balance?.ratio ?? zero
 
         return VStack(spacing: 16) {
-            ZStack(alignment: .topTrailing) {
-                ActivityRingsView(
-                    ratio: displayRatio,
-                    target: currentProfile.target,
-                    score: balance?.score,
-                    size: 176
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.top, 4)
-
-                if let balance {
-                    let summaryText = NutritionEngine.formatCaregiverSummary(
-                        dateText: Self.fullDateTh(Date()),
-                        balance: balance,
-                        mainCount: mainCount,
-                        snackCount: snackCount,
-                        profile: store.profileId
-                    )
-                    Menu {
-                        ShareLink(item: summaryText) {
-                            Label("แชร์สรุปวันนี้", systemImage: "square.and.arrow.up")
-                        }
-                        Button {
-                            UIPasteboard.general.string = summaryText
-                            store.notify("คัดลอกสรุปส่ง LINE แล้ว")
-                        } label: {
-                            Label("คัดลอกสรุปส่ง LINE", systemImage: "doc.on.doc")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(KinWhyTheme.pillSurface))
-                            .foregroundStyle(KinWhyTheme.mutedForeground)
-                    }
-                    .accessibilityLabel("แชร์หรือคัดลอกสรุป")
-                }
-            }
+            ActivityRingsView(
+                ratio: displayRatio,
+                target: currentProfile.target,
+                score: balance?.score,
+                size: 176
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
 
             if let balance {
                 VStack(spacing: 3) {

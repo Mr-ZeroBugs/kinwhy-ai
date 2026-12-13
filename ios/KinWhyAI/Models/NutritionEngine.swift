@@ -285,7 +285,7 @@ enum NutritionEngine {
     }
 
     static func dominantGroup(_ ratio: PlateRatio) -> String {
-        if ratio.veg >= 18 && ratio.carb >= 18 && ratio.protein >= 18 {
+        if ratio.veg >= 15 && ratio.carb >= 15 && ratio.protein >= 15 {
             return "balanced"
         }
         if ratio.veg >= ratio.carb && ratio.veg >= ratio.protein {

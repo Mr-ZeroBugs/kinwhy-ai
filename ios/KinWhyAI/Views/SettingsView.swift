@@ -20,6 +20,7 @@ struct SettingsView: View {
         case all
         case balanced
         case veg
+        case carb
         case protein
         case snack
 
@@ -30,6 +31,7 @@ struct SettingsView: View {
             case .all: return "ทั้งหมด"
             case .balanced: return "ครบ 3 หมวด"
             case .veg: return "เน้นผัก"
+            case .carb: return "เน้นแป้ง"
             case .protein: return "โปรตีน"
             case .snack: return "ของว่าง"
             }
@@ -40,6 +42,7 @@ struct SettingsView: View {
             case .all: return "layout-grid"
             case .balanced: return "sparkles"
             case .veg: return "leaf"
+            case .carb: return "wheat"
             case .protein: return "drumstick"
             case .snack: return "coffee"
             }
@@ -50,6 +53,7 @@ struct SettingsView: View {
             case .all: return KinWhyTheme.foreground
             case .balanced: return KinWhyTheme.primary
             case .veg: return KinWhyTheme.veg
+            case .carb: return KinWhyTheme.carb
             case .protein: return KinWhyTheme.protein
             case .snack: return KinWhyTheme.carb
             }
@@ -61,7 +65,6 @@ struct SettingsView: View {
         let filteredMeals: [StoredMeal]
         let lifetimeAvgScore: Int?
         let activeDaysCount: Int
-        let todaySummary: String?
     }
 
     private var profile: PlateProfile {
@@ -93,22 +96,6 @@ struct SettingsView: View {
             ? nil
             : Int((Double(allDayScores.reduce(0, +)) / Double(allDayScores.count)).rounded())
 
-        var todaySummary: String? = nil
-        let todayScored = (grouped[today] ?? []).filter { $0.hasRatio }
-        if let bal = NutritionEngine.dailyBalance(
-            meals: todayScored.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
-            profile: store.profileId
-        ) {
-            let main = todayScored.filter { $0.mealWeight >= 0.8 }.count
-            todaySummary = NutritionEngine.formatCaregiverSummary(
-                dateText: TodayView.fullDateTh(today),
-                balance: bal,
-                mainCount: main,
-                snackCount: todayScored.count - main,
-                profile: store.profileId
-            )
-        }
-
         let filtered: [StoredMeal]
         switch activeHighlight {
         case .all:
@@ -117,6 +104,8 @@ struct SettingsView: View {
             filtered = foodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "balanced" }
         case .veg:
             filtered = foodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "veg" }
+        case .carb:
+            filtered = foodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "carb" }
         case .protein:
             filtered = foodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "protein" }
         case .snack:
@@ -127,8 +116,7 @@ struct SettingsView: View {
             foodMeals: foodMeals,
             filteredMeals: filtered,
             lifetimeAvgScore: lifetimeAvgScore,
-            activeDaysCount: activeDaysCount,
-            todaySummary: todaySummary
+            activeDaysCount: activeDaysCount
         )
     }
 
@@ -147,7 +135,7 @@ struct SettingsView: View {
                     bioPill
                         .padding(.horizontal, KinWhySpacing.screen)
 
-                    actionButtonsRow(snap)
+                    actionButtonsRow
                         .padding(.horizontal, KinWhySpacing.screen)
 
                     highlightsRow
@@ -319,7 +307,7 @@ struct SettingsView: View {
 
     // MARK: - IG Action Buttons Row
 
-    private func actionButtonsRow(_ snap: ProfileSnapshot) -> some View {
+    private var actionButtonsRow: some View {
         HStack(spacing: 8) {
             Button {
                 showSettingsSheet = true
@@ -333,31 +321,6 @@ struct SettingsView: View {
                     .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
             }
             .buttonStyle(PressableStyle(scale: 0.96))
-
-            if let summary = snap.todaySummary {
-                ShareLink(item: summary) {
-                    Text("แชร์สรุปวันนี้")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(KinWhyTheme.foreground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface))
-                        .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
-                }
-            } else {
-                Button {
-                    store.notify("บันทึกมื้อแรกของวันนี้เพื่อสร้างสรุปแชร์")
-                } label: {
-                    Text("แชร์สรุปวันนี้")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(KinWhyTheme.mutedForeground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).fill(KinWhyTheme.pillSurface.opacity(0.6)))
-                        .overlay(RoundedRectangle(cornerRadius: KinWhyRadius.chip, style: .continuous).stroke(KinWhyTheme.border, lineWidth: 1))
-                }
-                .buttonStyle(PressableStyle(scale: 0.96))
-            }
 
             Button {
                 showFollowSheet = true
@@ -1040,7 +1003,7 @@ struct PatientProfileView: View {
     }
 
     private enum FilterMode: String, CaseIterable, Identifiable {
-        case all, balanced, veg, protein, snack
+        case all, balanced, veg, carb, protein, snack
         var id: String { rawValue }
 
         var title: String {
@@ -1048,6 +1011,7 @@ struct PatientProfileView: View {
             case .all: return "ทั้งหมด"
             case .balanced: return "ครบ 3 หมวด"
             case .veg: return "เน้นผัก"
+            case .carb: return "เน้นแป้ง"
             case .protein: return "โปรตีน"
             case .snack: return "ของว่าง"
             }
@@ -1058,6 +1022,7 @@ struct PatientProfileView: View {
             case .all: return "layout-grid"
             case .balanced: return "sparkles"
             case .veg: return "leaf"
+            case .carb: return "wheat"
             case .protein: return "drumstick"
             case .snack: return "coffee"
             }
@@ -1083,6 +1048,7 @@ struct PatientProfileView: View {
         case .all: return allFoodMeals
         case .balanced: return allFoodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "balanced" }
         case .veg: return allFoodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "veg" }
+        case .carb: return allFoodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "carb" }
         case .protein: return allFoodMeals.filter { $0.hasRatio && NutritionEngine.dominantGroup($0.ratio) == "protein" }
         case .snack: return allFoodMeals.filter { $0.mealType != .main_meal }
         }
@@ -1137,21 +1103,19 @@ struct PatientProfileView: View {
             .navigationTitle(displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        renameDraft = store.patientLabels[link.patientId] ?? ""
-                        showRenameAlert = true
-                    } label: {
-                        Text("ชื่อเล่น")
-                            .font(.subheadline)
-                    }
-                }
                 if showDismissButton {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("เสร็จ") {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
                             dismiss()
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(KinWhyTheme.foreground)
+                                .frame(width: 34, height: 34)
+                                .background(Circle().fill(KinWhyTheme.pillSurface))
                         }
-                        .fontWeight(.semibold)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("ปิด")
                     }
                 }
             }

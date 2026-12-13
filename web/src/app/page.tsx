@@ -5,12 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Camera,
-  Copy,
   Drumstick,
-  Ellipsis,
   Leaf,
   Plus,
-  Share2,
   User,
   UserPlus,
   Utensils,
@@ -24,7 +21,6 @@ import { MealMediaImg } from "@/components/meal-media-img";
 import { PlateSvg } from "@/components/plate-svg";
 import {
   dailyBalance,
-  formatCaregiverSummary,
   getProfile,
   plateSummaryTitle,
   scoreWord,
@@ -34,11 +30,6 @@ import { mealHref } from "@/lib/routes";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
 const SHORT_WEEKDAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
-const FULL_MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
-
-function fullDateTh(d: Date): string {
-  return `${d.getDate()} ${FULL_MONTHS_TH[d.getMonth()]} ${d.getFullYear() + 543}`;
-}
 
 function startOfDayTs(ts: number): number {
   const d = new Date(ts);
@@ -59,11 +50,9 @@ export default function TodayPage() {
     bleDeviceName,
     bleReceivedBytes,
     triggerBleCapture,
-    notify,
   } = useMealCapture();
   const { meals, profileId, followedPatients, profilesById, patientMealsById } = useKinWhyData();
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const [storyModal, setStoryModal] = useState<{ title: string; items: StoredMeal[] } | null>(null);
   const [storyIdx, setStoryIdx] = useState(0);
 
@@ -171,37 +160,6 @@ export default function TodayPage() {
       "";
     return raw.trim().charAt(0).toUpperCase();
   })();
-
-  const handleCopySummary = async () => {
-    if (!snap.balance) return;
-    const text = formatCaregiverSummary({
-      dateText: fullDateTh(new Date()),
-      balance: snap.balance,
-      mainCount: snap.mainCount,
-      snackCount: snap.snackCount,
-      profile: profileId,
-    });
-    await navigator.clipboard.writeText(text).catch(() => {});
-    notify("คัดลอกสรุปส่ง LINE แล้ว");
-    setMenuOpen(false);
-  };
-
-  const handleShareSummary = async () => {
-    if (!snap.balance) return;
-    const text = formatCaregiverSummary({
-      dateText: fullDateTh(new Date()),
-      balance: snap.balance,
-      mainCount: snap.mainCount,
-      snackCount: snap.snackCount,
-      profile: profileId,
-    });
-    if (navigator.share) {
-      await navigator.share({ title: "KinWhy AI สรุปวันนี้", text }).catch(() => {});
-    } else {
-      await handleCopySummary();
-    }
-    setMenuOpen(false);
-  };
 
   const openPatientStory = (link: CaregiverLink, idx: number) => {
     const todayStart = startOfDayTs(Date.now());
@@ -391,46 +349,6 @@ export default function TodayPage() {
 
       {/* Hero Card (Activity Rings + Score + Next Meal) */}
       <section className="ceramic-card relative space-y-4 rounded-[24px] p-5">
-        {snap.balance && (
-          <div className="absolute right-4 top-4">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label="แชร์หรือคัดลอกสรุป"
-              className="grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-(--pill) text-muted-foreground hover:text-foreground"
-            >
-              <Ellipsis className="h-4 w-4" />
-            </button>
-            {menuOpen && (
-              <>
-                <div
-                  aria-hidden="true"
-                  onClick={() => setMenuOpen(false)}
-                  className="fixed inset-0 z-10"
-                />
-                <div className="ceramic-card absolute right-0 top-10 z-20 w-48 overflow-hidden rounded-[16px] p-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleShareSummary()}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-[12px] px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-(--pill)"
-                  >
-                    <Share2 className="h-3.5 w-3.5" />
-                    แชร์สรุปวันนี้
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopySummary()}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-[12px] px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-(--pill)"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    คัดลอกสรุปส่ง LINE
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
         <div className="flex justify-center pt-1">
           <ActivityRings
             ratio={snap.balance?.ratio ?? { veg: 0, carb: 0, protein: 0 }}

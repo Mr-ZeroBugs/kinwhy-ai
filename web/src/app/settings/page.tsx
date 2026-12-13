@@ -21,6 +21,7 @@ import {
   User,
   UserCircle2,
   UserPlus,
+  Wheat,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { useMealCapture } from "@/components/meal-capture-context";
@@ -31,7 +32,6 @@ import { useTheme, type ThemeMode } from "@/components/theme-provider";
 import {
   dailyBalance,
   dominantGroup,
-  formatCaregiverSummary,
   formatPct,
   getProfile,
   type PlateRatio,
@@ -43,12 +43,13 @@ import { clearLocalMeals, deleteMyAccount, setPref, updateMyProfile } from "@/li
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
-type ProfileHighlight = "all" | "balanced" | "veg" | "protein" | "snack";
+type ProfileHighlight = "all" | "balanced" | "veg" | "carb" | "protein" | "snack";
 
 const HIGHLIGHTS: { id: ProfileHighlight; title: string }[] = [
   { id: "all", title: "ทั้งหมด" },
   { id: "balanced", title: "ครบ 3 หมวด" },
   { id: "veg", title: "เน้นผัก" },
+  { id: "carb", title: "เน้นแป้ง" },
   { id: "protein", title: "โปรตีน" },
   { id: "snack", title: "ของว่าง" },
 ];
@@ -58,8 +59,6 @@ const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
   { id: "light", label: "สว่าง" },
   { id: "system", label: "ตามระบบ" },
 ];
-
-const FULL_MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
 function startOfDayKey(ts: number): string {
   const d = new Date(ts);
@@ -105,7 +104,7 @@ export default function ProfileSettingsPage() {
     (user ? handle : "ผู้ใช้งานทั่วไป");
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || "K";
 
-  const { activeDaysCount, lifetimeAvgScore, todaySummary } = useMemo(() => {
+  const { activeDaysCount, lifetimeAvgScore } = useMemo(() => {
     const grouped = new Map<string, typeof foodMeals>();
     for (const m of foodMeals) {
       const k = startOfDayKey(m.createdAt);
@@ -125,25 +124,7 @@ export default function ProfileSettingsPage() {
         ? Math.round(dayScores.reduce((a, b) => a + b, 0) / dayScores.length)
         : null;
 
-    const todayKey = startOfDayKey(Date.now());
-    const todayScored = (grouped.get(todayKey) ?? []).filter(
-      (m) => m.ratio.veg + m.ratio.carb + m.ratio.protein > 0,
-    );
-    const todayBal = dailyBalance(todayScored, profileId);
-    const now = new Date();
-    const dateText = `${now.getDate()} ${FULL_MONTHS_TH[now.getMonth()]} ${now.getFullYear() + 543}`;
-    const main = todayScored.filter((m) => m.mealWeight >= 0.8).length;
-    const summary = todayBal
-      ? formatCaregiverSummary({
-          dateText,
-          balance: todayBal,
-          mainCount: main,
-          snackCount: todayScored.length - main,
-          profile: profileId,
-        })
-      : null;
-
-    return { activeDaysCount: grouped.size, lifetimeAvgScore: avg, todaySummary: summary };
+    return { activeDaysCount: grouped.size, lifetimeAvgScore: avg };
   }, [foodMeals, profileId]);
 
   const filteredMeals = useMemo(() => {
@@ -156,6 +137,8 @@ export default function ProfileSettingsPage() {
         return foodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "balanced");
       case "veg":
         return foodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "veg");
+      case "carb":
+        return foodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "carb");
       case "protein":
         return foodMeals.filter((m) => hasRatio(m) && dominantGroup(m.ratio) === "protein");
       case "snack":
@@ -171,19 +154,6 @@ export default function ProfileSettingsPage() {
       await updateMyProfile(supabase, user.id, { plate_profile: next });
     }
     notify(`ตั้งเป้าหมายจานเป็น ${getProfile(next).code} แล้ว`);
-  };
-
-  const handleShareToday = async () => {
-    if (!todaySummary) {
-      notify("บันทึกมื้อแรกของวันนี้เพื่อสร้างสรุปแชร์");
-      return;
-    }
-    if (navigator.share) {
-      await navigator.share({ title: "KinWhy AI สรุปวันนี้", text: todaySummary }).catch(() => {});
-    } else {
-      await navigator.clipboard.writeText(todaySummary).catch(() => {});
-      notify("คัดลอกสรุปส่ง LINE แล้ว");
-    }
   };
 
   const handleSaveName = async () => {
@@ -226,6 +196,8 @@ export default function ProfileSettingsPage() {
         return <Sparkles className={cls} />;
       case "veg":
         return <Leaf className={cls} />;
+      case "carb":
+        return <Wheat className={cls} />;
       case "protein":
         return <Drumstick className={cls} />;
       case "snack":
@@ -310,7 +282,7 @@ export default function ProfileSettingsPage() {
         </button>
       </div>
 
-      {/* IG Action Buttons Row: ตั้งค่าโปรไฟล์ | แชร์สรุปวันนี้ | user-plus */}
+      {/* IG Action Buttons Row: ตั้งค่าโปรไฟล์ | user-plus */}
       <div className="flex items-center gap-2 px-5">
         <button
           type="button"
@@ -318,17 +290,6 @@ export default function ProfileSettingsPage() {
           className="flex-1 cursor-pointer rounded-[12px] border border-border bg-(--pill) py-[9px] text-xs font-bold text-foreground transition-transform active:scale-96"
         >
           ตั้งค่าโปรไฟล์
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleShareToday()}
-          className={`flex-1 cursor-pointer rounded-[12px] border border-border py-[9px] text-xs font-bold transition-transform active:scale-96 ${
-            todaySummary
-              ? "bg-(--pill) text-foreground"
-              : "bg-(--pill)/60 text-muted-foreground"
-          }`}
-        >
-          แชร์สรุปวันนี้
         </button>
         <Link
           href="/care?follow=1"
