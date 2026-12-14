@@ -757,6 +757,11 @@ private struct PendantCameraSheet: View {
                 }
             }
             .onAppear { pulseActive = true }
+            .onDisappear {
+                if ble.state == .scanning {
+                    ble.stopScan()
+                }
+            }
         }
         .preferredColorScheme(store.themeMode.colorScheme)
     }
@@ -942,6 +947,8 @@ private struct PendantCameraSheet: View {
             Button {
                 if ble.state == .scanning {
                     ble.stopScan()
+                } else if ble.state == .connecting {
+                    ble.disconnect()
                 } else {
                     ble.startScan()
                 }
@@ -953,7 +960,7 @@ private struct PendantCameraSheet: View {
                     Text(
                         ble.state == .scanning
                             ? store.t("หยุดค้นหา", "Stop scanning")
-                            : (ble.state == .connecting ? store.t("กำลังเชื่อมต่อ...", "Connecting...") : store.t("ค้นหากล้องห้อยคอ", "Search for camera"))
+                            : (ble.state == .connecting ? store.t("ยกเลิกการเชื่อมต่อ", "Cancel connecting") : store.t("ค้นหากล้องห้อยคอ", "Search for camera"))
                     )
                 }
                 .font(.subheadline.weight(.bold))
@@ -963,8 +970,6 @@ private struct PendantCameraSheet: View {
                 .background(Capsule().fill(KinWhyTheme.primary))
             }
             .buttonStyle(PressableStyle(scale: 0.97))
-            .disabled(ble.state == .connecting)
-            .opacity(ble.state == .connecting ? 0.7 : 1)
         }
     }
 
