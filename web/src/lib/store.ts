@@ -31,6 +31,7 @@ export interface StoredMeal {
   needsDateConfirm?: boolean;
   blePhotoId?: number;
   bleCrc32?: string;
+  ownerUserId?: string | null;
 }
 
 export interface CaregiverLink {
@@ -194,7 +195,7 @@ export async function getSignedMediaUrl(supabase: SupabaseClient, path: string):
   return data.signedUrl;
 }
 
-export async function listCloudMeals(supabase: SupabaseClient, userId: string): Promise<StoredMeal[]> {
+export async function listCloudMealsStrict(supabase: SupabaseClient, userId: string): Promise<StoredMeal[]> {
   const { data, error } = await supabase
     .from("meals")
     .select(
@@ -203,7 +204,9 @@ export async function listCloudMeals(supabase: SupabaseClient, userId: string): 
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(80);
-  if (error || !data) return [];
+  if (error || !data) {
+    throw error ?? new Error("Failed to load cloud meals");
+  }
   return data.map((row) => {
     const classAreas = (row.class_areas as Record<string, number>) || undefined;
     return {
@@ -221,8 +224,17 @@ export async function listCloudMeals(supabase: SupabaseClient, userId: string): 
       overlayPath: row.overlay_path ? String(row.overlay_path) : undefined,
       source: row.source === "wearable" ? "wearable" : "web",
       modelVersion: row.model_version ? String(row.model_version) : undefined,
+      ownerUserId: userId,
     };
   });
+}
+
+export async function listCloudMeals(supabase: SupabaseClient, userId: string): Promise<StoredMeal[]> {
+  try {
+    return await listCloudMealsStrict(supabase, userId);
+  } catch {
+    return [];
+  }
 }
 
 export async function getCloudMeal(supabase: SupabaseClient, id: string): Promise<StoredMeal | null> {
@@ -313,6 +325,7 @@ export async function updateCloudMealType(supabase: SupabaseClient, mealId: stri
     .from("meals")
     .update({ meal_type: mealType, meal_weight: mealWeight(mealType) })
     .eq("id", mealId);
+  notifyLocalChange();
 }
 
 export async function deleteCloudMeal(
@@ -325,6 +338,7 @@ export async function deleteCloudMeal(
     await supabase.storage.from(MEAL_BUCKET).remove(cleanPaths).catch(() => {});
   }
   await supabase.from("meals").delete().eq("id", mealId);
+  notifyLocalChange();
 }
 
 export async function listCaregiverLinks(supabase: SupabaseClient, userId: string): Promise<CaregiverLink[]> {

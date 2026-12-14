@@ -94,18 +94,33 @@ final class BLECameraManager: NSObject, ObservableObject {
     private var photoChar: CBCharacteristic?
     private var ctrlChar: CBCharacteristic?
 
+    private struct QueuedCtrlWrite {
+        let epoch: Int
+        let data: Data
+        let preferResponse: Bool
+        let completion: (Bool) -> Void
+    }
+
     private var frameBuffer = Data()
     private var expectedSeq: UInt16 = 0
     private var isReceivingFrame = false
     private var pendingMeta: PendingBLEMeta?
-    private var pendingPhotoNotifyAfterTimeSync = false
     private var isHandshakeComplete = false
     private var handshakeStage = "idle"
+    private var connectionEpoch = 0
+    private var tmAccepted = false
+    private var overviewBatch: UInt16 = 0
+    private var ctrlWriteQueue: [QueuedCtrlWrite] = []
+    private var activeCtrlWrite: QueuedCtrlWrite?
+    private var ctrlWriteTimeoutTask: Task<Void, Never>?
+    private var ctrlNoRespAdvanceTask: Task<Void, Never>?
+    private var tmSyncTask: Task<Void, Never>?
     private var scanTimeoutTask: Task<Void, Never>?
     private var connectTimeoutTask: Task<Void, Never>?
     private var discoverDelayTask: Task<Void, Never>?
-    private var timeSyncFallbackTask: Task<Void, Never>?
     private var photoNotifyFallbackTask: Task<Void, Never>?
+
+    var currentConnectionEpoch: Int { connectionEpoch }
 
     private let lastPeripheralKey = "kinwhy.ble.lastPeripheralUUID"
     private let lastBleSeenAtKey = "kinwhy.ble.lastSeenAt"
@@ -194,15 +209,18 @@ final class BLECameraManager: NSObject, ObservableObject {
         connectTimeoutTask = nil
         discoverDelayTask?.cancel()
         discoverDelayTask = nil
+        tmSyncTask?.cancel()
+        tmSyncTask = nil
         photoNotifyFallbackTask?.cancel()
         photoNotifyFallbackTask = nil
-        timeSyncFallbackTask?.cancel()
-        timeSyncFallbackTask = nil
+        cancelCtrlWriteQueue()
 
         if let prev = activePeripheral, prev.identifier != camera.peripheral.identifier {
             central?.cancelPeripheralConnection(prev)
         }
 
+        connectionEpoch += 1
+        tmAccepted = false
         isHandshakeComplete = false
         handshakeStage = "connect"
         userInitiatedDisconnect = false
@@ -213,11 +231,13 @@ final class BLECameraManager: NSObject, ObservableObject {
         camera.peripheral.delegate = self
         ensureCentral().connect(camera.peripheral, options: nil)
 
+        let connectEpoch = connectionEpoch
         connectTimeoutTask = Task { @MainActor [weak self, weak peripheral = camera.peripheral] in
             try? await Task.sleep(for: .seconds(10))
             guard !Task.isCancelled,
                   let self,
                   let peripheral,
+                  self.connectionEpoch == connectEpoch,
                   self.activePeripheral?.identifier == peripheral.identifier,
                   self.state == .connecting else {
                 return
@@ -238,6 +258,8 @@ final class BLECameraManager: NSObject, ObservableObject {
         connectTimeoutTask = nil
         discoverDelayTask?.cancel()
         discoverDelayTask = nil
+        tmSyncTask?.cancel()
+        tmSyncTask = nil
         photoNotifyFallbackTask?.cancel()
         photoNotifyFallbackTask = nil
         userInitiatedDisconnect = true
@@ -267,33 +289,133 @@ final class BLECameraManager: NSObject, ObservableObject {
         }
         lastManualCapAt = Date()
         explicitOfflineBatch = false
-        if writeCtrl("CAP") {
-            lastStatusNote = L10n.t("ส่งคำสั่งถ่ายภาพไปที่กล้องแล้ว", "Capture command sent to camera.")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let ok = await self.writeCtrl("CAP", preferResponse: true)
+            if ok {
+                self.lastStatusNote = L10n.t("ส่งคำสั่งถ่ายภาพไปที่กล้องแล้ว", "Capture command sent to camera.")
+            }
         }
     }
 
     func sendAck(photoId: UInt32, crc32Hex: String) {
-        _ = writeCtrl("AK:\(photoId):\(crc32Hex.uppercased())", preferResponse: true)
+        let text = "AK:\(photoId):\(crc32Hex.uppercased())"
+        Task { @MainActor [weak self] in
+            _ = await self?.writeCtrl(text, preferResponse: true)
+        }
+    }
+
+    func sendOverview(_ snapshot: NutritionEngine.BLEOverviewSnapshot) async -> Bool {
+        guard state.isLive,
+              tmAccepted,
+              let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              ctrlChar != nil else {
+            return false
+        }
+        overviewBatch = (overviewBatch == UInt16.max) ? 1 : (overviewBatch + 1)
+        guard let encoded = NutritionEngine.encodeBLEOverviewPackets(
+            batch: overviewBatch,
+            summary: snapshot.summary,
+            endDate: snapshot.endDate,
+            days: snapshot.days
+        ) else {
+            return false
+        }
+        let epoch = connectionEpoch
+        let okOv = await enqueueCtrlWrite(encoded.ov, preferResponse: true, epoch: epoch)
+        guard okOv, epoch == connectionEpoch, tmAccepted else { return false }
+        let okWk = await enqueueCtrlWrite(encoded.wk, preferResponse: true, epoch: epoch)
+        return okWk && epoch == connectionEpoch
     }
 
     @discardableResult
-    private func writeCtrl(_ text: String, preferResponse: Bool = false) -> Bool {
-        guard let peripheral = activePeripheral,
+    private func writeCtrl(_ text: String, preferResponse: Bool = true) async -> Bool {
+        guard let data = text.data(using: .utf8) else { return false }
+        return await enqueueCtrlWrite(data, preferResponse: preferResponse, epoch: connectionEpoch)
+    }
+
+    private func enqueueCtrlWrite(_ data: Data, preferResponse: Bool, epoch: Int) async -> Bool {
+        guard epoch == connectionEpoch,
+              let peripheral = activePeripheral,
               peripheral.state == .connected,
-              let ctrlChar,
-              let data = text.data(using: .utf8) else {
+              ctrlChar != nil else {
             return false
         }
+        return await withCheckedContinuation { continuation in
+            guard epoch == self.connectionEpoch else {
+                continuation.resume(returning: false)
+                return
+            }
+            self.ctrlWriteQueue.append(
+                QueuedCtrlWrite(epoch: epoch, data: data, preferResponse: preferResponse) { ok in
+                    continuation.resume(returning: ok)
+                }
+            )
+            self.pumpCtrlWriteQueue()
+        }
+    }
+
+    private func pumpCtrlWriteQueue() {
+        guard activeCtrlWrite == nil, !ctrlWriteQueue.isEmpty else { return }
+        let next = ctrlWriteQueue.removeFirst()
+
+        guard next.epoch == connectionEpoch,
+              let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let ctrlChar else {
+            next.completion(false)
+            pumpCtrlWriteQueue()
+            return
+        }
+
         let writeType: CBCharacteristicWriteType
-        if preferResponse && ctrlChar.properties.contains(.write) {
+        if next.preferResponse && ctrlChar.properties.contains(.write) {
             writeType = .withResponse
         } else if ctrlChar.properties.contains(.writeWithoutResponse) {
             writeType = .withoutResponse
         } else {
             writeType = .withResponse
         }
-        peripheral.writeValue(data, for: ctrlChar, type: writeType)
-        return true
+
+        activeCtrlWrite = next
+        peripheral.writeValue(next.data, for: ctrlChar, type: writeType)
+
+        if writeType == .withResponse {
+            ctrlWriteTimeoutTask?.cancel()
+            ctrlWriteTimeoutTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self, let active = self.activeCtrlWrite else { return }
+                self.activeCtrlWrite = nil
+                active.completion(false)
+                self.pumpCtrlWriteQueue()
+            }
+        } else {
+            ctrlNoRespAdvanceTask?.cancel()
+            ctrlNoRespAdvanceTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(35))
+                guard !Task.isCancelled, let self, let active = self.activeCtrlWrite else { return }
+                self.activeCtrlWrite = nil
+                active.completion(active.epoch == self.connectionEpoch)
+                self.pumpCtrlWriteQueue()
+            }
+        }
+    }
+
+    private func cancelCtrlWriteQueue() {
+        ctrlWriteTimeoutTask?.cancel()
+        ctrlWriteTimeoutTask = nil
+        ctrlNoRespAdvanceTask?.cancel()
+        ctrlNoRespAdvanceTask = nil
+        if let active = activeCtrlWrite {
+            activeCtrlWrite = nil
+            active.completion(false)
+        }
+        let pending = ctrlWriteQueue
+        ctrlWriteQueue.removeAll()
+        for item in pending {
+            item.completion(false)
+        }
     }
 
     private func completeHandshakeIfReady(for peripheral: CBPeripheral) {
@@ -338,9 +460,6 @@ final class BLECameraManager: NSObject, ObservableObject {
     }
 
     private func enablePhotoNotificationsIfNeeded(on peripheral: CBPeripheral) {
-        pendingPhotoNotifyAfterTimeSync = false
-        timeSyncFallbackTask?.cancel()
-        timeSyncFallbackTask = nil
         guard peripheral.identifier == activePeripheral?.identifier,
               peripheral.state == .connected else {
             return
@@ -367,15 +486,17 @@ final class BLECameraManager: NSObject, ObservableObject {
     }
 
     private func cleanupConnection() {
+        connectionEpoch += 1
+        tmAccepted = false
+        cancelCtrlWriteQueue()
         connectTimeoutTask?.cancel()
         connectTimeoutTask = nil
         discoverDelayTask?.cancel()
         discoverDelayTask = nil
-        timeSyncFallbackTask?.cancel()
-        timeSyncFallbackTask = nil
+        tmSyncTask?.cancel()
+        tmSyncTask = nil
         photoNotifyFallbackTask?.cancel()
         photoNotifyFallbackTask = nil
-        pendingPhotoNotifyAfterTimeSync = false
         isHandshakeComplete = false
         handshakeStage = "idle"
         activePeripheral = nil
@@ -769,27 +890,40 @@ extension BLECameraManager: CBPeripheralDelegate {
             }
 
             self.handshakeStage = "writeTM"
-            if let ctrlChar = self.ctrlChar {
-                let unixUtc = Int(Date().timeIntervalSince1970)
-                if ctrlChar.properties.contains(.write) {
-                    self.pendingPhotoNotifyAfterTimeSync = true
-                    _ = self.writeCtrl("TM:\(unixUtc)", preferResponse: true)
-                    self.timeSyncFallbackTask?.cancel()
-                    self.timeSyncFallbackTask = Task { @MainActor [weak self, weak peripheral] in
-                        try? await Task.sleep(for: .milliseconds(600))
-                        guard !Task.isCancelled, let self, let peripheral else { return }
-                        if self.pendingPhotoNotifyAfterTimeSync {
-                            self.enablePhotoNotificationsIfNeeded(on: peripheral)
+            if self.ctrlChar != nil {
+                let epoch = self.connectionEpoch
+                self.tmSyncTask?.cancel()
+                self.tmSyncTask = Task { @MainActor [weak self, weak peripheral] in
+                    guard let self, let peripheral else { return }
+                    let unixUtc = Int(Date().timeIntervalSince1970)
+                    guard let tmData = "TM:\(unixUtc)".data(using: .utf8) else { return }
+                    var ok = await self.enqueueCtrlWrite(tmData, preferResponse: true, epoch: epoch)
+                    if !ok && epoch == self.connectionEpoch && peripheral.state == .connected {
+                        try? await Task.sleep(for: .milliseconds(150))
+                        if !Task.isCancelled && epoch == self.connectionEpoch && peripheral.state == .connected {
+                            let retryUtc = Int(Date().timeIntervalSince1970)
+                            if let retryData = "TM:\(retryUtc)".data(using: .utf8) {
+                                ok = await self.enqueueCtrlWrite(retryData, preferResponse: true, epoch: epoch)
+                            }
                         }
                     }
-                } else if ctrlChar.properties.contains(.writeWithoutResponse) {
-                    _ = self.writeCtrl("TM:\(unixUtc)", preferResponse: false)
-                    self.enablePhotoNotificationsIfNeeded(on: peripheral)
-                } else {
-                    self.enablePhotoNotificationsIfNeeded(on: peripheral)
+                    guard !Task.isCancelled,
+                          epoch == self.connectionEpoch,
+                          self.activePeripheral?.identifier == peripheral.identifier,
+                          peripheral.state == .connected else {
+                        return
+                    }
+                    if ok {
+                        self.tmAccepted = true
+                        self.enablePhotoNotificationsIfNeeded(on: peripheral)
+                    } else {
+                        self.lastError = L10n.t("ซิงก์เวลา TM ไม่สำเร็จ", "Time sync (TM) failed.")
+                        self.central?.cancelPeripheralConnection(peripheral)
+                    }
                 }
             } else {
-                self.enablePhotoNotificationsIfNeeded(on: peripheral)
+                self.lastError = L10n.t("ไม่พบช่องคำสั่ง CTRL ของกล้อง", "Camera CTRL characteristic not found.")
+                self.central?.cancelPeripheralConnection(peripheral)
             }
         }
     }
@@ -800,13 +934,19 @@ extension BLECameraManager: CBPeripheralDelegate {
         error: Error?
     ) {
         let uuid = characteristic.uuid
+        let writeSucceeded = (error == nil)
         Task { @MainActor [weak self] in
             guard let self,
                   peripheral.identifier == self.activePeripheral?.identifier else {
                 return
             }
-            if uuid == KinWhyBLEContract.ctrlCharUUID && self.pendingPhotoNotifyAfterTimeSync {
-                self.enablePhotoNotificationsIfNeeded(on: peripheral)
+            guard uuid == KinWhyBLEContract.ctrlCharUUID else { return }
+            self.ctrlWriteTimeoutTask?.cancel()
+            self.ctrlWriteTimeoutTask = nil
+            if let active = self.activeCtrlWrite {
+                self.activeCtrlWrite = nil
+                active.completion(writeSucceeded && active.epoch == self.connectionEpoch)
+                self.pumpCtrlWriteQueue()
             }
         }
     }

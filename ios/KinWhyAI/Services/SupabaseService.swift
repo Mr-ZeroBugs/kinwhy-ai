@@ -496,8 +496,12 @@ final class SupabaseService: ObservableObject {
     // MARK: - Meals PostgREST
 
     func listCloudMeals(forUserId targetUserId: String? = nil, url: String, anonKey: String) async -> [StoredMeal] {
+        await listCloudMealsResult(forUserId: targetUserId, url: url, anonKey: anonKey).meals
+    }
+
+    func listCloudMealsResult(forUserId targetUserId: String? = nil, url: String, anonKey: String) async -> (meals: [StoredMeal], ok: Bool) {
         guard let auth = try? await ensureValidAccessToken(url: url, anonKey: anonKey) else {
-            return []
+            return ([], false)
         }
         let uid = targetUserId ?? auth.userId
         var comps = URLComponents(url: auth.baseURL.appendingPathComponent("rest/v1/meals"), resolvingAgainstBaseURL: false)!
@@ -519,10 +523,10 @@ final class SupabaseService: ObservableObject {
               let http = resp as? HTTPURLResponse,
               (200...299).contains(http.statusCode),
               let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return []
+            return ([], false)
         }
 
-        return rows.compactMap { row in
+        let parsed: [StoredMeal] = rows.compactMap { row in
             guard let id = row["id"] as? String else { return nil }
             let createdStr = (row["created_at"] as? String) ?? ""
             let createdAt = isoFormatter.date(from: createdStr)
@@ -574,6 +578,7 @@ final class SupabaseService: ObservableObject {
                 ownerUserId: uid
             )
         }
+        return (parsed, true)
     }
 
     func syncMealToCloud(

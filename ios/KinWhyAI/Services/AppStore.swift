@@ -42,6 +42,16 @@ final class AppStore: ObservableObject {
     private var isOnline = true
     private var isSyncingQueue = false
     private var inFlightBleAckKeys = Set<String>()
+    private var activeSessionUserId: String?
+    private var mealsLoadedForCurrentAccount = false
+    private var lastMealsLoadFailed = false
+    private var refreshMealsSeq = 0
+    private var overviewSyncTask: Task<Void, Never>?
+    private var overviewRetryTask: Task<Void, Never>?
+    private var overviewDayTimerTask: Task<Void, Never>?
+    private var lastOverviewSentEpoch: Int = -1
+    private var lastOverviewSentSnapshot: NutritionEngine.BLEOverviewSnapshot?
+    private var lastOverviewSentDayYmd: UInt32 = 0
     private let imageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 60
@@ -120,7 +130,9 @@ final class AppStore: ObservableObject {
 
         let loaded = localStore.loadMeals()
         localMeals = loaded
+        activeSessionUserId = initialUid
         meals = loaded.filter { initialUid == nil ? $0.ownerUserId == nil : $0.ownerUserId == initialUid }
+        mealsLoadedForCurrentAccount = (initialUid == nil)
 
         // BLE publishes on every packet; throttle so SwiftUI doesn't re-render hundreds of times per photo.
         ble.objectWillChange
@@ -142,7 +154,10 @@ final class AppStore: ObservableObject {
                     KinWhyHaptics.success()
                     let fallbackName = self.t("กล้องห้อยคอ", "wearable camera")
                     self.notify(self.t("เชื่อมต่อ \(self.ble.connectedDeviceName ?? fallbackName) แล้ว", "Connected to \(self.ble.connectedDeviceName ?? fallbackName)"))
+                    self.scheduleBLEOverviewSync(force: true)
+                    self.startOverviewDayRolloverMonitor()
                 } else if wasLive && nextState == .disconnected {
+                    self.stopOverviewSyncJobs()
                     self.notify(self.t("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว", "Wearable camera disconnected"))
                 }
             }
@@ -152,6 +167,16 @@ final class AppStore: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+
+        supabase.$session
+            .map(\.?.userId)
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] nextUid in
+                self?.handleAccountTransition(to: nextUid)
             }
             .store(in: &cancellables)
 
@@ -324,6 +349,7 @@ final class AppStore: ObservableObject {
         profileId = next
         UserDefaults.standard.set(next.rawValue, forKey: Self.profileIdKey(for: uid))
         notify(t("เปลี่ยนโปรไฟล์เป็น \(NutritionEngine.getProfile(next).code)", "Plate target set to \(NutritionEngine.getProfile(next).code)"))
+        scheduleBLEOverviewSync()
         if uid != nil {
             Task {
                 _ = await supabase.upsertMyPlateProfile(next, url: supabaseURL, anonKey: supabaseAnonKey)
@@ -485,6 +511,7 @@ final class AppStore: ObservableObject {
         target.needsDateConfirm = false
         target.needsCloudSync = true
         upsertLocalMeal(target)
+        scheduleBLEOverviewSync()
         notify(t("ยืนยันวันที่บันทึกอาหารแล้ว", "Meal date confirmed"))
         if isOnline && supabase.session != nil && target.isFood {
             Task { await syncPendingOfflineMeals() }
@@ -557,6 +584,7 @@ final class AppStore: ObservableObject {
             if selectedMealForDetail?.id == completed.id {
                 selectedMealForDetail = completed
             }
+            scheduleBLEOverviewSync()
             if usedLocal {
                 let privacyMode = supabase.session == nil || preferOnDeviceOnly
                 notify(privacyMode
@@ -633,11 +661,106 @@ final class AppStore: ObservableObject {
 
     // MARK: - Meals CRUD & Sync
 
+    private func stopOverviewSyncJobs() {
+        overviewSyncTask?.cancel()
+        overviewSyncTask = nil
+        overviewRetryTask?.cancel()
+        overviewRetryTask = nil
+        overviewDayTimerTask?.cancel()
+        overviewDayTimerTask = nil
+        lastOverviewSentEpoch = -1
+        lastOverviewSentSnapshot = nil
+        lastOverviewSentDayYmd = 0
+    }
+
+    private func startOverviewDayRolloverMonitor() {
+        overviewDayTimerTask?.cancel()
+        overviewDayTimerTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled, let self, self.ble.state.isLive else { break }
+                let todayYmd = NutritionEngine.thaiDateYmd(Date())
+                if self.lastOverviewSentDayYmd > 0 && todayYmd != self.lastOverviewSentDayYmd {
+                    self.scheduleBLEOverviewSync(force: true)
+                }
+            }
+        }
+    }
+
+    private func handleAccountTransition(to nextUid: String?) {
+        guard nextUid != activeSessionUserId else { return }
+        activeSessionUserId = nextUid
+        mealsLoadedForCurrentAccount = (nextUid == nil)
+        lastMealsLoadFailed = false
+        refreshMealsSeq += 1
+        meals = localMeals.filter { nextUid == nil ? $0.ownerUserId == nil : $0.ownerUserId == nextUid }
+        stopOverviewSyncJobs()
+        if ble.state.isLive || ble.state == .connecting {
+            ble.disconnect()
+            notify(t("เปลี่ยนบัญชีแล้ว ตัดการเชื่อมต่อกล้องชั่วคราว กรุณาเชื่อมใหม่", "Account switched — camera disconnected. Please reconnect."))
+        }
+    }
+
+    func scheduleBLEOverviewSync(force: Bool = false) {
+        guard ble.state.isLive else { return }
+
+        let currentUid = supabase.session?.userId
+        if lastMealsLoadFailed || (currentUid != nil && !mealsLoadedForCurrentAccount) {
+            overviewRetryTask?.cancel()
+            let epoch = ble.currentConnectionEpoch
+            overviewRetryTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled,
+                      let self,
+                      self.ble.state.isLive,
+                      self.ble.currentConnectionEpoch == epoch,
+                      self.supabase.session?.userId == currentUid else {
+                    return
+                }
+                await self.refreshMeals()
+            }
+            return
+        }
+
+        let snapshot = NutritionEngine.bleOverviewSnapshot(meals: meals, profile: profileId, now: Date())
+        let epoch = ble.currentConnectionEpoch
+        if !force && lastOverviewSentEpoch == epoch && lastOverviewSentSnapshot == snapshot {
+            return
+        }
+
+        overviewSyncTask?.cancel()
+        overviewSyncTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let ok = await self.ble.sendOverview(snapshot)
+            guard !Task.isCancelled,
+                  ok,
+                  self.ble.state.isLive,
+                  self.ble.currentConnectionEpoch == epoch,
+                  self.supabase.session?.userId == currentUid else {
+                return
+            }
+            self.lastOverviewSentEpoch = epoch
+            self.lastOverviewSentSnapshot = snapshot
+            self.lastOverviewSentDayYmd = snapshot.endDate
+        }
+    }
+
     func refreshMeals() async {
+        refreshMealsSeq += 1
+        let seq = refreshMealsSeq
         await syncPendingOfflineMeals()
+        guard seq == refreshMealsSeq else { return }
+
         if let uid = supabase.session?.userId {
             let ownedLocal = localMeals.filter { $0.ownerUserId == uid }
-            let cloud = await supabase.listCloudMeals(url: supabaseURL, anonKey: supabaseAnonKey)
+            let result = await supabase.listCloudMealsResult(url: supabaseURL, anonKey: supabaseAnonKey)
+            guard seq == refreshMealsSeq, supabase.session?.userId == uid else { return }
+            guard result.ok else {
+                lastMealsLoadFailed = true
+                scheduleBLEOverviewSync(force: false)
+                return
+            }
+            let cloud = result.meals
             let localById = Dictionary(uniqueKeysWithValues: localMeals.map { ($0.id, $0) })
             let cloudIds = Set(cloud.map(\.id))
 
@@ -655,13 +778,20 @@ final class AppStore: ObservableObject {
             merged.append(contentsOf: ownedLocal.filter { !cloudIds.contains($0.id) })
             merged.sort { $0.createdAt > $1.createdAt }
             meals = merged
+            lastMealsLoadFailed = false
+            mealsLoadedForCurrentAccount = true
+            scheduleBLEOverviewSync(force: false)
         } else {
             meals = localMeals.filter { $0.ownerUserId == nil }
+            lastMealsLoadFailed = false
+            mealsLoadedForCurrentAccount = true
+            scheduleBLEOverviewSync(force: false)
         }
     }
 
     func switchToAccount(_ target: SupabaseSession) async -> Bool {
         if target.userId == supabase.session?.userId { return true }
+        handleAccountTransition(to: target.userId)
         caregiverLinks = []
         patientMealsById = [:]
         patientProfileNames = [:]
@@ -712,6 +842,7 @@ final class AppStore: ObservableObject {
     }
 
     func handleSignOut() async {
+        handleAccountTransition(to: nil)
         await supabase.signOut(url: supabaseURL, anonKey: supabaseAnonKey)
         caregiverLinks = []
         patientMealsById = [:]
@@ -737,6 +868,7 @@ final class AppStore: ObservableObject {
         if selectedMealForDetail?.id == updated.id {
             selectedMealForDetail = updated
         }
+        scheduleBLEOverviewSync()
         if supabase.session != nil {
             await supabase.updateCloudMealType(
                 mealId: meal.id,
@@ -762,6 +894,7 @@ final class AppStore: ObservableObject {
         if selectedMealForDetail?.id == meal.id {
             selectedMealForDetail = nil
         }
+        scheduleBLEOverviewSync()
         if supabase.session != nil {
             await supabase.deleteCloudMeal(
                 mealId: meal.id,
@@ -785,6 +918,7 @@ final class AppStore: ObservableObject {
         meals = []
         selectedMealForDetail = nil
         persistLocal()
+        scheduleBLEOverviewSync()
         notify(t("ลบข้อมูลในเครื่องของบัญชีนี้แล้ว", "Local data cleared for this account"))
     }
 

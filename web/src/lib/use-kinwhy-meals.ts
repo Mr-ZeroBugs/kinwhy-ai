@@ -1,13 +1,13 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { DEFAULT_PROFILE, type ProfileId } from "@/lib/plate";
 import {
   fetchProfilesByIds,
   getPref,
   listCaregiverLinks,
-  listCloudMeals,
+  listCloudMealsStrict,
   listLocalMeals,
   listPatientMeals,
   onLocalMealsChange,
@@ -32,6 +32,7 @@ interface KinWhyDataValue {
   setPatientLabel: (patientId: string, label: string) => void;
   patientNicknameTag: (patientId: string) => string | null;
   loading: boolean;
+  loadFailed: boolean;
   reload: () => Promise<void>;
 }
 
@@ -49,6 +50,7 @@ const KinWhyDataContext = createContext<KinWhyDataValue>({
   setPatientLabel: () => {},
   patientNicknameTag: () => null,
   loading: true,
+  loadFailed: false,
   reload: async () => {},
 });
 
@@ -61,6 +63,9 @@ export function KinWhyDataProvider({ children }: { children: React.ReactNode }) 
   const [patientMealsById, setPatientMealsById] = useState<Record<string, StoredMeal[]>>({});
   const [patientLabels, setPatientLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const reloadSeqRef = useRef(0);
+  const prevUserIdRef = useRef<string | null>(user?.id ?? null);
 
   const labelsPrefKey = `patientLabels:${user?.id ?? "guest"}`;
 
@@ -87,9 +92,21 @@ export function KinWhyDataProvider({ children }: { children: React.ReactNode }) 
   );
 
   const reload = useCallback(async () => {
+    const seq = ++reloadSeqRef.current;
+    const activeUserId = user?.id ?? null;
+    if (prevUserIdRef.current !== activeUserId) {
+      prevUserIdRef.current = activeUserId;
+      setMeals([]);
+      setLinks([]);
+      setProfilesById({});
+      setPatientMealsById({});
+      setLoading(true);
+    }
     setProfileId(getPref<ProfileId>("plateProfile", DEFAULT_PROFILE));
     setPatientLabels(getPref<Record<string, string>>(labelsPrefKey, {}));
-    const local = await listLocalMeals();
+    const localAll = await listLocalMeals().catch(() => [] as StoredMeal[]);
+    if (seq !== reloadSeqRef.current) return;
+    const local = localAll.filter((m) => (m.ownerUserId ?? null) === activeUserId);
     const supabase = getSupabaseBrowserClient();
 
     if (!user || !supabase) {
@@ -97,14 +114,24 @@ export function KinWhyDataProvider({ children }: { children: React.ReactNode }) 
       setLinks([]);
       setProfilesById({});
       setPatientMealsById({});
+      setLoadFailed(false);
       setLoading(false);
       return;
     }
 
-    const [cloud, fetchedLinks] = await Promise.all([
-      listCloudMeals(supabase, user.id).catch(() => []),
-      listCaregiverLinks(supabase, user.id).catch(() => []),
-    ]);
+    let cloud: StoredMeal[];
+    try {
+      cloud = await listCloudMealsStrict(supabase, user.id);
+    } catch {
+      if (seq !== reloadSeqRef.current) return;
+      setLoadFailed(true);
+      setLoading(false);
+      return;
+    }
+    if (seq !== reloadSeqRef.current) return;
+
+    const fetchedLinks = await listCaregiverLinks(supabase, user.id).catch(() => []);
+    if (seq !== reloadSeqRef.current) return;
 
     const merged = new Map<string, StoredMeal>();
     for (const m of cloud) merged.set(m.id, m);
@@ -114,6 +141,7 @@ export function KinWhyDataProvider({ children }: { children: React.ReactNode }) 
     }
     setMeals(Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt));
     setLinks(fetchedLinks);
+    setLoadFailed(false);
 
     const peerIds = [user.id];
     const patientIds: string[] = [];
@@ -135,6 +163,7 @@ export function KinWhyDataProvider({ children }: { children: React.ReactNode }) 
       ),
     ]);
 
+    if (seq !== reloadSeqRef.current) return;
     setProfilesById(profMap);
     const mine = profMap[user.id]?.plate_profile;
     if (mine) {
@@ -184,6 +213,7 @@ export function KinWhyDataProvider({ children }: { children: React.ReactNode }) 
         setPatientLabel,
         patientNicknameTag,
         loading,
+        loadFailed,
         reload,
       },
     },

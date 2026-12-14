@@ -2,6 +2,7 @@
 
 import { Capacitor } from "@capacitor/core";
 import { BleClient, ConnectionPriority } from "@capacitor-community/bluetooth-le";
+import { encodeOverviewPackets, type BleOverviewSummary } from "./ble-overview";
 
 // SSR-safe Web Bluetooth + Capacitor Native BLE receiver matching the locked ESP32-S3 GATT contract (docs/WEARABLE_BLE_ARCHITECTURE.md).
 
@@ -37,6 +38,7 @@ interface BleCharLike {
   startNotifications: () => Promise<BleCharLike>;
   stopNotifications: () => Promise<BleCharLike>;
   writeValueWithoutResponse: (data: BufferSource) => Promise<void>;
+  writeValueWithResponse?: (data: BufferSource) => Promise<void>;
   writeValue: (data: BufferSource) => Promise<void>;
 }
 
@@ -101,6 +103,10 @@ export class WebBleCameraClient {
   private nativeDeviceId: string | null = null;
   private nativeDeviceName: string | null = null;
   private isConnecting = false;
+  private connectionEpoch = 0;
+  private tmAccepted = false;
+  private overviewBatch = 0;
+  private ctrlQueue: Promise<unknown> = Promise.resolve();
   private callbacks: BleCallbacks;
 
   private chunks: Uint8Array[] = [];
@@ -112,6 +118,21 @@ export class WebBleCameraClient {
 
   constructor(callbacks: BleCallbacks) {
     this.callbacks = callbacks;
+  }
+
+  getConnectionEpoch(): number {
+    return this.connectionEpoch;
+  }
+
+  private enqueueCtrl<T>(epoch: number, fn: () => Promise<T>): Promise<T> {
+    const run = this.ctrlQueue.then(async () => {
+      if (epoch !== this.connectionEpoch) {
+        throw new Error("BLE connection closed");
+      }
+      return fn();
+    });
+    this.ctrlQueue = run.catch(() => {});
+    return run;
   }
 
   private resetFrame(clearMeta = false) {
@@ -257,9 +278,11 @@ export class WebBleCameraClient {
       return;
     }
     this.isConnecting = true;
+    const epoch = ++this.connectionEpoch;
+    this.tmAccepted = false;
     try {
       if (isNativePlatform()) {
-        await this.connectNative();
+        await this.connectNative(epoch);
         return;
       }
 
@@ -288,6 +311,8 @@ export class WebBleCameraClient {
 
         dev.addEventListener("gattserverdisconnected", () => {
           if (this.device !== dev) return;
+          this.connectionEpoch += 1;
+          this.tmAccepted = false;
           this.resetFrame(true);
           this.photoChar = null;
           this.ctrlChar = null;
@@ -299,14 +324,14 @@ export class WebBleCameraClient {
         const service = await server.getPrimaryService(KINWHY_SERVICE_UUID);
 
         // Step 1: Acquire CTRL first, send Unix UTC time (TM:<sec>) BEFORE subscribing to PHOTO notify.
-        try {
-          const ctrlChar = await service.getCharacteristic(CTRL_CHAR_UUID);
-          this.ctrlChar = ctrlChar;
-          await this.sendTimeSync();
-          ctrlChar.addEventListener("characteristicvaluechanged", this.onCtrlNotification);
-          await ctrlChar.startNotifications().catch(() => {});
-        } catch {
-          this.ctrlChar = null;
+        const ctrlChar = await service.getCharacteristic(CTRL_CHAR_UUID);
+        this.ctrlChar = ctrlChar;
+        await this.sendTimeSync(epoch);
+        ctrlChar.addEventListener("characteristicvaluechanged", this.onCtrlNotification);
+        await ctrlChar.startNotifications().catch(() => {});
+
+        if (epoch !== this.connectionEpoch) {
+          throw new Error("อุปกรณ์ตัดการเชื่อมต่อระหว่างตั้งค่า");
         }
 
         // Step 2: Subscribe to PHOTO notifications after TM time sync completes.
@@ -315,8 +340,20 @@ export class WebBleCameraClient {
         await photoChar.startNotifications();
         this.photoChar = photoChar;
 
+        if (epoch !== this.connectionEpoch) {
+          throw new Error("อุปกรณ์ตัดการเชื่อมต่อระหว่างตั้งค่า");
+        }
+
         this.callbacks.onState("connected", dev.name ?? "KinWhy-Cam");
       } catch (err) {
+        this.connectionEpoch += 1;
+        this.tmAccepted = false;
+        this.photoChar = null;
+        this.ctrlChar = null;
+        if (this.device?.gatt?.connected) {
+          this.device.gatt.disconnect();
+        }
+        this.device = null;
         const msg = err instanceof Error ? err.message : String(err);
         this.callbacks.onState("disconnected", null);
         if (!/cancel/i.test(msg)) {
@@ -328,7 +365,7 @@ export class WebBleCameraClient {
     }
   }
 
-  private async connectNative(): Promise<void> {
+  private async connectNative(epoch: number): Promise<void> {
     try {
       this.callbacks.onState("scanning", null);
       await BleClient.initialize({ androidNeverForLocation: true });
@@ -346,6 +383,8 @@ export class WebBleCameraClient {
       await BleClient.connect(dev.deviceId, () => {
         disconnectedDuringConnect = true;
         if (this.nativeDeviceId !== dev.deviceId) return;
+        this.connectionEpoch += 1;
+        this.tmAccepted = false;
         this.resetFrame(true);
         this.nativeDeviceId = null;
         this.nativeDeviceName = null;
@@ -353,7 +392,11 @@ export class WebBleCameraClient {
       });
 
       const ensureStillConnected = () => {
-        if (disconnectedDuringConnect || this.nativeDeviceId !== dev.deviceId) {
+        if (
+          disconnectedDuringConnect ||
+          this.nativeDeviceId !== dev.deviceId ||
+          epoch !== this.connectionEpoch
+        ) {
           throw new Error("อุปกรณ์ตัดการเชื่อมต่อระหว่างตั้งค่า");
         }
       };
@@ -368,7 +411,7 @@ export class WebBleCameraClient {
       ensureStillConnected();
 
       // Step 1: Send Unix UTC time (TM:<sec>) on CTRL BEFORE enabling PHOTO notifications.
-      await this.sendTimeSync();
+      await this.sendTimeSync(epoch);
       ensureStillConnected();
 
       await BleClient.startNotifications(
@@ -390,6 +433,8 @@ export class WebBleCameraClient {
 
       this.callbacks.onState("connected", devName);
     } catch (err) {
+      this.connectionEpoch += 1;
+      this.tmAccepted = false;
       const partialId = this.nativeDeviceId;
       this.nativeDeviceId = null;
       this.nativeDeviceName = null;
@@ -405,50 +450,124 @@ export class WebBleCameraClient {
     }
   }
 
-  private async writeCtrlText(text: string): Promise<boolean> {
-    const bytes = new TextEncoder().encode(text);
+  private async writeRawCtrlBytesNow(bytes: Uint8Array, preferResponse = true): Promise<boolean> {
     if (isNativePlatform()) {
       if (!this.nativeDeviceId) return false;
       const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (preferResponse) {
+        try {
+          await BleClient.write(this.nativeDeviceId, KINWHY_SERVICE_UUID, CTRL_CHAR_UUID, dv);
+          return true;
+        } catch {
+          try {
+            await BleClient.writeWithoutResponse(
+              this.nativeDeviceId,
+              KINWHY_SERVICE_UUID,
+              CTRL_CHAR_UUID,
+              dv,
+            );
+            return true;
+          } catch {
+            return false;
+          }
+        }
+      }
       try {
-        await BleClient.write(this.nativeDeviceId, KINWHY_SERVICE_UUID, CTRL_CHAR_UUID, dv);
+        await BleClient.writeWithoutResponse(
+          this.nativeDeviceId,
+          KINWHY_SERVICE_UUID,
+          CTRL_CHAR_UUID,
+          dv,
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    if (!this.ctrlChar) return false;
+    const payload = new Uint8Array(bytes);
+    if (preferResponse) {
+      try {
+        if (this.ctrlChar.writeValueWithResponse) {
+          await this.ctrlChar.writeValueWithResponse(payload);
+        } else {
+          await this.ctrlChar.writeValue(payload);
+        }
         return true;
       } catch {
         try {
-          await BleClient.writeWithoutResponse(
-            this.nativeDeviceId,
-            KINWHY_SERVICE_UUID,
-            CTRL_CHAR_UUID,
-            dv,
-          );
+          await this.ctrlChar.writeValueWithoutResponse(payload);
           return true;
         } catch {
           return false;
         }
       }
     }
-
-    if (!this.ctrlChar) return false;
     try {
-      await this.ctrlChar.writeValue(bytes);
+      await this.ctrlChar.writeValueWithoutResponse(payload);
       return true;
     } catch {
-      try {
-        await this.ctrlChar.writeValueWithoutResponse(bytes);
-        return true;
-      } catch {
-        return false;
-      }
+      return false;
     }
   }
 
-  private async sendTimeSync(): Promise<void> {
-    const unixUtc = Math.floor(Date.now() / 1000);
-    await this.writeCtrlText(`TM:${unixUtc}`);
+  private async writeCtrlText(text: string, preferResponse = true): Promise<boolean> {
+    const epoch = this.connectionEpoch;
+    const bytes = new TextEncoder().encode(text);
+    return this.enqueueCtrl(epoch, () => this.writeRawCtrlBytesNow(bytes, preferResponse)).catch(
+      () => false,
+    );
+  }
+
+  private async sendTimeSync(epoch: number): Promise<void> {
+    const writeOnce = async () => {
+      const unixUtc = Math.floor(Date.now() / 1000);
+      const bytes = new TextEncoder().encode(`TM:${unixUtc}`);
+      return this.enqueueCtrl(epoch, () => this.writeRawCtrlBytesNow(bytes, true)).catch(
+        () => false,
+      );
+    };
+
+    let ok = await writeOnce();
+    if (!ok && epoch === this.connectionEpoch) {
+      await new Promise((r) => setTimeout(r, 150));
+      if (epoch === this.connectionEpoch) {
+        ok = await writeOnce();
+      }
+    }
+    if (!ok || epoch !== this.connectionEpoch) {
+      throw new Error("ซิงก์เวลา TM ไม่สำเร็จ");
+    }
+    this.tmAccepted = true;
+  }
+
+  async sendOverview(
+    summary: BleOverviewSummary | null,
+    endDate: number,
+    days: boolean[],
+  ): Promise<boolean> {
+    const epoch = this.connectionEpoch;
+    const connected = isNativePlatform()
+      ? Boolean(this.nativeDeviceId)
+      : Boolean(this.ctrlChar && this.device?.gatt?.connected);
+    if (!connected || !this.tmAccepted) return false;
+
+    const batch = (this.overviewBatch % 65535) + 1;
+    this.overviewBatch = batch;
+    const [ov, wk] = encodeOverviewPackets(batch, summary, endDate, days);
+
+    return this.enqueueCtrl(epoch, async () => {
+      if (!this.tmAccepted || epoch !== this.connectionEpoch) return false;
+      const okOv = await this.writeRawCtrlBytesNow(ov, true);
+      if (!okOv || epoch !== this.connectionEpoch) return false;
+      const okWk = await this.writeRawCtrlBytesNow(wk, true);
+      return okWk && epoch === this.connectionEpoch;
+    }).catch(() => false);
   }
 
   async sendAck(photoId: number, crc32Hex: string): Promise<void> {
-    const ok = await this.writeCtrlText(`AK:${photoId}:${crc32Hex.toUpperCase()}`);
+    const ok = await this.writeCtrlText(`AK:${photoId}:${crc32Hex.toUpperCase()}`, true);
     if (!ok) {
       // Best-effort ack if CTRL disconnect races with capture cleanup.
     }
@@ -459,13 +578,15 @@ export class WebBleCameraClient {
       this.callbacks.onError("กล้องยังไม่พร้อมรับคำสั่งถ่ายภาพ");
       return;
     }
-    const ok = await this.writeCtrlText("CAP");
+    const ok = await this.writeCtrlText("CAP", true);
     if (!ok) {
       this.callbacks.onError("ส่งคำสั่งถ่ายภาพไม่สำเร็จ");
     }
   }
 
   async disconnect(): Promise<void> {
+    this.connectionEpoch += 1;
+    this.tmAccepted = false;
     this.resetFrame(true);
 
     if (isNativePlatform()) {

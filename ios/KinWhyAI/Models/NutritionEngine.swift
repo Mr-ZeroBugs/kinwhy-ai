@@ -572,6 +572,150 @@ enum NutritionEngine {
         return String(format: "%04d-%02d-%02d", y, m, d)
     }
 
+    struct BLEOverviewSummary: Equatable {
+        let dateFrom: UInt32
+        let dateTo: UInt32
+        let veg: UInt8
+        let carb: UInt8
+        let protein: UInt8
+    }
+
+    struct BLEOverviewSnapshot: Equatable {
+        let summary: BLEOverviewSummary?
+        let endDate: UInt32
+        let days: [Bool]
+    }
+
+    static func thaiDateYmd(_ date: Date) -> UInt32 {
+        let comps = bangkokCalendar.dateComponents([.year, .month, .day], from: date)
+        let y = max(0, comps.year ?? 2026)
+        let m = max(1, comps.month ?? 1)
+        let d = max(1, comps.day ?? 1)
+        return UInt32(y * 10000 + m * 100 + d)
+    }
+
+    static func dateYmdOK(_ n: UInt32) -> Bool {
+        guard n >= 20_200_101 && n <= 20_991_231 else { return false }
+        let y = Int(n / 10000)
+        let m = Int((n / 100) % 100)
+        let d = Int(n % 100)
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+        var comps = DateComponents()
+        comps.year = y
+        comps.month = m
+        comps.day = d
+        guard let date = utcCal.date(from: comps) else { return false }
+        let roundTrip = utcCal.dateComponents([.year, .month, .day], from: date)
+        return roundTrip.year == y && roundTrip.month == m && roundTrip.day == d
+    }
+
+    static func addThaiCalendarDays(_ date: Date, delta: Int) -> UInt32 {
+        let shifted = bangkokCalendar.date(byAdding: .day, value: delta, to: date) ?? date
+        return thaiDateYmd(shifted)
+    }
+
+    static func encodeBLEOverviewPackets(
+        batch: UInt16,
+        summary: BLEOverviewSummary?,
+        endDate: UInt32,
+        days: [Bool]
+    ) -> (ov: Data, wk: Data)? {
+        guard dateYmdOK(endDate), days.count == 7 else { return nil }
+
+        var ov = Data(count: 17)
+        ov[0] = 0x4F // 'O'
+        ov[1] = 0x56 // 'V'
+        ov[2] = UInt8((batch >> 8) & 0xFF)
+        ov[3] = UInt8(batch & 0xFF)
+
+        if let s = summary {
+            let validRange = (s.dateFrom == 0 && s.dateTo == 0)
+                || (dateYmdOK(s.dateFrom) && dateYmdOK(s.dateTo) && s.dateFrom <= s.dateTo)
+            guard validRange else { return nil }
+            let sumPct = Int(s.veg) + Int(s.carb) + Int(s.protein)
+            guard s.veg <= 100, s.carb <= 100, s.protein <= 100, abs(sumPct - 100) <= 2 else {
+                return nil
+            }
+            ov[4] = 0
+            ov[5] = 1
+            ov[6] = UInt8((s.dateFrom >> 24) & 0xFF)
+            ov[7] = UInt8((s.dateFrom >> 16) & 0xFF)
+            ov[8] = UInt8((s.dateFrom >> 8) & 0xFF)
+            ov[9] = UInt8(s.dateFrom & 0xFF)
+            ov[10] = UInt8((s.dateTo >> 24) & 0xFF)
+            ov[11] = UInt8((s.dateTo >> 16) & 0xFF)
+            ov[12] = UInt8((s.dateTo >> 8) & 0xFF)
+            ov[13] = UInt8(s.dateTo & 0xFF)
+            ov[14] = s.veg
+            ov[15] = s.carb
+            ov[16] = s.protein
+        }
+
+        var wk = Data(count: 7)
+        wk[0] = 0x57 // 'W'
+        wk[1] = 0x4B // 'K'
+        wk[2] = UInt8((endDate >> 24) & 0xFF)
+        wk[3] = UInt8((endDate >> 16) & 0xFF)
+        wk[4] = UInt8((endDate >> 8) & 0xFF)
+        wk[5] = UInt8(endDate & 0xFF)
+        var mask: UInt8 = 0
+        for (i, hasMeal) in days.enumerated() where hasMeal {
+            mask |= (1 << i)
+        }
+        wk[6] = mask
+
+        return (ov, wk)
+    }
+
+    static func bleOverviewSnapshot(
+        meals: [StoredMeal],
+        profile: ProfileId = defaultProfile,
+        now: Date = Date()
+    ) -> BLEOverviewSnapshot {
+        let endDate = thaiDateYmd(now)
+        let confirmedFood = meals.filter {
+            $0.status == .done && $0.isFood && $0.needsDateConfirm != true
+        }
+        let foodYmds = Set(confirmedFood.map { thaiDateYmd($0.createdAt) })
+        let days: [Bool] = (-6...0).map { offset in
+            foodYmds.contains(addThaiCalendarDays(now, delta: offset))
+        }
+
+        let scored = confirmedFood.filter {
+            ($0.ratio.veg + $0.ratio.carb + $0.ratio.protein) > 0 && dateYmdOK(thaiDateYmd($0.createdAt))
+        }
+
+        var summary: BLEOverviewSummary? = nil
+        if !scored.isEmpty {
+            let hasToday = scored.contains { thaiDateYmd($0.createdAt) == endDate }
+            let targetYmd = hasToday ? endDate : (scored.map { thaiDateYmd($0.createdAt) }.max() ?? endDate)
+            let targetMeals = scored.filter { thaiDateYmd($0.createdAt) == targetYmd }
+
+            if let bal = dailyBalance(
+                meals: targetMeals.map { DailyMealInput(ratio: $0.ratio, weight: $0.mealWeight, mealType: $0.mealType) },
+                profile: profile
+            ) {
+                let vals = [bal.ratio.veg, bal.ratio.carb, bal.ratio.protein]
+                var floors = vals.map { max(0, Int(floor($0))) }
+                let rem = max(0, 100 - (floors[0] + floors[1] + floors[2]))
+                let order = [0, 1, 2].sorted { (vals[$0] - Double(floors[$0])) > (vals[$1] - Double(floors[$1])) }
+                for i in 0..<rem {
+                    floors[order[i % 3]] += 1
+                }
+                summary = BLEOverviewSummary(
+                    dateFrom: targetYmd,
+                    dateTo: targetYmd,
+                    veg: UInt8(min(100, floors[0])),
+                    carb: UInt8(min(100, floors[1])),
+                    protein: UInt8(min(100, floors[2]))
+                )
+            }
+        }
+
+        return BLEOverviewSnapshot(summary: summary, endDate: endDate, days: days)
+    }
+
     static func wearableOverview(
         meals: [StoredMeal],
         profile: ProfileId = defaultProfile,

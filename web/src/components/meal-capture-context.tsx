@@ -12,6 +12,7 @@ import {
   isWebBluetoothSupported,
   type BleConnectionState,
 } from "@/lib/ble";
+import { buildBleOverviewSnapshot, thaiDateYmd } from "@/lib/ble-overview";
 import { isNativeOnnxAvailable } from "@/lib/native-onnx";
 import { DEFAULT_PROFILE, thaiDateKey, type ProfileId } from "@/lib/plate";
 import { mealHref } from "@/lib/routes";
@@ -36,6 +37,7 @@ import {
   type StoredMeal,
 } from "@/lib/store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useKinWhyData } from "@/lib/use-kinwhy-meals";
 
 export type DeviceState = "off" | "connecting" | "live";
 
@@ -108,6 +110,13 @@ function newMealId(): string {
 export function MealCaptureProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user } = useAuth();
+  const {
+    meals,
+    profileId,
+    loading: mealsLoading,
+    loadFailed: mealsLoadFailed,
+    reload: reloadMeals,
+  } = useKinWhyData();
   const { t } = useLanguage();
   const tRef = useRef(t);
   useEffect(() => {
@@ -127,6 +136,14 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
   const lastManualCapAtRef = useRef<number | null>(null);
   const explicitOfflineBatchRef = useRef(false);
   const inFlightBleAckRef = useRef<Set<string>>(new Set());
+  const prevUserIdRef = useRef<string | null>(user?.id ?? null);
+  const activeUserIdRef = useRef<string | null>(user?.id ?? null);
+  activeUserIdRef.current = user?.id ?? null;
+  const lastSentEpochRef = useRef<number>(-1);
+  const lastSentSigRef = useRef<string>("");
+  const lastSentDayRef = useRef<number>(0);
+  const overviewSyncSeqRef = useRef<number>(0);
+  const [dayTick, setDayTick] = useState(0);
 
   const [status, setStatus] = useState<ModelStatus>(() => modelStatus());
   const [deviceState, setDeviceState] = useState<DeviceState>("off");
@@ -217,6 +234,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         mealWeight: 1.0,
         ratio: { veg: 0, carb: 0, protein: 0 },
         source: options?.source ?? "web",
+        ownerUserId: user?.id ?? null,
         ...(options?.capturedRange ? { capturedRange: options.capturedRange } : {}),
         ...(options?.needsDateConfirm ? { needsDateConfirm: true } : {}),
         ...(options?.blePhotoId !== undefined ? { blePhotoId: options.blePhotoId } : {}),
@@ -227,7 +245,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       router.push(mealHref(meal.id));
       void runAnalysis(meal);
     },
-    [notify, router, runAnalysis],
+    [notify, router, runAnalysis, user],
   );
 
   const captureBlobRef = useRef(captureBlob);
@@ -309,6 +327,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
           detected: formatted.detected,
           advice: formatted.advice,
           source: "wearable",
+          ownerUserId: user?.id ?? null,
           modelVersion: formatted.model,
           ms: formatted.ms,
           via: "cloud",
@@ -498,6 +517,86 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       }
     };
   }, [connectLive]);
+
+  // Disconnect BLE when switching accounts while connected so old/new accounts never mix on the device.
+  useEffect(() => {
+    const nextUid = user?.id ?? null;
+    if (prevUserIdRef.current !== nextUid) {
+      prevUserIdRef.current = nextUid;
+      lastSentEpochRef.current = -1;
+      lastSentSigRef.current = "";
+      lastSentDayRef.current = 0;
+      overviewSyncSeqRef.current += 1;
+      if (bleState === "connected" || bleState === "receiving") {
+        void bleRef.current?.disconnect();
+        notifyRef.current(
+          tRef.current(
+            "เปลี่ยนบัญชีแล้ว ตัดการเชื่อมต่อกล้องชั่วคราว กรุณาเชื่อมใหม่",
+            "Account switched — camera disconnected. Please reconnect.",
+          ),
+        );
+      }
+    }
+  }, [bleState, user]);
+
+  // Send OV + WK on every new BLE connect and whenever meals, dates, profile, or Thai calendar day change.
+  useEffect(() => {
+    if (bleState !== "connected" && bleState !== "receiving") {
+      if (bleState === "disconnected") {
+        lastSentEpochRef.current = -1;
+        lastSentSigRef.current = "";
+        lastSentDayRef.current = 0;
+      }
+      return;
+    }
+
+    if (mealsLoading) return;
+
+    if (mealsLoadFailed) {
+      const retryTimer = setTimeout(() => {
+        void reloadMeals();
+      }, 3000);
+      return () => clearTimeout(retryTimer);
+    }
+
+    const client = bleRef.current;
+    if (!client) return;
+    const epoch = client.getConnectionEpoch();
+    const snapshot = buildBleOverviewSnapshot(meals, profileId, Date.now());
+    const needsConnectSend = epoch !== lastSentEpochRef.current;
+    const needsDataUpdate = snapshot.signature !== lastSentSigRef.current;
+    if (!needsConnectSend && !needsDataUpdate) return;
+
+    const seq = ++overviewSyncSeqRef.current;
+    const capturedUid = user?.id ?? null;
+    void client
+      .sendOverview(snapshot.summary, snapshot.endDate, snapshot.days)
+      .then((ok) => {
+        if (!ok) return;
+        if (
+          seq !== overviewSyncSeqRef.current ||
+          epoch !== client.getConnectionEpoch() ||
+          capturedUid !== activeUserIdRef.current
+        ) {
+          return;
+        }
+        lastSentEpochRef.current = epoch;
+        lastSentSigRef.current = snapshot.signature;
+        lastSentDayRef.current = snapshot.endDate;
+      });
+  }, [bleState, dayTick, meals, mealsLoadFailed, mealsLoading, profileId, reloadMeals, user]);
+
+  // Re-evaluate Thai calendar day every minute while connected so midnight rollover updates WK + OV.
+  useEffect(() => {
+    if (bleState !== "connected" && bleState !== "receiving") return;
+    const timer = setInterval(() => {
+      const todayYmd = thaiDateYmd(Date.now());
+      if (lastSentDayRef.current > 0 && todayYmd !== lastSentDayRef.current) {
+        setDayTick((n) => n + 1);
+      }
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [bleState]);
 
   const connectBle = useCallback(async () => {
     await bleRef.current?.connect();
