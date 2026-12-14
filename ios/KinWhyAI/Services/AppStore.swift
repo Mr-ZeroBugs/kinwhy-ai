@@ -117,7 +117,7 @@ final class AppStore: ObservableObject {
         patientLabels = (ud.dictionary(forKey: Self.patientLabelsKey(for: initialUid)) as? [String: String]) ?? [:]
         cloudURL = Self.bundleConfig("KINWHY_CLOUD_API_URL")
             ?? ud.string(forKey: PrefKeys.cloudURL)
-            ?? "https://kinwhy-api.up.railway.app"
+            ?? "https://kinwhy-ai-production.up.railway.app"
         cloudAccessCode = Self.bundleConfig("KINWHY_CLOUD_ACCESS_CODE")
             ?? ud.string(forKey: PrefKeys.cloudAccessCode)
             ?? ""

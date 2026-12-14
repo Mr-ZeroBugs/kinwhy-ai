@@ -112,6 +112,13 @@ def _encode_display_b64(im) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _check_access(code: Optional[str]) -> None:
+    """Optional shared code so a public deployment can't be used to run up the API bill."""
+    expected = os.environ.get("APP_ACCESS_CODE", "")
+    if expected and not hmac.compare_digest(expected, code or ""):
+        raise HTTPException(status_code=401, detail="ต้องใส่รหัสเข้าใช้งาน")
+
+
 @app.get("/api/health")
 def health():
     model = None
