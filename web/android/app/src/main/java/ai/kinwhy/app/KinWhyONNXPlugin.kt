@@ -272,28 +272,13 @@ class KinWhyONNXPlugin : Plugin() {
 
     private fun createSession(modelPath: String): OrtSession {
         val threads = min(4, max(1, Runtime.getRuntime().availableProcessors()))
-
-        val nnapiOpts = OrtSession.SessionOptions()
-        try {
-            nnapiOpts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            nnapiOpts.setIntraOpNumThreads(threads)
-            nnapiOpts.addNnapi()
-            val created = env.createSession(modelPath, nnapiOpts)
-            activeProvider = "nnapi"
-            return created
-        } catch (_: Throwable) {
-            // Fall back cleanly to CPU when NNAPI rejects fp16/subgraphs on a device SoC
-        } finally {
-            try {
-                nnapiOpts.close()
-            } catch (_: Throwable) {
-            }
-        }
-
         val cpuOpts = OrtSession.SessionOptions()
         try {
+            // Use ONNX Runtime CPU EP directly: SegFormer-B2 ops (LayerNorm/GELU/Reshape/Softmax)
+            // trigger multi-second NNAPI graph-partitioning stalls on Android SoCs.
             cpuOpts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             cpuOpts.setIntraOpNumThreads(threads)
+            cpuOpts.setInterOpNumThreads(1)
             val created = env.createSession(modelPath, cpuOpts)
             activeProvider = "cpu"
             return created

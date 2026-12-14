@@ -12,6 +12,7 @@ import {
   isWebBluetoothSupported,
   type BleConnectionState,
 } from "@/lib/ble";
+import { isNativeOnnxAvailable } from "@/lib/native-onnx";
 import { DEFAULT_PROFILE, thaiDateKey, type ProfileId } from "@/lib/plate";
 import { mealHref } from "@/lib/routes";
 import {
@@ -145,6 +146,11 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
       toastTimerRef.current = null;
     }, 3200);
   }, []);
+
+  const notifyRef = useRef(notify);
+  useEffect(() => {
+    notifyRef.current = notify;
+  }, [notify]);
 
   const runAnalysis = useCallback(
     async (meal: StoredMeal) => {
@@ -341,7 +347,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
           lastBurstPhotoAtRef.current = null;
           explicitOfflineBatchRef.current = false;
           setPref("lastBleSeenAt", nowTs);
-          notify(
+          notifyRef.current(
             tRef.current(
               `เชื่อมต่อ ${name || "กล้องห้อยคอ"} แล้ว`,
               `Connected to ${name || "wearable camera"}`,
@@ -350,7 +356,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
         } else if (wasLive && nextState === "disconnected") {
           setPref("lastBleSeenAt", Date.now());
           explicitOfflineBatchRef.current = false;
-          notify(tRef.current("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว", "Wearable camera disconnected"));
+          notifyRef.current(tRef.current("ตัดการเชื่อมต่อกล้องห้อยคอแล้ว", "Wearable camera disconnected"));
         }
       },
       onProgress: (bytes) => setBleReceivedBytes(bytes),
@@ -396,7 +402,7 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
             needsDateConfirm = winStart === null || thaiDateKey(winStart) !== thaiDateKey(nowTs);
           }
 
-          notify(
+          notifyRef.current(
             needsDateConfirm
               ? tRef.current(
                   "รับภาพซิงก์แล้ว (รอช่วยยืนยันวันในหน้าประวัติ)",
@@ -444,10 +450,10 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
             needsDateConfirm = thaiDateKey(winStart) !== thaiDateKey(winEnd);
           }
         }
-        notify(tRef.current("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...", "Photo received — analyzing..."));
+        notifyRef.current(tRef.current("รับภาพจากกล้องห้อยคอแล้ว กำลังวิเคราะห์...", "Photo received — analyzing..."));
         void captureBlobRef.current(blob, { source: "wearable", capturedRange, needsDateConfirm });
       },
-      onError: (msg) => notify(msg),
+      onError: (msg) => notifyRef.current(msg),
     });
 
     const unsub = onModelStatus(setStatus);
@@ -463,22 +469,35 @@ export function MealCaptureProvider({ children }: { children: React.ReactNode })
     if (qp.get("live") === "1") setPref("liveWearable", true);
 
     const cfg = cloudConfig();
+    let warmupTimer: ReturnType<typeof setTimeout> | null = null;
     if (cfg.mode === "local" || !cfg.url) {
       loadModel().catch(() => {});
-    }
-    if (getPref("liveWearable", false) && cfg.url) {
-      connectLive();
+    } else if (isNativeOnnxAvailable()) {
+      // Pre-warm bundled Android Native ONNX in background so offline/timeout fallback is instant.
+      warmupTimer = setTimeout(() => {
+        loadModel().catch(() => {});
+      }, 1500);
     }
 
     return () => {
       unsub();
+      if (warmupTimer) clearTimeout(warmupTimer);
+      void bleRef.current?.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const cfg = cloudConfig();
+    if (getPref("liveWearable", false) && cfg.url) {
+      connectLive();
+    }
+    return () => {
       if (sseRef.current) {
         sseRef.current.close();
         sseRef.current = null;
       }
-      void bleRef.current?.disconnect();
     };
-  }, [connectLive, notify]);
+  }, [connectLive]);
 
   const connectBle = useCallback(async () => {
     await bleRef.current?.connect();

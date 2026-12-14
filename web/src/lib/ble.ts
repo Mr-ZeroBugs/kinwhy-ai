@@ -108,6 +108,7 @@ export class WebBleCameraClient {
   private expectedSeq = 0;
   private receiving = false;
   private pendingMeta: PendingBleMeta | null = null;
+  private lastProgressAt = 0;
 
   constructor(callbacks: BleCallbacks) {
     this.callbacks = callbacks;
@@ -118,6 +119,7 @@ export class WebBleCameraClient {
     this.receivedLen = 0;
     this.expectedSeq = 0;
     this.receiving = false;
+    this.lastProgressAt = 0;
     if (clearMeta) {
       this.pendingMeta = null;
     }
@@ -224,7 +226,11 @@ export class WebBleCameraClient {
     this.chunks.push(payload);
     this.receivedLen += payload.length;
     this.expectedSeq += 1;
-    this.callbacks.onProgress(this.receivedLen);
+    const now = Date.now();
+    if (now - this.lastProgressAt >= 150) {
+      this.lastProgressAt = now;
+      this.callbacks.onProgress(this.receivedLen);
+    }
   }
 
   private onPhotoNotification = (event: Event) => {
@@ -281,6 +287,7 @@ export class WebBleCameraClient {
         this.callbacks.onState("connecting", dev.name ?? null);
 
         dev.addEventListener("gattserverdisconnected", () => {
+          if (this.device !== dev) return;
           this.resetFrame(true);
           this.photoChar = null;
           this.ctrlChar = null;
@@ -335,20 +342,34 @@ export class WebBleCameraClient {
       this.nativeDeviceName = devName;
       this.callbacks.onState("connecting", devName);
 
+      let disconnectedDuringConnect = false;
       await BleClient.connect(dev.deviceId, () => {
+        disconnectedDuringConnect = true;
+        if (this.nativeDeviceId !== dev.deviceId) return;
         this.resetFrame(true);
         this.nativeDeviceId = null;
         this.nativeDeviceName = null;
         this.callbacks.onState("disconnected", null);
       });
 
+      const ensureStillConnected = () => {
+        if (disconnectedDuringConnect || this.nativeDeviceId !== dev.deviceId) {
+          throw new Error("อุปกรณ์ตัดการเชื่อมต่อระหว่างตั้งค่า");
+        }
+      };
+
+      ensureStillConnected();
       await BleClient.requestConnectionPriority(
         dev.deviceId,
         ConnectionPriority.CONNECTION_PRIORITY_HIGH,
       ).catch(() => {});
 
+      await new Promise((r) => setTimeout(r, 150));
+      ensureStillConnected();
+
       // Step 1: Send Unix UTC time (TM:<sec>) on CTRL BEFORE enabling PHOTO notifications.
       await this.sendTimeSync();
+      ensureStillConnected();
 
       await BleClient.startNotifications(
         dev.deviceId,
@@ -356,6 +377,7 @@ export class WebBleCameraClient {
         CTRL_CHAR_UUID,
         (dv) => this.handleCtrlDataView(dv),
       ).catch(() => {});
+      ensureStillConnected();
 
       // Step 2: Enable PHOTO notifications after TM has been written.
       await BleClient.startNotifications(
@@ -364,6 +386,7 @@ export class WebBleCameraClient {
         PHOTO_CHAR_UUID,
         (dv) => this.handleNotificationDataView(dv, this.nativeDeviceName),
       );
+      ensureStillConnected();
 
       this.callbacks.onState("connected", devName);
     } catch (err) {

@@ -99,12 +99,18 @@ final class BLECameraManager: NSObject, ObservableObject {
     private var isReceivingFrame = false
     private var pendingMeta: PendingBLEMeta?
     private var pendingPhotoNotifyAfterTimeSync = false
+    private var isHandshakeComplete = false
     private var timeSyncFallbackTask: Task<Void, Never>?
+    private var photoNotifyFallbackTask: Task<Void, Never>?
+    private var stableConnectionTask: Task<Void, Never>?
 
     private let lastPeripheralKey = "kinwhy.ble.lastPeripheralUUID"
     private let lastBleSeenAtKey = "kinwhy.ble.lastSeenAt"
     private var userInitiatedDisconnect = false
     private var reconnectTask: Task<Void, Never>?
+    private var reconnectAttempts = 0
+    private let maxAutoReconnectAttempts = 3
+    private let reconnectBackoffSeconds: [UInt64] = [3, 6, 12]
 
     private var offlineWindowStart: Date?
     private var connectedAt: Date?
@@ -181,9 +187,23 @@ final class BLECameraManager: NSObject, ObservableObject {
     func connect(to camera: DiscoveredCamera) {
         stopScan()
         reconnectTask?.cancel()
+        reconnectTask = nil
+        stableConnectionTask?.cancel()
+        stableConnectionTask = nil
+        photoNotifyFallbackTask?.cancel()
+        photoNotifyFallbackTask = nil
+        timeSyncFallbackTask?.cancel()
+        timeSyncFallbackTask = nil
+
+        if let prev = activePeripheral, prev.identifier != camera.peripheral.identifier {
+            central?.cancelPeripheralConnection(prev)
+        }
+
+        reconnectAttempts = 0
+        isHandshakeComplete = false
         userInitiatedDisconnect = false
         lastError = nil
-        resetFrameBuffer()
+        resetFrameBuffer(clearMeta: true)
         state = .connecting
         activePeripheral = camera.peripheral
         camera.peripheral.delegate = self
@@ -193,6 +213,12 @@ final class BLECameraManager: NSObject, ObservableObject {
     func disconnect() {
         stopScan()
         reconnectTask?.cancel()
+        reconnectTask = nil
+        stableConnectionTask?.cancel()
+        stableConnectionTask = nil
+        photoNotifyFallbackTask?.cancel()
+        photoNotifyFallbackTask = nil
+        reconnectAttempts = 0
         userInitiatedDisconnect = true
         if state.isLive {
             saveLastBleSeenAt(Date())
@@ -221,7 +247,8 @@ final class BLECameraManager: NSObject, ObservableObject {
             return
         }
         lastError = nil
-        resetFrameBuffer()
+        isHandshakeComplete = false
+        resetFrameBuffer(clearMeta: true)
         state = .connecting
         activePeripheral = peripheral
         peripheral.delegate = self
@@ -246,7 +273,9 @@ final class BLECameraManager: NSObject, ObservableObject {
 
     @discardableResult
     private func writeCtrl(_ text: String, preferResponse: Bool = false) -> Bool {
-        guard let peripheral = activePeripheral, let ctrlChar,
+        guard let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let ctrlChar,
               let data = text.data(using: .utf8) else {
             return false
         }
@@ -262,23 +291,85 @@ final class BLECameraManager: NSObject, ObservableObject {
         return true
     }
 
+    private func completeHandshakeIfReady(for peripheral: CBPeripheral) {
+        guard peripheral.identifier == activePeripheral?.identifier,
+              peripheral.state == .connected,
+              !isHandshakeComplete else {
+            return
+        }
+        isHandshakeComplete = true
+        photoNotifyFallbackTask?.cancel()
+        photoNotifyFallbackTask = nil
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: lastPeripheralKey)
+
+        let now = Date()
+        offlineWindowStart = readLastBleSeenAt()
+        connectedAt = now
+        lastBurstPhotoAt = nil
+        explicitOfflineBatch = false
+        saveLastBleSeenAt(now)
+        connectedDeviceName = peripheral.name ?? "KinWhy-Cam"
+        state = .connected
+
+        stableConnectionTask?.cancel()
+        stableConnectionTask = Task { @MainActor [weak self, weak peripheral] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled,
+                  let self,
+                  let peripheral,
+                  self.activePeripheral?.identifier == peripheral.identifier,
+                  self.state.isLive else {
+                return
+            }
+            self.reconnectAttempts = 0
+        }
+    }
+
     private func enablePhotoNotificationsIfNeeded(on peripheral: CBPeripheral) {
         pendingPhotoNotifyAfterTimeSync = false
         timeSyncFallbackTask?.cancel()
         timeSyncFallbackTask = nil
+        guard peripheral.identifier == activePeripheral?.identifier,
+              peripheral.state == .connected else {
+            return
+        }
+        if let ctrlChar, ctrlChar.properties.contains(.notify), !ctrlChar.isNotifying {
+            peripheral.setNotifyValue(true, for: ctrlChar)
+        }
         if let photoChar, !photoChar.isNotifying {
             peripheral.setNotifyValue(true, for: photoChar)
+            photoNotifyFallbackTask?.cancel()
+            photoNotifyFallbackTask = Task { @MainActor [weak self, weak peripheral] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard !Task.isCancelled,
+                      let self,
+                      let peripheral,
+                      self.activePeripheral?.identifier == peripheral.identifier,
+                      peripheral.state == .connected,
+                      !self.isHandshakeComplete else {
+                    return
+                }
+                self.completeHandshakeIfReady(for: peripheral)
+            }
+        } else {
+            completeHandshakeIfReady(for: peripheral)
         }
     }
 
     private func cleanupConnection() {
         timeSyncFallbackTask?.cancel()
         timeSyncFallbackTask = nil
+        photoNotifyFallbackTask?.cancel()
+        photoNotifyFallbackTask = nil
+        stableConnectionTask?.cancel()
+        stableConnectionTask = nil
         pendingPhotoNotifyAfterTimeSync = false
+        isHandshakeComplete = false
         activePeripheral = nil
         photoChar = nil
         ctrlChar = nil
         connectedDeviceName = nil
+        connectedAt = nil
         resetFrameBuffer(clearMeta: true)
         if central?.state == .poweredOn {
             state = .disconnected
@@ -541,17 +632,14 @@ extension BLECameraManager: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
+                return
+            }
             self.userInitiatedDisconnect = false
-            UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: self.lastPeripheralKey)
-            let now = Date()
-            self.offlineWindowStart = self.readLastBleSeenAt()
-            self.connectedAt = now
-            self.lastBurstPhotoAt = nil
-            self.explicitOfflineBatch = false
-            self.saveLastBleSeenAt(now)
+            self.isHandshakeComplete = false
             self.connectedDeviceName = peripheral.name ?? "KinWhy-Cam"
-            self.state = .connected
+            self.state = .connecting
             peripheral.discoverServices([KinWhyBLEContract.serviceUUID])
         }
     }
@@ -562,13 +650,19 @@ extension BLECameraManager: CBCentralManagerDelegate {
         error: Error?
     ) {
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
+                return
+            }
+            let wasHandshakeDone = self.isHandshakeComplete
+            let livedSeconds = self.connectedAt.map { Date().timeIntervalSince($0) } ?? 0
             if self.state.isLive {
                 self.saveLastBleSeenAt(Date())
             }
             self.explicitOfflineBatch = false
             self.cleanupConnection()
             self.lastError = error?.localizedDescription ?? L10n.t("เชื่อมต่อกล้องไม่สำเร็จ", "Failed to connect to camera.")
+            self.scheduleAutoReconnectIfNeeded(wasHandshakeDone: wasHandshakeDone, livedSeconds: livedSeconds)
         }
     }
 
@@ -578,7 +672,12 @@ extension BLECameraManager: CBCentralManagerDelegate {
         error: Error?
     ) {
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
+                return
+            }
+            let wasHandshakeDone = self.isHandshakeComplete
+            let livedSeconds = self.connectedAt.map { Date().timeIntervalSince($0) } ?? 0
             if self.state.isLive {
                 self.saveLastBleSeenAt(Date())
             }
@@ -587,15 +686,30 @@ extension BLECameraManager: CBCentralManagerDelegate {
             if let error {
                 self.lastError = L10n.t("การเชื่อมต่อหลุด: \(error.localizedDescription)", "Disconnected: \(error.localizedDescription)")
             }
-            if !self.userInitiatedDisconnect,
-               UserDefaults.standard.string(forKey: self.lastPeripheralKey) != nil {
-                self.reconnectTask?.cancel()
-                self.reconnectTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .seconds(2))
-                    guard !Task.isCancelled else { return }
-                    self?.attemptAutoReconnectIfNeeded()
-                }
-            }
+            self.scheduleAutoReconnectIfNeeded(wasHandshakeDone: wasHandshakeDone, livedSeconds: livedSeconds)
+        }
+    }
+
+    private func scheduleAutoReconnectIfNeeded(wasHandshakeDone: Bool, livedSeconds: TimeInterval) {
+        guard !userInitiatedDisconnect,
+              UserDefaults.standard.string(forKey: lastPeripheralKey) != nil else {
+            return
+        }
+        reconnectAttempts += 1
+        if reconnectAttempts > maxAutoReconnectAttempts {
+            lastError = L10n.t(
+                "การเชื่อมต่อกล้องหลุดซ้ำ กรุณาตรวจสอบแบตหรือระยะกล้องแล้วกดเชื่อมต่อใหม่",
+                "Camera disconnected repeatedly. Check battery/range and reconnect."
+            )
+            return
+        }
+        let baseDelay = reconnectBackoffSeconds[min(reconnectAttempts - 1, reconnectBackoffSeconds.count - 1)]
+        let delaySec = (!wasHandshakeDone || livedSeconds < 3.0) ? max(4, baseDelay) : baseDelay
+        reconnectTask?.cancel()
+        reconnectTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delaySec))
+            guard !Task.isCancelled else { return }
+            self?.attemptAutoReconnectIfNeeded()
         }
     }
 }
@@ -604,12 +718,22 @@ extension BLECameraManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         let services = peripheral.services ?? []
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let error {
-                self.lastError = L10n.t("ค้นหา Service ไม่สำเร็จ: \(error.localizedDescription)", "Service discovery failed: \(error.localizedDescription)")
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
                 return
             }
-            for service in services where service.uuid == KinWhyBLEContract.serviceUUID {
+            if let error {
+                self.lastError = L10n.t("ค้นหา Service ไม่สำเร็จ: \(error.localizedDescription)", "Service discovery failed: \(error.localizedDescription)")
+                self.central?.cancelPeripheralConnection(peripheral)
+                return
+            }
+            let matching = services.filter { $0.uuid == KinWhyBLEContract.serviceUUID }
+            guard !matching.isEmpty else {
+                self.lastError = L10n.t("ไม่พบ Service ของกล้อง KinWhy", "KinWhy camera BLE service not found.")
+                self.central?.cancelPeripheralConnection(peripheral)
+                return
+            }
+            for service in matching {
                 peripheral.discoverCharacteristics(
                     [KinWhyBLEContract.photoCharUUID, KinWhyBLEContract.ctrlCharUUID],
                     for: service
@@ -625,9 +749,14 @@ extension BLECameraManager: CBPeripheralDelegate {
     ) {
         let chars = service.characteristics ?? []
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier,
+                  peripheral.state == .connected else {
+                return
+            }
             if let error {
                 self.lastError = L10n.t("ค้นหา Characteristic ไม่สำเร็จ: \(error.localizedDescription)", "Characteristic discovery failed: \(error.localizedDescription)")
+                self.central?.cancelPeripheralConnection(peripheral)
                 return
             }
             for ch in chars {
@@ -639,9 +768,6 @@ extension BLECameraManager: CBPeripheralDelegate {
             }
 
             if let ctrlChar = self.ctrlChar {
-                if ctrlChar.properties.contains(.notify) {
-                    peripheral.setNotifyValue(true, for: ctrlChar)
-                }
                 let unixUtc = Int(Date().timeIntervalSince1970)
                 if ctrlChar.properties.contains(.write) {
                     self.pendingPhotoNotifyAfterTimeSync = true
@@ -673,9 +799,36 @@ extension BLECameraManager: CBPeripheralDelegate {
     ) {
         let uuid = characteristic.uuid
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
+                return
+            }
             if uuid == KinWhyBLEContract.ctrlCharUUID && self.pendingPhotoNotifyAfterTimeSync {
                 self.enablePhotoNotificationsIfNeeded(on: peripheral)
+            }
+        }
+    }
+
+    nonisolated func peripheral(
+        _ peripheral: CBPeripheral,
+        didUpdateNotificationStateFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        let uuid = characteristic.uuid
+        let isNotifying = characteristic.isNotifying
+        Task { @MainActor [weak self] in
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
+                return
+            }
+            guard uuid == KinWhyBLEContract.photoCharUUID else { return }
+            if let error {
+                self.lastError = L10n.t("เปิดรับแจ้งเตือนภาพไม่สำเร็จ: \(error.localizedDescription)", "Failed to enable photo notifications: \(error.localizedDescription)")
+                self.central?.cancelPeripheralConnection(peripheral)
+            } else if isNotifying {
+                self.photoNotifyFallbackTask?.cancel()
+                self.photoNotifyFallbackTask = nil
+                self.completeHandshakeIfReady(for: peripheral)
             }
         }
     }
@@ -688,7 +841,10 @@ extension BLECameraManager: CBPeripheralDelegate {
         guard error == nil, let value = characteristic.value else { return }
         let uuid = characteristic.uuid
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self,
+                  peripheral.identifier == self.activePeripheral?.identifier else {
+                return
+            }
             if uuid == KinWhyBLEContract.photoCharUUID {
                 self.handlePhotoPacket(value)
             } else if uuid == KinWhyBLEContract.ctrlCharUUID {

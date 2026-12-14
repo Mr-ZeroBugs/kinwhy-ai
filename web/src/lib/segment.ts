@@ -79,6 +79,7 @@ let worker: Worker | null = null;
 let ready: Promise<void> | null = null;
 let meta: WorkerMeta | null = null;
 let nextId = 1;
+let cloudBackoffUntil = 0;
 const pending = new Map<number, { resolve: (m: WorkerResultMsg) => void; reject: (e: Error) => void }>();
 const status: ModelStatus = { state: "idle", loaded: 0, total: 0, threads: 1 };
 const statusListeners = new Set<(s: ModelStatus) => void>();
@@ -330,12 +331,13 @@ export async function analyzeViaCloud(
   blob: Blob,
   cfg: CloudConfig = cloudConfig(),
   profileId: ProfileId = DEFAULT_PROFILE,
+  timeoutMs: number = isNativeOnnxAvailable() ? 4500 : 10000,
 ): Promise<AnalyzeOutput> {
   if (!cfg.url) throw new Error("ยังไม่ได้ตั้งค่า Cloud URL");
   const fd = new FormData();
   fd.append("image", blob, "meal.jpg");
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 8000);
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const headers: Record<string, string> = cfg.accessCode ? { "X-Access-Code": cfg.accessCode } : {};
     const res = await fetch(`${cfg.url}/api/analyze-image?source=web`, {
@@ -377,10 +379,23 @@ async function overlayBlob(labels: Uint8Array, w: number, h: number, classes: st
 /** Hybrid inference: Cloud (fp32 + Decision Layer) when configured & online, with On-Device Native ONNX / WASM fallback. */
 export async function analyze(blob: Blob, profileId: ProfileId = DEFAULT_PROFILE): Promise<AnalyzeOutput> {
   const cfg = cloudConfig();
-  if (cfg.mode === "auto" && cfg.url && typeof navigator !== "undefined" && navigator.onLine) {
+  const hasNative = isNativeOnnxAvailable();
+  const shouldTryCloud =
+    cfg.mode === "auto" &&
+    Boolean(cfg.url) &&
+    typeof navigator !== "undefined" &&
+    navigator.onLine &&
+    (!hasNative || Date.now() >= cloudBackoffUntil);
+
+  if (shouldTryCloud) {
     try {
-      return await analyzeViaCloud(blob, cfg, profileId);
+      const out = await analyzeViaCloud(blob, cfg, profileId);
+      cloudBackoffUntil = 0;
+      return out;
     } catch {
+      if (hasNative) {
+        cloudBackoffUntil = Date.now() + 60_000;
+      }
       /* Cloud unavailable or timed out: fall back cleanly to on-device inference */
     }
   }
